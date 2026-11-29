@@ -69,6 +69,11 @@ function tapingStepper(state, { readOnly, completed }) {
   return renderStepper(completed, { active: Boolean(state.activeBox), paused: state.activeBox?.paused, showButton: !readOnly });
 }
 
+function tapingStepsPanel(state, view, notice = '') {
+  return panel('İş Adımları',
+    `${notice ? blank(notice) : ''}<div data-bantlama-stepper>${tapingStepper(state, view)}</div>`, true);
+}
+
 function taping(state, view) {
   const box = state.activeBox;
   const ready = colorEntries.map(([color, label]) => [label, readyPairs(state, color)]);
@@ -96,8 +101,7 @@ function taping(state, view) {
     ${box.paused ? `<p class="tablet-muted">${esc(box.pauseReason)}</p>${actionForm('resume', '', 'Bantlamaya devam et')}` :
       actionForm('pause', '<label>Duraklatma nedeni<input name="reason" maxlength="240" required></label>', 'Duraklat')}`;
   const usesPublishedStepper = state.template?.design.cards.some(card => card.kind === 'stepper' && card.visible);
-  const stepper = usesPublishedStepper ? '' : panel('İş Adımları',
-    `<div data-bantlama-stepper>${tapingStepper(state, view)}</div>`, true);
+  const stepper = usesPublishedStepper ? '' : tapingStepsPanel(state, view);
   return `${workRef(state)}
     <div class="content-grid tablet-grid">
       ${panel('Kutu bantlama', current)}
@@ -400,6 +404,10 @@ function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
   const view = { station, readOnly, completed };
   const unavailable = state.orderUnavailable;
+  const waitingSteps = station === 'bantlama' && unavailable
+    ? `<div class="content-grid tablet-grid">${tapingStepsPanel(state, { ...view, readOnly: true },
+      'Adımları işaretlemek için rotasında Bantlama bulunan aktif bir iş emri, açık vardiya ve başlatılmış kutu gerekir.')}</div>`
+    : '';
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
     <header class="tablet-station-heading"><h2 id="tablet-station-title">${area.title}</h2><p class="subtitle">${state.protocol4 ? 'İş emri ve Nano çevrim kontrolü' : area.subtitle}</p></header>
     <fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>
@@ -407,7 +415,7 @@ function renderTabletStation(station, { readOnly, state, completed }) {
     ${state.protocol4 && !unavailable ? `<p class="tablet-giyotin-status" data-giyotin-status role="status" aria-atomic="true">${giyotinModes[state.protocol4.mode]}</p>
       <fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
     <fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
-      ${state.protocol4 || unavailable || state.erpDelivery ? '' : area.render(state, view)}${unavailable ? '' : publishedTemplate(state, view)}${assistance()}
+      ${state.protocol4 || unavailable || state.erpDelivery ? waitingSteps : area.render(state, view)}${unavailable ? '' : publishedTemplate(state, view)}${assistance()}
     </fieldset>
     ${state.erpDelivery ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
   </section>`;

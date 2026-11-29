@@ -90,7 +90,7 @@ function readProduction(snapshot) {
   const stages = [];
   if (cut) stages.push({ name: 'Giyotin', status: cut.order_open ? 'İş emri açık' : 'Beklemede', tone: 'idle', item: product,
     complete: `${number(cut.cut_tapes)} / ${number(cut.target_tapes)} bant`, handoff: `${number(cut.available_boxes)} kutuluk bant hazır` });
-  if (coating?.unit_supported) stages.push({ name: 'Manuel kaplama', status: coating.can_record ? 'Kayıt açık' : 'Beklemede', tone: 'idle',
+  if (coating?.unit_supported) stages.push({ name: 'Bantlama', status: coating.can_record ? 'Kayıt açık' : 'Beklemede', tone: 'idle',
     item: product, complete: `${number(coating.completed_qty)} / ${number(coating.target_qty)} kutu`,
     waiting: cut ? number(cut.available_boxes) : null, handoff: handoff ? `${number(handoff.ready_qty)} kutu teslime hazır` : null });
   stages.push(
@@ -136,12 +136,13 @@ function readSystem(data, runtime) {
   const mqtt = data.connection.mqtt;
   const incidents = data.devices.filter(device => device.tone === 'error');
   const alarms = new Set(incidents.map(incident => incident.name));
-  if (data.database !== 'online' || data.journal_error) alarms.add('Kayıt deposu');
+  if (data.database === 'error' || data.journal_error) alarms.add('Kayıt deposu');
   if (!mqtt.connected && mqtt.last_changed_at) alarms.add('MQTT broker');
   const totalMinutes = Math.floor(data.uptime_seconds / 60);
   element('diagnostic-summary').innerHTML = metrics([
     ['MES veri akışı', runtime === 'live' ? 'Bağlı' : 'Bağlantı bekleniyor'], ['Sunucu', label(data.server)],
-    ['Veri tabanı', data.database === 'online' ? 'Kayıt deposu erişilebilir' : 'Erişim hatası', data.journal_error ? 'Kayıt yazma hatası görüldü' : null],
+    ['Olay günlüğü', { online: 'Kayıt deposu erişilebilir', disabled: 'Bu oturumun sistem olayları', error: 'Erişim hatası' }[data.database],
+      data.journal_error ? 'Kayıt yazma hatası görüldü' : null],
     ['Haberleşme', label(mqtt.state), 'MQTT broker'], ['Son veri', timestamp(mqtt.last_message_at)],
     ['Aktif hata', number(alarms.size), [...alarms].join(' · ')], ['Çalışma süresi', `${Math.floor(totalMinutes / 60)} sa ${totalMinutes % 60} dk`],
   ]);

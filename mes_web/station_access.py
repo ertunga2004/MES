@@ -18,7 +18,7 @@ from starlette.responses import JSONResponse, RedirectResponse
 
 STATIONS = {
     'bantlama': 'Bantlama', 'paketleme': 'Paketleme', 'giyotin': 'Giyotin',
-    'kaplama': 'Kaplama', 'konveyor': 'Konveyör', 'tekniker': 'Tekniker',
+    'kaplama': 'Kimyasal kaplama', 'konveyor': 'Konveyör', 'tekniker': 'Tekniker',
     'kalite': 'Kalite', 'malzeme': 'Malzeme',
 }
 STATION_PORTS = {
@@ -48,6 +48,8 @@ def listener_station(connection):
 
 def requested_station(connection):
     path = connection.url.path
+    if path in {'/bantlama', '/paketleme', '/konveyor'}:
+        return path[1:]
     if path == '/':
         tab = connection.query_params.get('tab', '')
         return tab.removeprefix('operations/') if tab.startswith('operations/') else None

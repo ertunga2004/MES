@@ -1413,7 +1413,7 @@ function renderWorkOrders(snapshot) {
           <p class="work-order-row-meta">
             ${cutting ? `<span>Giyotin ${formatNumber(cutting.cut_tapes)} / ${formatNumber(cutting.target_tapes)} bant parçası</span>
               <span>Kaplamaya hazır ${formatNumber(cutting.available_boxes)} kutu</span>` : ""}
-            <span>Manuel kaplama ${formatNumber(workOrders.manual_coating.completed_qty)} / ${formatNumber(workOrders.manual_coating.target_qty)}${cutting ? " kutu" : ""}</span>
+            <span>Bantlama ${formatNumber(workOrders.manual_coating.completed_qty)} / ${formatNumber(workOrders.manual_coating.target_qty)}${cutting ? " kutu" : ""}</span>
             ${workOrders.manual_coating.awaiting_handoff ? "<span>Hat teslimi bekleniyor</span>" : ""}
           </p>
         ` : ""}

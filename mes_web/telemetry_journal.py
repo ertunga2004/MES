@@ -112,6 +112,8 @@ class TelemetryJournal:
         self.path = path
         self._ready = False
         self._lock = Lock()
+        self._system_events = []
+        self._last_system_id = 0
 
     @contextmanager
     def connection(self):
@@ -143,6 +145,8 @@ class TelemetryJournal:
             yield conn
 
     def save_camera(self, row):
+        if self.path is None:
+            return False
         fields = [row[key] for key in ('id', 'at', 'day', 'clock', 'result')]
         fields.extend(row[key].casefold() for key in ('product_code', 'code', 'order_id'))
         fields.append(' '.join(text(row.get(key)) for key in (*CSV_FIELDS, 'track_id', 'correlation')).casefold())
@@ -151,6 +155,8 @@ class TelemetryJournal:
             return bool(conn.execute('INSERT OR IGNORE INTO camera_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', fields).rowcount)
 
     def link_camera(self, item_id, measure_id, order_id, quality, started_at, completed_at):
+        if self.path is None:
+            return
         start, end = local_stamp(started_at), local_stamp(completed_at)
         if not item_id or not measure_id or not start or not end:
             return
@@ -169,6 +175,8 @@ class TelemetryJournal:
 
     def camera_page(self, params, *, page, limit, today):
         where, values = filter_query(params)
+        if self.path is None:
+            return {'items': [], 'count': 0, 'page': 1, 'limit': limit, 'today': {}, 'last_at': None}
         with self.connection() as conn:
             conn.execute('BEGIN')
             count = conn.execute(f'SELECT count(*) FROM camera_records{where}', values).fetchone()[0]
@@ -185,6 +193,8 @@ class TelemetryJournal:
                 'last_at': last_at[0] if last_at else None}
 
     def camera_detail(self, record_id):
+        if self.path is None:
+            return None
         with self.connection() as conn:
             row = conn.execute('SELECT data FROM camera_records WHERE id = ?', (record_id,)).fetchone()
         return json.loads(row['data']) if row else None
@@ -200,6 +210,8 @@ class TelemetryJournal:
         writer = csv.writer(output, delimiter=';')
         writer.writerow(CSV_HEADER)
         yield '\ufeff' + output.getvalue()
+        if self.path is None:
+            return
         with self.connection() as conn:
             for entry in conn.execute(f'SELECT data FROM camera_records{where} ORDER BY at DESC, id DESC', values):
                 row = json.loads(entry['data'])
@@ -209,10 +221,20 @@ class TelemetryJournal:
                 yield output.getvalue()
 
     def system_event(self, at, device, kind, message, level='info', code=''):
+        if self.path is None:
+            with self._lock:
+                self._last_system_id += 1
+                self._system_events.insert(0, {'id': self._last_system_id, 'at': at, 'device': device, 'kind': kind,
+                                               'message': message, 'level': level, 'code': code})
+                del self._system_events[80:]
+            return
         with self.connection() as conn:
             conn.execute('INSERT INTO system_events (at, device, kind, message, level, code) VALUES (?, ?, ?, ?, ?, ?)',
                          (at, device, kind, message, level, code))
 
     def system_events(self):
+        if self.path is None:
+            with self._lock:
+                return list(self._system_events)
         with self.connection() as conn:
             return [dict(row) for row in conn.execute('SELECT * FROM system_events ORDER BY id DESC LIMIT 80')]

@@ -38,7 +38,7 @@ function recentOutput(events) {
 export function renderSimulationSummary(snapshot, tab) {
   const { run, state, speed, target, verdict, metrics = {}, modelTime } = snapshot;
   const { counters = {}, inventory = {}, robot, stations, stationOutputs, conveyor, camera } = metrics;
-  const { entered, completed, buffer, onConveyor, shipped } = counters;
+  const { entered, completed, buffer, onConveyor, shipped, packed, packingQueue, packingQueuePeak, packingSeconds } = counters;
   const [label, tone] = stateLabels[state] || ['Motor sorgulanıyor', 'idle'];
   const mode = run ? (run.mode === 'TEST' ? 'Excel testi' : 'Sürekli akış') : '—';
   const runLabel = run ? `${mode} ${run.scenario} · ${run.id.slice(0, 8)}${speedSuffix(speed)}` :
@@ -54,15 +54,19 @@ export function renderSimulationSummary(snapshot, tab) {
     ['Konveyör / robot', unit(onConveyor, 'kutu')], ['Sevk edilen', unit(shipped, 'kutu')]);
 
   if (tab === 'operations') {
-    const flow = [stage('Kesme', unit(stations?.cutting, 'kutu')), stage('Kaplama', unit(stations?.coating, 'kutu')),
+    const flow = [stage('Kesme', unit(stations?.cutting, 'kutu')), stage('Bantlama', unit(stations?.coating, 'kutu')),
       stage('Ara depo', unit(buffer, 'kutu')), stage('Konveyör / kamera', camera?.busy ? 'Renk okunuyor' : belt),
       stage('Robot kol', robot?.state === 'IDLE' ? 'Boşta' : robot?.state?.replaceAll('_', ' ') || '—'),
       stage('Renk depoları', unit(completed, 'kutu'))];
+    const packing = Number.isFinite(packed);
+    if (packing) flow.push(stage('Paketleme', unit(packed, 'kutu')));
     return [
       panel('Anlık üretim özeti', identity + counts, { status }),
-      panel('Üretim akışı', `<ol class="plant-flow" style="--stages: 6" aria-label="Simülasyon istasyon sırası" tabindex="0">${flow.join('')}</ol>`),
-      panel('İstasyon çıkışları', cards(['Giyotin / kesme', unit(stationOutputs?.cutting, 'bant')],
-        ['Kaplama', unit(stationOutputs?.coating, 'kutu')], ['Renk depoları', unit(completed, 'kutu')])),
+      panel('Üretim akışı', `<ol class="plant-flow" style="--stages: ${flow.length}" aria-label="Simülasyon istasyon sırası" tabindex="0">${flow.join('')}</ol>`),
+      panel('İstasyon çıkışları', cards(['Giyotin / kesme', unit(stationOutputs?.cutting, 'bant seti')],
+        ['Bantlama', unit(stationOutputs?.coating, 'kutu')], ['Renk depoları', unit(completed, 'kutu')],
+        ...(packing ? [['Paketlenen', unit(packed, 'kutu')], ['Paketleme kuyruğu', unit(packingQueue, 'kutu')],
+          ['En uzun paketleme kuyruğu', unit(packingQueuePeak, 'kutu')], ['Model paketleme süresi', unit(packingSeconds, 'sn')]] : []))),
       panel('Darboğaz ve kayıplar', cards(['Ara depo bekleyen', unit(buffer, 'kutu')],
         ['Bant durumu', belt], ['Robot boşta', unit(robot?.idleSeconds, 'sn')]), { full: false }),
       panel('Operasyonel uyarılar', `<p class="panel-note">${state === 'error' || state === 'unavailable' ? 'AnyLogic verisi alınamadı.' : '—'}</p>`, { full: false }),
@@ -215,6 +219,7 @@ export function bindSimulationMes({ moduleId, selectTab, simulationSelection }) 
   function refresh() {
     generation += 1;
     twin?.setAnyLogicMode(active);
+    if (!active) frameKey = undefined;
     render();
     if (!active || !views.has(tab)) return;
     void poll(api, 1200, result => {

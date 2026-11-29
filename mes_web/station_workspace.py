@@ -1,5 +1,6 @@
 """Routes for the station-bound kiosk, staff dashboard and template designer."""
 
+import os
 from typing import Any, Literal
 from uuid import UUID
 
@@ -9,13 +10,36 @@ from pydantic import BaseModel, Field
 
 from .anylogic_mqtt import AnyLogicMqttClient, mqtt_anylogic_enabled
 from .anylogic_runner import AnyLogicRunner, SimulationError
+from .giyotin_runtime import GiyotinError, GiyotinRuntime
 from .kiosk_designer import Section, Step, _clean_design, Design
 from .station_access import DESIGNERS, STAFF, STATIONS, STATION_PORTS, WorkspaceAccess, WorkspaceBoundary, listener_station, workspace_url
 from .station_workflow import StationWorkflow, require
 from .station_monitoring import monitoring_snapshot
+from .tablet_production import TABLET_ACTIONS, board_for_order, material_order, production_monitoring, unavailable_order
+from .store import utc_now_text
 
 
 HEADERS = {'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"}
+GIYOTIN_ACTIONS = {
+    'giyotin-start': 'Çevrim izni isteniyor.',
+    'giyotin-pause': 'İzin kaldırma işlemi başlatıldı.',
+    'giyotin-stop': 'İzin kaldırma işlemi başlatıldı.',
+    'giyotin-reconcile': 'Çevrim uzlaştırması kaydedildi.',
+    'giyotin-calibrate': 'Kalibrasyon onayı bekleniyor.',
+    'giyotin-ping': 'Bağlantı sorgusu gönderildi.',
+    'giyotin-status': 'Durum sorgusu gönderildi.',
+}
+GIYOTIN_ERRORS = {
+    'offline': 'Canlı ESP32 ve Nano bağlantısını bekleyin.',
+    'not_ready': 'Nano yeni işlem için hazır değil.',
+    'blocked': 'Açık çevrim, komut veya uzlaştırma tamamlanmalı.',
+    'order_or_shift_ended': 'Giyotin vardiyasını açın ve MES’te bir iş emri başlatın.',
+    'order_changed': 'Aktif iş emri değişti. Ekranı yenileyin.',
+    'target_unavailable': 'Bu iş emri yeni çevrim için uygun değil.',
+    'invalid_calibration': 'Kalibrasyon değerleri geçersiz.',
+    'invalid_resolution': 'Uzlaştırma seçimi geçersiz veya kayıt değişti.',
+    'publish_failed': 'MQTT isteği doğrulanamadı. Cihaz durumunu kontrol edin.',
+}
 
 
 class Credentials(BaseModel):
@@ -90,10 +114,15 @@ def json_write(request: Request):
 
 
 class StationWorkspace:
-    def __init__(self, app, static_dir, config):
+    def __init__(self, app, static_dir, config, oee_manager, publish_giyotin, on_production, on_packing_closure):
         self.static_dir = static_dir
         self.access = WorkspaceAccess(config.kiosk_design_password)
-        self.workflow = StationWorkflow()
+        self.workflow = StationWorkflow(oee_manager, demo=os.environ.get('MES_WEB_WORKSPACE_DEMO_DATA') == '1')
+        self.oee_manager = oee_manager
+        self.giyotin = (
+            GiyotinRuntime(config, oee_manager, self.giyotin_shift, publish_giyotin, on_production=on_production)
+            if config.giyotin_protocol4_enabled else None
+        )
         self.anylogic = runner = (
             AnyLogicMqttClient(config.root_dir) if mqtt_anylogic_enabled()
             else AnyLogicRunner(config.root_dir, config.oee_runtime_state_path)
@@ -135,6 +164,12 @@ class StationWorkspace:
             return JSONResponse({'code': self.access.invite(station), 'expires_in': 600,
                                  'pair_path': '/tablet-eslestir', 'station_port': STATION_PORTS[station]}, headers=HEADERS)
 
+        @router.get('/bantlama', response_class=HTMLResponse)
+        @router.get('/paketleme', response_class=HTMLResponse)
+        @router.get('/konveyor', response_class=HTMLResponse)
+        def short_tablet(request: Request):
+            return self.tablet_page(request, request.url.path[1:])
+
         @router.get('/operations/{station}', response_class=HTMLResponse)
         def direct_tablet(station: str, request: Request):
             return self.tablet_page(request, station)
@@ -150,26 +185,77 @@ class StationWorkspace:
         @router.get('/api/workspace/tablet/{station}')
         def tablet_data(station: str, request: Request):
             self.access.tablet(request, station)
-            return JSONResponse(self.workflow.station_board(self.workflow.read(), station), headers=HEADERS)
+            return JSONResponse(self.board(self.workflow.read(), station), headers=HEADERS)
 
         @router.post('/api/workspace/tablet/{station}/actions', dependencies=[Depends(json_write)])
         def tablet_action(station: str, payload: StationAction, request: Request):
-            self.access.tablet(request, station)
-            message, state = self.workflow.action(station, payload.action, payload.fields)
-            return JSONResponse({'message': message, 'board': self.workflow.station_board(state, station)}, headers=HEADERS)
+            identity = self.access.tablet(request, station)
+            if station == 'malzeme' and payload.action == 'receive-empty-boxes':
+                state = self.workflow.read()
+                message = self.oee_manager.receive_tablet_boxes(
+                    payload.fields, state['shifts'].get(station), workspace_shift=not self.workflow.demo
+                )
+                return JSONResponse({'message': message, 'board': self.board(state, station)}, headers=HEADERS)
+            if station == 'paketleme' and payload.action == 'retry-erp':
+                order_key = payload.fields.get('orderKey')
+                require(isinstance(order_key, str) and order_key, 'Koli kapanışının iş emrini seçin.', 422)
+                on_packing_closure(order_key)
+                return JSONResponse({'message': 'ERP aktarım dosyası hazır.', 'board': self.board(self.workflow.read(), station)},
+                                    headers=HEADERS)
+            if not self.workflow.demo:
+                require(station != 'kaplama', 'Kutuya bant uygulamak için Bantlama istasyonunu kullanın.')
+                if station in TABLET_ACTIONS and (
+                    payload.action in TABLET_ACTIONS[station] or payload.action in {'giyotin-start', 'template-record'}
+                ):
+                    runtime = self.oee_manager.read_state()
+                    if not self.production_board(runtime, station):
+                        raise HTTPException(409, unavailable_order(runtime, station)['message'])
+            if station == 'giyotin' and self.giyotin is not None:
+                message, state = self.giyotin_action(payload, identity)
+            else:
+                message = None
+                if station in TABLET_ACTIONS:
+                    state = self.workflow.read()
+                    if station == 'bantlama' and payload.action == 'shift-end':
+                        require(not self.board(state, station)['activeBox'], 'Vardiya kapanmadan önce açık kutuyu tamamlayın.')
+                    if payload.action in TABLET_ACTIONS[station]:
+                        try:
+                            message = self.oee_manager.edit_tablet_production(
+                                station, payload.action, payload.fields, state['shifts'].get(station),
+                                workspace_shift=not self.workflow.demo)
+                        except OSError as error:
+                            raise HTTPException(500, 'ERP istasyon kaydı yazılamadı.') from error
+                        if message is not None and payload.action in {'cut', 'start', 'finish', 'match', 'seal'}:
+                            on_production(utc_now_text())
+                            if payload.action == 'seal':
+                                on_packing_closure(payload.fields['orderKey'])
+                        if not self.workflow.demo:
+                            require(message is not None, 'Aktif ERP iş emri değişti. Ekranı yenileyin.')
+                if message is None:
+                    message, state = self.workflow.action(station, payload.action, payload.fields)
+            return JSONResponse({'message': message, 'board': self.board(state, station)}, headers=HEADERS)
 
         @router.get('/api/workspace/monitoring')
         def monitor_data(request: Request):
             identity = self.access.authorize(request, STAFF)
-            state = self.workflow.read()
-            return JSONResponse({'role': identity['role'], 'revision': state['revision'], 'orders': state['orders'],
+            runtime = self.oee_manager.read_state()
+            station_state = self.workflow.read() if self.workflow.demo else self.workflow.view(runtime)
+            state = self.monitoring_state(station_state, runtime)
+            return JSONResponse({'role': identity['role'], 'demo': self.workflow.demo,
+                                 'revision': state['revision'], 'orders': state['orders'],
                                  'boxes': state['boxes'], 'faults': state['faults'], 'packed': state['packed'],
-                                 'stations': {station: self.workflow.station_board(state, station) for station in STATIONS}}, headers=HEADERS)
+                                 'stations': {station: self.board(station_state, station, runtime) for station in STATIONS}},
+                                headers=HEADERS)
 
         @router.get('/api/workspace/monitoring/dashboard')
         def monitor_dashboard(request: Request):
             identity = self.access.authorize(request, STAFF)
-            return JSONResponse({'role': identity['role'], **monitoring_snapshot(self.workflow.read())}, headers=HEADERS)
+            runtime = self.oee_manager.read_state()
+            station_state = self.workflow.read() if self.workflow.demo else self.workflow.view(runtime)
+            state = self.monitoring_state(station_state, runtime)
+            if self.giyotin is not None:
+                state['cutLog'].extend(self.giyotin.production_records())
+            return JSONResponse({'role': identity['role'], **monitoring_snapshot(state)}, headers=HEADERS)
 
         @router.get('/api/workspace/anylogic')
         def anylogic_status(request: Request):
@@ -244,6 +330,63 @@ class StationWorkspace:
             return JSONResponse(row, headers=HEADERS)
 
         app.include_router(router)
+
+    def giyotin_shift(self):
+        return self.workflow.read()['shifts'].get('giyotin')
+
+    def monitoring_state(self, state, runtime):
+        if self.workflow.demo:
+            return state
+        production = production_monitoring(runtime)
+        return {**state, **production, 'revision': state['revision'] + production['revision']}
+
+    def production_board(self, runtime, station):
+        orders = runtime['workOrders']
+        active = orders['ordersById'].get(orders['activeOrderId'])
+        if not self.workflow.demo and active and active.get('stationOrders', {}).keys() != TABLET_ACTIONS.keys():
+            return {}
+        return board_for_order(runtime, station)
+
+    def board(self, state, station, runtime=None):
+        board = self.workflow.station_board(state, station)
+        board['demo'] = self.workflow.demo
+        if station in TABLET_ACTIONS:
+            runtime = self.oee_manager.read_state() if runtime is None else runtime
+            order_board = self.production_board(runtime, station)
+            board.update(order_board)
+            if not order_board and not self.workflow.demo:
+                board['orderUnavailable'] = unavailable_order(runtime, station)
+        if station == 'kaplama' and not self.workflow.demo:
+            board['orderUnavailable'] = {'code': 'demo_only', 'message': 'Kutuya bant uygulamak için Bantlama istasyonunu açın.'}
+        if station == 'malzeme':
+            runtime = self.oee_manager.read_state() if runtime is None else runtime
+            board['materialOrder'] = material_order(runtime) if self.production_board(runtime, 'bantlama') else None
+        if station == 'giyotin' and self.giyotin is not None:
+            board['protocol4'] = self.giyotin.board(board['shift'])
+            if 'orderUnavailable' in board:
+                board['protocol4']['canStart'] = False
+        return board
+
+    def giyotin_action(self, payload, identity):
+        action, fields = payload.action, payload.fields
+        require(action != 'cut', 'Kesim adedi Nano çevrim olaylarından kaydedilir.')
+        with self.giyotin.lock:
+            if action not in GIYOTIN_ACTIONS:
+                message, state = self.workflow.action('giyotin', action, fields)
+                if action == 'shift-end':
+                    self.giyotin.tick()
+                return message, state
+            if action == 'giyotin-calibrate':
+                require(identity['role'] == 'admin', 'Kalibrasyon için yönetici yetkisi gerekli.', 403)
+            try:
+                self.giyotin.control(action, fields)
+            except GiyotinError as exc:
+                code = str(exc)
+                status = 503 if code in ('offline', 'publish_failed') else 422 if code.startswith('invalid_') else 409
+                raise HTTPException(status, GIYOTIN_ERRORS[code]) from exc
+            except OSError as exc:
+                raise HTTPException(503, GIYOTIN_ERRORS['publish_failed']) from exc
+            return GIYOTIN_ACTIONS[action], self.workflow.read()
 
     def html(self, filename, values):
         content = (self.static_dir.parent / 'templates' / filename).read_text(encoding='utf-8')

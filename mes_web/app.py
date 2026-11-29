@@ -15,6 +15,7 @@ from pydantic import BaseModel, StrictInt, StrictStr
 from .command_policy import is_local_only_command
 from .config import AppConfig
 from .conveyor_handoff import handoff_view
+from .ferp_export import write_packing_closure
 from .ferp_xls_export import write_seeded_ferp_examples, write_work_order_xls_export
 from .kiosk_designer import create_kiosk_router
 from .manual_coating import manual_coating_progress
@@ -726,9 +727,32 @@ def create_app() -> FastAPI:
     static_dir = Path(config.static_dir)
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
     app.include_router(create_kiosk_router(static_dir, lambda: (config, oee_state_manager), _require_local_coating))
-    workspace = StationWorkspace(app, static_dir, config)
+
+    def record_physical_station_state(received_at: str) -> None:
+        runtime_service.excel_sink.record_work_order_state(oee_state_manager.read_state(), received_at)
+
+    def record_packing_closure(order_key: str) -> None:
+        store.refresh_oee_runtime_state(config.module_id, force=True)
+        try:
+            status = oee_state_manager.queue_packing_export(
+                order_key, lambda package: write_packing_closure(package, config.ferp_export_pending_dir)
+            )
+        except OSError as exc:
+            raise HTTPException(503, "ERP aktarım durumu kaydedilemedi.") from exc
+        if status == "error":
+            raise HTTPException(503, "Koli MES’te kapandı. ERP aktarımını tekrar deneyin.")
+        if status == "missing":
+            raise HTTPException(404, "Bu iş emri için koli kapanışı bulunamadı.")
+        if status == "unknown":
+            raise HTTPException(409, "Önceki ERP aktarımının durumunu doğrulayın.")
+
+    publish_giyotin = runtime_service.mqtt_client.publish_giyotin if config.giyotin_protocol4_enabled else None
+    workspace = StationWorkspace(app, static_dir, config, oee_state_manager, publish_giyotin,
+                                 record_physical_station_state, record_packing_closure)
 
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:
+        if workspace.giyotin is not None:
+            workspace.giyotin.tick()
         runtime_state = state if isinstance(state, dict) else oee_state_manager.read_state()
         runtime_service.excel_sink.record_work_order_state(runtime_state, utc_now_text())
 
@@ -833,6 +857,8 @@ def create_app() -> FastAPI:
         install_windows_connection_reset_filter()
         if hasattr(workspace.anylogic, "start"):
             workspace.anylogic.start()
+        if workspace.giyotin is not None:
+            runtime_service.mqtt_client.giyotin = workspace.giyotin
         await runtime_service.start()
 
     @app.on_event("shutdown")
@@ -878,15 +904,19 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/kaplama")
-    async def manual_coating_index(request: Request) -> FileResponse:
+    async def manual_coating_index(request: Request) -> Response:
         _require_local_coating(request)
+        orders = oee_state_manager.read_state()["workOrders"]
+        order = orders["ordersById"].get(orders["activeOrderId"], {})
+        if "bantlama" in order.get("stationOrders", {}):
+            return RedirectResponse("/bantlama", status_code=307, headers={"Cache-Control": "no-store"})
         return FileResponse(static_dir / "manual-coating.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/manual-coating")
     async def get_manual_coating(request: Request) -> dict[str, Any]:
         _require_local_coating(request)
         state = oee_state_manager.read_state()
-        progress = manual_coating_progress(state, cutting_enabled=config.cutting_workflow_enabled)
+        progress = manual_coating_progress(state, cutting_enabled=config.cutting_input_enabled)
         status = {"progress": progress}
         if config.conveyor_handoff_enabled:
             status["handoff"] = handoff_view(state, progress)
@@ -932,17 +962,22 @@ def create_app() -> FastAPI:
         try:
             result = oee_state_manager.record_manual_coating(
                 request_id=batch.request_id, order_id=batch.order_id, order_key=batch.order_key,
-                operator=operator, quantity=batch.quantity, cutting_enabled=config.cutting_workflow_enabled,
+                operator=operator, quantity=batch.quantity, cutting_enabled=config.cutting_input_enabled,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=500, detail="OEE_STATE_WRITE_FAILED") from exc
+        record_physical_station_state(utc_now_text())
         store.refresh_oee_runtime_state(config.module_id, force=True)
         return result
 
     @app.get("/giyotin")
-    async def cutting_index(request: Request) -> FileResponse:
+    async def cutting_index(request: Request) -> Response:
+        orders = oee_state_manager.read_state()["workOrders"]
+        order = orders["ordersById"].get(orders["activeOrderId"], {})
+        if workspace.giyotin is not None or "giyotin" in order.get("stationOrders", {}):
+            return workspace.tablet_page(request, "giyotin")
         _require_local_coating(request)
         if not config.cutting_workflow_enabled:
             raise HTTPException(status_code=404, detail="CUTTING_DISABLED")
@@ -950,6 +985,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/cutting-workflow")
     async def post_cutting_workflow(request: Request, batch: CuttingRequest) -> dict[str, Any]:
+        if workspace.giyotin is not None:
+            raise HTTPException(status_code=409, detail="CUTTING_PROTOCOL4_REQUIRED")
         operator = _local_station_operator(request, batch)
         if not config.cutting_workflow_enabled:
             raise HTTPException(status_code=404, detail="CUTTING_DISABLED")
@@ -964,6 +1001,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=500, detail="OEE_STATE_WRITE_FAILED") from exc
+        record_physical_station_state(utc_now_text())
         store.refresh_oee_runtime_state(config.module_id, force=True)
         return result
 
@@ -1027,7 +1065,7 @@ def create_app() -> FastAPI:
         snapshot = store.get_dashboard_snapshot(module_id, now=now)
         devices = equipment(snapshot, now, config.heartbeat_timeout_sec)
         events = []
-        database = 'online'
+        database = 'online' if store.journal.path is not None else 'disabled'
         try:
             events = store.journal.system_events()
         except (sqlite3.Error, OSError):

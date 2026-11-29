@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -29,6 +30,7 @@ class DashboardStoreTests(unittest.TestCase):
         self._temp_dir.cleanup()
 
     def test_counts_and_compare_follow_queue_events(self) -> None:
+        self.store = DashboardStore(replace(self.config, vision_ingest_enabled=True))
         self.store.apply_log_line(self.module_id, "MEGA|AUTO|QUEUE=ENQ|COLOR=KIRMIZI")
         self.store.apply_log_line(self.module_id, "MEGA|AUTO|QUEUE=ENQ|COLOR=SARI")
         self.store.apply_vision_event(self.module_id, {"event": "line_crossed", "color_name": "red"})

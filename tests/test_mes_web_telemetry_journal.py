@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,6 +79,19 @@ class TelemetryJournalTests(unittest.TestCase):
         self.assertEqual(payload['database'], 'online')
         records = [row for row in reversed(payload['events']) if row['device'] == 'Arduino Mega']
         self.assertEqual([row['level'] for row in records], ['info', 'error', 'info'])
+
+    def test_vision_disabled_keeps_system_events_without_creating_sqlite(self):
+        config = replace(self.config, vision_ingest_enabled=False)
+        store = DashboardStore(config)
+        with patch.multiple(app_module, config=config, store=store):
+            client = TestClient(app_module.create_app())
+            self.addCleanup(client.close)
+            store.set_mqtt_connection(True, received_at=datetime.now(timezone.utc).isoformat())
+            snapshot = client.get(f'/api/modules/{self.module}/system-status').json()
+            self.assertEqual(snapshot['database'], 'disabled')
+            self.assertIn('MQTT broker', {row['device'] for row in snapshot['events']})
+            self.assertEqual(client.get(self.camera).json()['items'], [])
+        self.assertFalse(config.telemetry_journal_path.exists())
 
     def test_only_verified_camera_items_link_to_matching_production_window(self):
         observed = datetime(2026, 11, 27, 13, 30, tzinfo=timezone.utc)

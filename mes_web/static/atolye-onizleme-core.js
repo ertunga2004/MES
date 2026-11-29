@@ -13,11 +13,11 @@ import { BANTLAMA_STEPS } from './atolye-tablet-state.mjs?v=4';
 export function esc(str) {
   if (str === null || str === undefined) return '';
   return String(str)
-    .replaceAll('&', '&')
-    .replaceAll('<', '<')
-    .replaceAll('>', '>')
-    .replaceAll('"', '"')
-    .replaceAll("'", '\'');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function duration(ms) {

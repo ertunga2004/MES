@@ -175,7 +175,7 @@ WORK_ORDER_ACTIVE_STATUSES = {"active", "pending_approval"}
 class DashboardStore:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
-        self.journal = TelemetryJournal(config.telemetry_journal_path)
+        self.journal = TelemetryJournal(config.telemetry_journal_path if config.vision_ingest_enabled else None)
         self.started = monotonic()
         self.journal_error = False
         self._equipment_states: dict[str, tuple] = {}
@@ -835,11 +835,18 @@ class DashboardStore:
                 )
             inventory_rows.sort(key=lambda row: (-row["quantity"], row["stock_code"], row["match_key"]))
 
-            coating = manual_coating_progress(payload, cutting_enabled=self.config.cutting_workflow_enabled)
+            tablet_bantlama = bool(active_order and 'bantlama' in raw_work_orders.get(active_order['order_id'], {}).get('stationOrders', {}))
+            coating = manual_coating_progress(payload, cutting_enabled=self.config.cutting_input_enabled or tablet_bantlama)
+            if tablet_bantlama and coating:
+                run = payload['cuttingWorkflow']['tabletRuns'].get(coating['order_key'], {})
+                completed = sum(box['outcome'] == 'good' for box in run.get('boxes', []))
+                remaining = max(0, coating['target_qty'] - completed)
+                coating = {**coating, 'completed_qty': completed, 'remaining_qty': remaining,
+                           'complete': remaining == 0, 'can_record': False}
             module["work_orders"] = {
                 "enabled": True,
                 "manual_coating": coating,
-                "conveyor_handoff": handoff_view(payload, coating) if self.config.conveyor_handoff_enabled else None,
+                "conveyor_handoff": handoff_view(payload, coating) if self.config.conveyor_handoff_enabled and not tablet_bantlama else None,
                 "updated_at": payload.get("lastUpdatedAt") or payload.get("lastSnapshotLoggedAt") or module["work_orders"].get("updated_at"),
                 "controls": {
                     "tolerance_ms": _duration_ms(

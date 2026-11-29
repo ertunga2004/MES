@@ -9,10 +9,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from mes_web import app as app_module
 from mes_web.anylogic_runner import AnyLogicRunner
 from mes_web.config import AppConfig
+from mes_web.excel_runtime import ExcelRuntimeSink
+from mes_web.mqtt_runtime import MqttIngestClient
+from mes_web.oee_state import OeeRuntimeStateManager
 from mes_web.station_access import STATION_PORTS
 
 
@@ -27,6 +31,8 @@ class StationWorkspaceTests(unittest.TestCase):
             'MES_WEB_KIOSK_DESIGN_PASSWORD': self.passwords['muhendis'],
             'MES_WEB_WORKSPACE_SUPERVISOR_PASSWORD': self.passwords['sef'],
             'MES_WEB_WORKSPACE_STATE_PATH': str(Path(self.folder.name) / 'stations.sqlite'),
+            'MES_WEB_WORKSPACE_DEMO_DATA': '0',
+            'MES_WEB_OEE_RUNTIME_STATE_PATH': str(Path(self.folder.name) / 'workspace.json'),
             'MES_WEB_WORKSPACE_SESSION_SECRET': secrets.token_urlsafe(32),
         })
         env.start()
@@ -34,6 +40,13 @@ class StationWorkspaceTests(unittest.TestCase):
         config = patch.object(app_module, 'config', AppConfig.from_env())
         config.start()
         self.addCleanup(config.stop)
+        self.manager = OeeRuntimeStateManager(app_module.config.oee_runtime_state_path)
+        self.enterContext(patch.object(app_module, 'oee_state_manager', self.manager))
+        self.app = app_module.create_app()
+        self.admin = self.actor('admin')
+
+    def use_demo(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_DEMO_DATA': '1'}))
         self.app = app_module.create_app()
         self.admin = self.actor('admin')
 
@@ -180,7 +193,36 @@ class StationWorkspaceTests(unittest.TestCase):
         snapshot = self.admin.get('/api/workspace/monitoring').json()
         self.assertEqual(snapshot['stations']['bantlama']['shift']['operator'], 'Örnek Operatör')
 
+    def test_production_without_complete_route_has_no_demo_and_shift_survives_without_sqlite(self):
+        tools = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
+        station_url = '/api/workspace/tablet/{}'
+        for station in tools:
+            data = self.admin.get(station_url.format(station)).json()
+            self.assertEqual(data['orders'], [])
+            self.assertEqual(data['orderUnavailable']['code'], 'no_order')
+        self.assertEqual(self.admin.get('/api/workspace/monitoring').json()['boxes'], [])
+        self.assertEqual(self.admin.get('/api/workspace/monitoring').json()['packed'], {'blue': 0, 'red': 0, 'yellow': 0})
+        self.assertEqual(self.admin.get('/bantlama').status_code, 200)
+        self.assertEqual(self.admin.get('/paketleme').status_code, 200)
+        self.action(self.admin, 'bantlama', 'shift-start', operator='Gerçek Operatör')
+        self.action(self.admin, 'bantlama', 'start', 409, color='blue', box='KUTU-1')
+        self.action(self.admin, 'kaplama', 'shift-start', 409, operator='Kimyasal deneme')
+
+        route = [dict(station_code=station, station_order_id=f'LOCAL-{station}', target_qty=2 if station == 'giyotin' else 1,
+                      unit='adet') for station in tools[:2]]
+        self.manager.import_work_orders([dict(order_id='LOCAL-1', quantity=1, unit='adet', product_color='blue', station_orders=route)])
+        self.manager.start_work_order('LOCAL-1')
+        self.assertEqual(self.admin.get(station_url.format('bantlama')).json()['orderUnavailable']['code'], 'incomplete_route')
+        self.assertEqual(self.admin.get(station_url.format('konveyor')).json()['orderUnavailable']['code'], 'station_missing')
+        self.action(self.admin, 'giyotin', 'cut', 409)
+
+        self.app = app_module.create_app()
+        board = self.actor('admin').get(station_url.format('bantlama')).json()
+        self.assertEqual(board['shift']['operator'], 'Gerçek Operatör')
+        self.assertFalse((Path(self.folder.name) / 'stations.sqlite').exists())
+
     def test_sample_chain_and_observer_uses_other_browser_updates(self):
+        self.use_demo()
         giyotin, _ = self.pair('giyotin')
         bantlama, _ = self.pair('bantlama')
         konveyor, _ = self.pair('konveyor')
@@ -239,7 +281,238 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertIsNone(daily['paketleme']['work']['activeMs'])
         self.assertNotIn('Örnek Operatör', {row['operator'] for row in daily['tekniker']['workers']})
 
+    def test_erp_cut_and_taping_tablets_share_the_order_and_excel_trace(self):
+        self.use_demo()
+        folder = Path(self.folder.name)
+        workbook_path = folder / 'tablets.xlsx'
+        with patch.dict(os.environ, {'MES_WEB_EXCEL_WORKBOOK_PATH': str(workbook_path)}):
+            sink = ExcelRuntimeSink(AppConfig(excel_flush_interval_sec=0.01))
+            sink.start()
+            self.addCleanup(sink.stop)
+            manager = OeeRuntimeStateManager(folder / 'production.json')
+            manager.import_work_orders([{
+                'order_id': 'TABLET-1', 'quantity': 1, 'product_color': 'blue', 'unit': 'adet',
+                'station_orders': [
+                    {'station_code': 'giyotin', 'station_order_id': 'KES-1', 'target_qty': 2, 'unit': 'adet'},
+                    {'station_code': 'bantlama', 'station_order_id': 'BNT-1', 'target_qty': 1, 'unit': 'adet'},
+                ],
+            }])
+            manager.start_work_order('TABLET-1')
+            service = SimpleNamespace(excel_sink=sink)
+            with patch.object(app_module, 'oee_state_manager', manager), patch.object(app_module, 'runtime_service', service):
+                self.app = app_module.create_app()
+                self.admin = self.actor('admin')
+                giyotin, _ = self.pair('giyotin')
+                bantlama, _ = self.pair('bantlama')
+                cut_board = self.action(giyotin, 'giyotin', 'shift-start', operator='Kesim')['board']
+                tape_board = self.action(bantlama, 'bantlama', 'shift-start', operator='Bantlama')['board']
+                key = cut_board['erpOrder']['key']
+                self.action(self.admin, 'malzeme', 'shift-start', operator='Depo')
+                self.action(self.admin, 'malzeme', 'receive-empty-boxes', orderKey=key, reference='FIS-01', quantity=1)
+                self.assertEqual(cut_board['erpOrder']['stationOrderId'], 'KES-1')
+                self.assertEqual(tape_board['erpOrder']['stationOrderId'], 'BNT-1')
+                self.assertEqual(cut_board['cut']['blue'], 0)
+                start = dict(orderKey=key, color='blue', box='KUTU-1')
+                cut = dict(orderKey=key, orderId='TABLET-1', color='blue', count=1, length=100,
+                           lot='BANT-1', result='good', shield=True)
+                self.action(giyotin, 'giyotin', 'cut', **cut, requestId='cut-1')
+                self.action(giyotin, 'giyotin', 'cut', **cut, requestId='cut-1')
+                self.action(bantlama, 'bantlama', 'start', 409, **start)
+                self.action(giyotin, 'giyotin', 'cut', **cut, requestId='cut-2')
+                board = bantlama.get('/api/workspace/tablet/bantlama').json()
+                self.assertEqual(board['cut']['blue'], 2)
+                self.action(bantlama, 'bantlama', 'start', **start)
+                box = dict(orderKey=key, activeBoxId='KUTU-1')
+                self.action(bantlama, 'bantlama', 'finish', 409, **box, outcome='good')
+                for index in range(5):
+                    self.action(bantlama, 'bantlama', 'step', **box, index=index, checked=True)
+                board = self.action(bantlama, 'bantlama', 'finish', **box, outcome='good')['board']
+                self.assertEqual([(row['id'], row['stage']) for row in board['boxes']], [('KUTU-1', 'handoff')])
+                self.action(bantlama, 'bantlama', 'finish', 409, **box, outcome='good')
+            sink.stop()
+        workbook = load_workbook(workbook_path, read_only=True)
+        try:
+            headers, *values = workbook['1_Olay_Logu'].values
+            rows = [dict(zip(headers, row)) for row in values if row[headers.index('event_uid')]]
+            self.assertEqual([(row['station_order_id'], row['station_code'], row['quantity']) for row in rows],
+                             [('KES-1', 'giyotin', 1), ('KES-1', 'giyotin', 1),
+                              ('BNT-1', 'bantlama', 1), ('BNT-1', 'bantlama', 1)])
+            self.assertEqual(rows[-1]['item_id'], 'KUTU-1')
+        finally:
+            workbook.close()
+
+    def test_routed_box_waits_for_exact_release_and_closes_once_in_excel_and_ferp(self):
+        folder = Path(self.folder.name)
+        workbook_path = folder / 'flow.xlsx'
+        pending = folder / 'ferp-pending'
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_EXCEL_WORKBOOK_PATH': str(workbook_path),
+                                                  'MES_WEB_FERP_EXPORT_PENDING_DIR': str(pending)}))
+        config = AppConfig.from_env()
+        manager = OeeRuntimeStateManager(folder / 'flow.json')
+        order_id, box_id = 'PILOT-1', 'KUTU-PILOT-1'
+        stations = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
+        route = [dict(station_code=station, station_order_id=f'PILOT-1-{station.upper()}',
+                      target_qty=2 if station == 'giyotin' else 1, unit='adet') for station in stations]
+        manager.import_work_orders([dict(order_id=order_id, quantity=1, product_color='blue', unit='adet', station_orders=route)])
+        manager.start_work_order(order_id)
+        sink = ExcelRuntimeSink(config)
+        sink.start()
+        self.addCleanup(sink.stop)
+        service = SimpleNamespace(excel_sink=sink)
+        store = self.enterContext(patch.object(app_module, 'store'))
+        mqtt = MqttIngestClient(config, store, excel_sink=sink, oee_state_manager=manager)
+
+        def mega(payload, *, retain=False):
+            mqtt._on_message(None, None, SimpleNamespace(topic=config.topics['logs'], payload=payload, retain=retain))
+
+        def measurement(item, measure, color):
+            return f'MEGA|TCS3200|STATE=MEASURING|ITEM_ID={item}|MEASURE_ID={measure}|FINAL={color}'
+
+        def release(item, measure):
+            return f'MEGA|ROBOT|EVENT=RELEASED|ITEM_ID={item}|MEASURE_ID={measure}'
+
+        with (patch.object(app_module, 'oee_state_manager', manager), patch.object(app_module, 'runtime_service', service),
+              patch.object(app_module, 'config', config)):
+            self.app = app_module.create_app()
+            self.admin = self.actor('admin')
+            tablets = {station: self.pair(station)[0] for station in stations}
+
+            def board(station):
+                response = tablets[station].get(f'/api/workspace/tablet/{station}')
+                self.assertEqual(response.status_code, 200, response.text)
+                return response.json()
+
+            order_key = board('giyotin')['erpOrder']['key']
+
+            def action(station, name, expected=200, **fields):
+                return self.action(tablets[station], station, name, expected, orderKey=order_key, **fields)
+
+            for station in stations:
+                self.assertIn(f'data-station="{station}"', tablets[station].get(f'/operations/{station}').text)
+                action(station, 'shift-start', operator=station)
+            self.action(self.admin, 'malzeme', 'shift-start', operator='Depo')
+            cut = dict(orderId=order_id, color='blue', count=1, length=100, lot='BANT-1', result='good', shield=True)
+            action('giyotin', 'cut', requestId='pilot-cut-1', **cut)
+            action('bantlama', 'start', 409, box=box_id, color='blue')
+            action('giyotin', 'cut', 409, requestId='wrong-color-cut', **{**cut, 'color': 'red'})
+            action('giyotin', 'cut', requestId='pilot-cut-2', **cut)
+            action('giyotin', 'cut', requestId='pilot-cut-2', **cut)
+            self.assertEqual(board('bantlama')['emptyBoxesAvailable'], 0)
+            action('bantlama', 'start', 409, box=box_id, color='blue')
+            receipt = dict(orderKey=order_key, reference='DEPO-001', quantity=1)
+            self.action(self.admin, 'malzeme', 'receive-empty-boxes', **receipt)
+            self.action(self.admin, 'malzeme', 'receive-empty-boxes', **receipt)
+            self.assertEqual(board('bantlama')['emptyBoxesAvailable'], 1)
+            action('bantlama', 'start', box=box_id, color='blue')
+            self.assertEqual(board('bantlama')['emptyBoxesAvailable'], 0)
+            for index in range(2):
+                action('bantlama', 'step', activeBoxId=box_id, index=index, checked=True)
+            self.app = app_module.create_app()
+            self.admin = self.actor('admin')
+            tablets = {station: self.pair(station)[0] for station in stations}
+            after_restart = board('bantlama')
+            self.assertEqual(after_restart['activeBox']['steps'], [True, True, False, False, False])
+            self.assertEqual(after_restart['shift']['operator'], 'bantlama')
+            self.assertEqual(after_restart['emptyBoxesAvailable'], 0)
+            self.assertFalse((folder / 'stations.sqlite').exists())
+            for index in range(2, 5):
+                action('bantlama', 'step', activeBoxId=box_id, index=index, checked=True)
+            action('bantlama', 'finish', activeBoxId=box_id, outcome='good')
+            conveyor = board('konveyor')
+            self.assertEqual(conveyor['erpOrder']['stationOrderId'], 'PILOT-1-KONVEYOR')
+            handed_off, = conveyor['boxes']
+            self.assertEqual((handed_off['id'], handed_off['orderId'], handed_off['stage']), (box_id, order_id, 'handoff'))
+            self.assertNotIn('exitEvent', handed_off)
+            observer = self.actor('sef').get('/api/workspace/monitoring').json()
+            self.assertEqual([item['id'] for item in observer['orders']], [order_id])
+            self.assertEqual([box['id'] for box in observer['boxes']], [box_id])
+            self.assertEqual(sum(observer['packed'].values()), 0)
+
+            pack_fields = dict(box=box_id, size='S', count=1, label='ETK-1', weight=80, protected=True)
+            action('paketleme', 'pack', 409, **pack_fields)
+            action('konveyor', 'match', 409, box=box_id, lineItemId='91', measurement='801')
+            mega(measurement('91', '801', 'RED'))
+            mega(release('91', '801'))
+            action('konveyor', 'match', 409, box=box_id, lineItemId='91', measurement='801')
+            self.assertEqual(board('paketleme')['boxes'][0]['stage'], 'handoff')
+            self.assertEqual(manager.read_state()['workOrders']['ordersById'][order_id]['productionQty'], 0)
+
+            right = measurement('92', '802', 'BLUE')
+            mega(right, retain=True)
+            action('konveyor', 'match', 409, box=box_id, lineItemId='92', measurement='802')
+            mega(right)
+            mega('MEGA|AUTO|QUEUE=ENQ|ITEM_ID=92|MEASURE_ID=802|COLOR=BLUE|TRAVEL_MS=50')
+            self.assertEqual(board('konveyor')['lineMeasurements'][-1], {'item_id': '92', 'measure_id': '802', 'color': 'blue'})
+            match = dict(box=box_id, lineItemId='92', measurement='802')
+            action('konveyor', 'match', **match)
+            action('konveyor', 'match', **match)
+            mega(release('92', '999'))
+            mega('MEGA|ROBOT|EVENT=RELEASED|ITEM_ID=92')
+            mega('MEGA|AUTO|EVENT=PICKPLACE_DONE|ITEM_ID=92|MEASURE_ID=802')
+            action('konveyor', 'exit', 409, box=box_id)
+            action('paketleme', 'pack', 409, **pack_fields)
+            self.assertEqual(board('paketleme')['boxes'][0]['stage'], 'transit')
+
+            mega(release('92', '802'))
+            mega(release('92', '802'))
+            ready, = board('paketleme')['boxes']
+            self.assertEqual((ready['id'], ready['orderId'], ready['stage']), (box_id, order_id, 'exited'))
+            action('paketleme', 'pack', **pack_fields)
+            action('paketleme', 'pack', 409, **pack_fields)
+            action('paketleme', 'seal', 422)
+            self.assertFalse(pending.exists())
+            with patch.object(app_module, 'write_packing_closure', side_effect=OSError('test disk failure')):
+                action('paketleme', 'seal', 503, confirmed=True)
+            self.assertEqual(board('paketleme')['carton']['stage'], 'sealed')
+            self.assertEqual(board('paketleme')['erpDelivery']['status'], 'error')
+            self.assertEqual(manager.read_state()['workOrders']['ordersById'][order_id]['status'], 'completed')
+            action('paketleme', 'retry-erp')
+            self.assertEqual(board('paketleme')['erpDelivery']['status'], 'queued')
+            action('paketleme', 'seal', confirmed=True)
+            mega(right)
+            mega(release('92', '802'))
+            state = manager.read_state()
+            self.assertEqual(state['workOrders']['ordersById'][order_id]['productionQty'], 1)
+            self.assertEqual(len(state['workOrders']['completionLog']), 1)
+            self.assertEqual(state['workOrders']['inventoryByProduct'], {})
+            self.assertEqual(state['itemsById']['92']['work_order_id'], order_id)
+
+        export_path, = pending.glob('*.json')
+        export = json.loads(export_path.read_text(encoding='utf-8'))
+        export_path.rename(folder / 'accepted-by-test-consumer.json')
+        self.assertEqual(manager.queue_packing_export(order_key, lambda _: self.fail('Kuyruğa yeniden eklenmemeli.')), 'queued')
+        self.assertFalse(list(pending.glob('*.json')))
+        self.assertEqual(export['schema'], 'ferp_mes_export.v1')
+        self.assertEqual(export['work_order']['ferp_labels']['lblMMFB0_NUMBER'], order_id)
+        event, = export['station_flow']
+        self.assertEqual((event['item_id'], event['station_order_id'], event['measure_id'], event['operator']),
+                         (box_id, 'PILOT-1-PAKETLEME', '802', 'paketleme'))
+
+        sink.stop()
+        restarted = ExcelRuntimeSink(config)
+        restarted.start()
+        try:
+            restarted.record_work_order_state(state, datetime.now(timezone.utc).isoformat())
+        finally:
+            restarted.stop()
+        workbook = load_workbook(workbook_path, read_only=True)
+        try:
+            headers, *values = workbook['1_Olay_Logu'].values
+            rows = [dict(zip(headers, row)) for row in values if row[headers.index('event_uid')]]
+            self.assertEqual(len(rows), 7)
+            self.assertEqual(len({row['event_uid'] for row in rows}), 7)
+            self.assertEqual({(row['production_order_id'], row['item_id']) for row in rows}, {(order_id, box_id)})
+            self.assertCountEqual([row['event_type_code'] for row in rows],
+                                  ['manual_cut_recorded', 'manual_cut_recorded', 'empty_box_consumed', 'taping_completed',
+                                   'conveyor_matched', 'conveyor_exit_verified', 'packing_closed'])
+            closed, = [row for row in rows if row['event_type_code'] == 'packing_closed']
+            self.assertEqual(closed['event_uid'], event['event_uid'])
+            self.assertEqual(closed['station_order_id'], event['station_order_id'])
+        finally:
+            workbook.close()
+
     def test_monitoring_clips_day_and_excludes_overlapping_downtime_from_work(self):
+        self.use_demo()
         supervisor = self.actor('sef')
         bantlama, _ = self.pair('bantlama')
         technician, _ = self.pair('tekniker')
@@ -295,7 +568,33 @@ class StationWorkspaceTests(unittest.TestCase):
             task = daily['tekniker']['tasks'][0]
             self.assertEqual((task['id'], task['status'], task['activeMs']), (issue, 'resolved', 300_000))
 
+    def test_rejected_box_preserves_consumption_and_releases_replacement_cut_budget(self):
+        stations = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
+        order = 'MULTI-BOX'
+        route = [dict(station_code=station, station_order_id=f'{order}-{station}',
+                      target_qty=4 if station == 'giyotin' else 2, unit='adet') for station in stations]
+        self.manager.import_work_orders([dict(order_id=order, quantity=2, unit='adet', product_color='blue', station_orders=route)])
+        self.manager.start_work_order(order)
+        self.enterContext(patch.object(app_module.runtime_service.excel_sink, 'record_work_order_state'))
+        for station in ('giyotin', 'bantlama', 'malzeme'):
+            self.action(self.admin, station, 'shift-start', operator=station)
+        key = self.admin.get('/api/workspace/tablet/bantlama').json()['erpOrder']['key']
+        self.action(self.admin, 'malzeme', 'receive-empty-boxes', orderKey=key, reference='DEPO-MULTI', quantity=2)
+        cut = dict(orderKey=key, orderId=order, color='blue', length=100, lot='LOT', result='good', shield=True)
+        self.action(self.admin, 'giyotin', 'cut', **cut, count=4, requestId='first-cut')
+        self.action(self.admin, 'bantlama', 'start', orderKey=key, color='blue', box='FIRE')
+        self.action(self.admin, 'bantlama', 'finish', orderKey=key, activeBoxId='FIRE', outcome='scrap', reason='Kutu hasarlı')
+        self.action(self.admin, 'giyotin', 'cut', **cut, count=2, requestId='replacement-cut')
+        self.action(self.admin, 'giyotin', 'cut', 409, **cut, count=1, requestId='extra-cut')
+        self.action(self.admin, 'bantlama', 'start', orderKey=key, color='blue', box='SAGLAM-1')
+        run = self.manager.read_state()['cuttingWorkflow']['tabletRuns'][key]
+        self.assertEqual(run['boxes'][0]['productionEvent']['event_type_code'], 'taping_scrap')
+        self.assertEqual(run['boxes'][0]['emptyBoxReceipt'], 'DEPO-MULTI')
+        self.assertEqual(run['activeBox']['emptyBoxReceipt'], 'DEPO-MULTI')
+        self.assertEqual(self.admin.get('/api/workspace/tablet/bantlama').json()['emptyBoxesAvailable'], 0)
+
     def test_manual_cut_replay_preserves_quantity_and_source_across_restart(self):
+        self.use_demo()
         self.action(self.admin, 'giyotin', 'shift-start', operator='Örnek Operatör')
         fields = dict(color='blue', count=2, lot='KESIM-TEST', length=100, result='good', shield=True,
                       orderId='WO-2026-0456', requestId='cut-request')
@@ -318,6 +617,7 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(scrap['cutLog'][0]['result'], 'scrap')
 
     def test_template_publication_is_shared_and_persists_across_apps(self):
+        self.use_demo()
         engineer = self.actor('muhendis')
         template = {'title': 'Kaplama deneme listesi', 'cards': [{'kind': 'steps'}],
                     'steps': [{'label': 'Örnek kontrol', 'kind': 'check', 'required': True}]}
@@ -350,6 +650,7 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(published.json()['published']['design']['cards'][0]['kind'], 'stepper')
 
     def test_technician_quality_and_material_actions(self):
+        self.use_demo()
         technician, _ = self.pair('tekniker')
         quality, _ = self.pair('kalite')
         material, _ = self.pair('malzeme')

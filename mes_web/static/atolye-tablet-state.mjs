@@ -37,7 +37,7 @@ export function restoreTapingProgress(board) {
 export const FAULT_STATUS = { open: 'Açık', accepted: 'İşlemde', resolved: 'Çözüldü' };
 export const STATIONS_LIST = [
   { id: 'bantlama', name: 'Bantlama' }, { id: 'paketleme', name: 'Paketleme' },
-  { id: 'giyotin', name: 'Giyotin' }, { id: 'kaplama', name: 'Kaplama' },
+  { id: 'giyotin', name: 'Giyotin' }, { id: 'kaplama', name: 'Kimyasal kaplama' },
   { id: 'konveyor', name: 'Konveyör' }, { id: 'tekniker', name: 'Tekniker' },
   { id: 'kalite', name: 'Kalite' }, { id: 'malzeme', name: 'Malzeme' },
 ];

@@ -127,7 +127,7 @@ export const SAMPLE_MONITOR_DATA = {
   },
   stations: [
     { id: "giyotin", name: "Giyotin", status: "running", currentOrder: "WO-2026-0454", progress: 78, operator: "Can Kaya" },
-    { id: "kaplama", name: "Kaplama", status: "running", currentOrder: "WO-2026-0454", progress: 45, operator: "Elif Öz" },
+    { id: "kaplama", name: "Kimyasal kaplama", status: "running", currentOrder: "WO-2026-0454", progress: 45, operator: "Elif Öz" },
     { id: "bantlama", name: "Bantlama", status: "running", currentOrder: "WO-2026-0456", progress: 46, operator: "Ahmet Yılmaz" },
     { id: "konveyor", name: "Konveyör", status: "idle", currentOrder: null, progress: 0, operator: null },
     { id: "paketleme", name: "Paketleme", status: "waiting", currentOrder: null, progress: 0, operator: null }
@@ -148,7 +148,7 @@ export const SAMPLE_MONITOR_DATA = {
 
 export const STATIONS_LIST = [
   { id: "giyotin", name: "Giyotin", line: "KNV-01" },
-  { id: "kaplama", name: "Kaplama", line: "KNV-01" },
+  { id: "kaplama", name: "Kimyasal kaplama", line: "KNV-01" },
   { id: "bantlama", name: "Bantlama", line: "KNV-01" },
   { id: "konveyor", name: "Konveyör", line: "KNV-01" },
   { id: "paketleme", name: "Paketleme", line: "KNV-01" }

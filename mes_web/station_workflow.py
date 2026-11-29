@@ -68,6 +68,19 @@ def initial_state():
     }
 
 
+def empty_workspace():
+    return {
+        'revision': 0, 'orders': [], 'goals': dict.fromkeys(COLORS, 0),
+        'cut': dict.fromkeys(COLORS, 0), 'used': dict.fromkeys(COLORS, 0),
+        'packed': dict.fromkeys(COLORS, 0), 'boxes': [], 'activeBox': None,
+        'shifts': {}, 'shiftHistory': {}, 'templates': {}, 'templateRecords': {},
+        'carton': {'stage': 'open', 'reason': ''}, 'cutLog': [],
+        'coating': {'total': 0, 'target': 0, 'records': []}, 'conveyorCheck': None,
+        'wip': [], 'qualityLog': [], 'faults': [], 'materials': dict.fromkeys(COLORS, 0),
+        'requests': [], 'dispatches': [],
+    }
+
+
 def require(condition, message, status=409):
     if not condition:
         raise HTTPException(status, message)
@@ -394,11 +407,24 @@ def template_record(state, station, fields):
 
 
 class StationWorkflow:
-    def __init__(self):
+    def __init__(self, manager, *, demo=False):
         self.lock = RLock()
-        self.state = initial_state()
+        self.demo = demo
+        self.manager = manager
+        self.state = initial_state() if demo else empty_workspace()
         raw_path = os.environ.get('MES_WEB_WORKSPACE_STATE_PATH')
         self.path = Path(raw_path) if raw_path else None
+        if not demo:
+            if self.path and self.path.is_file() and 'stationWorkspace' not in manager.read_state():
+                with closing(sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True)) as conn:
+                    table = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='station_state'").fetchone()
+                    row = conn.execute('SELECT data FROM station_state WHERE id=1').fetchone() if table else None
+                if row:
+                    old = json.loads(row[0])
+                    for key in ('shifts', 'shiftHistory', 'templates', 'templateRecords'):
+                        self.state[key] = old.get(key, {})
+                    manager.edit_station_workspace(lambda state: state.setdefault('stationWorkspace', self.state))
+            self.path = None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self.path)) as conn, conn:
@@ -406,13 +432,30 @@ class StationWorkflow:
                 conn.execute('INSERT OR IGNORE INTO station_state VALUES (1, ?)', (json.dumps(self.state),))
 
     def read(self):
+        if not self.demo:
+            return self.view(self.manager.read_state())
         with self.lock:
             if not self.path:
                 return deepcopy(self.state)
             with closing(sqlite3.connect(self.path)) as conn:
                 return json.loads(conn.execute('SELECT data FROM station_state WHERE id=1').fetchone()[0])
 
-    def edit(self, update):
+    def view(self, runtime):
+        return {**empty_workspace(), **runtime.get('stationWorkspace', {})}
+
+    def edit(self, update, *, check_open_box=False):
+        if not self.demo:
+            def update_runtime(runtime):
+                state = self.view(runtime)
+                if check_open_box:
+                    runs = runtime['cuttingWorkflow']['tabletRuns'].values()
+                    require(not any(run.get('activeBox') for run in runs), 'Vardiya kapanmadan önce açık kutuyu tamamlayın.')
+                result = update(state)
+                state['revision'] += 1
+                runtime['stationWorkspace'] = state
+                return result, state
+
+            return self.manager.edit_station_workspace(update_runtime)
         with self.lock:
             if not self.path:
                 state = deepcopy(self.state)
@@ -441,7 +484,7 @@ class StationWorkflow:
             require(action in allowed, 'Bu işlem seçili istasyona ait değil.', 403)
             return handler(state, action, fields)
 
-        return self.edit(update)
+        return self.edit(update, check_open_box=station == 'bantlama' and action == 'shift-end')
 
     @staticmethod
     def station_board(state, station):

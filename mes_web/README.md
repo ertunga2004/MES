@@ -30,9 +30,9 @@ Sunucu bilgisayarında `http://127.0.0.1:8080/kaplama` adresini aç. Mevcut MES'
 
 Kaplama kayıtları mevcut çalışma durumu dosyasında iş emri, operatör adı, miktar, zaman ve istek kimliğiyle saklanır. Aynı isteğin tekrarı yeni kayıt üretmez. Kaplama kaydı konveyör komutu göndermez ve hattın üretim miktarını ya da OEE sonucunu artırmaz. Bu ilk sürümün kaplama işlemleri sunucu bilgisayarında kullanılabilir. İstasyon tabletinin eşleştirilmesi ayrıca bağlanacaktır.
 
-### Giyotin ve doğrudan kaplama
+### Elle Giyotin kaydı ve doğrudan kaplama
 
-İki istasyonlu akışı, aktif tek istasyonlu kaplama işini bitirdikten sonra sunucuyu `MES_WEB_CUTTING_WORKFLOW_ENABLED=1` ile başlatarak aç. PowerShell'de başlatma öncesinde `$env:MES_WEB_CUTTING_WORKFLOW_ENABLED = "1"` kullan. Ayar kapalıyken tek istasyonlu kaplama akışı kullanılabilir.
+Bu elle kayıt akışı Protocol 4 devre dışıyken kullanılabilir. Aktif tek istasyonlu kaplama işini bitirdikten sonra sunucuyu `MES_WEB_CUTTING_WORKFLOW_ENABLED=1` ile başlat. PowerShell'de başlatma öncesinde `$env:MES_WEB_CUTTING_WORKFLOW_ENABLED = "1"` kullan. Ayar kapalıyken tek istasyonlu kaplama akışı kullanılabilir.
 
 1. MES'te kutu adedi üzerinden bir iş emrini etkinleştir. Sunucu bilgisayarında `http://127.0.0.1:8080/giyotin` adresinden kesilen bant parçası sayısını kaydet. 10 kutuluk emir, 20 bant parçası hedefi gösterir.
 2. `http://127.0.0.1:8080/kaplama` ekranında ilk iki bant hazır olduğunda bir kutu için kaplama kaydı açılır. Her yeni bant çifti bir kutuya yeter. Tek kalan bant parçası, bir sonraki kesimi bekler.
@@ -319,7 +319,7 @@ Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresin
 | `18781` | Bantlama |
 | `18782` | Paketleme |
 | `18783` | Giyotin |
-| `18784` | Kaplama |
+| `18784` | Kimyasal kaplama denemesi |
 | `18785` | Konveyör |
 | `18786` | Tekniker |
 | `18787` | Kalite |
@@ -327,19 +327,21 @@ Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresin
 
 Admin, Kiosk Tasarımcı’dan bir istasyon için kod oluşturur. Tablette MES sunucusunun ilgili portundaki `/tablet-eslestir` adresi açılır ve kod girilir. Kod 10 dakika kullanılabilir. Eşleşme 30 günlük, HttpOnly ve istasyon kimliği imzalı bir çerezle korunur. Her istasyon portu kendi ekranını ve işlem API’sini açar. Tablete diğer istasyonlar ve yönetim yolları sunucudan `403` döndürür. Tablet bilgisayarında tam ekran tarayıcı ve işletim sistemi kilidi cihazın kiosk ayarlarıyla sağlanır.
 
-Dağıtımda HTTPS kullanılır. `admin` için `MES_WEB_WORKSPACE_ADMIN_PASSWORD`, `sef` için `MES_WEB_WORKSPACE_SUPERVISOR_PASSWORD`, `muhendis` için mevcut `MES_WEB_KIOSK_DESIGN_PASSWORD` kullanılır. `MES_WEB_WORKSPACE_SESSION_SECRET` yeniden başlatmalar arasında oturum imzasını korur. `MES_WEB_WORKSPACE_STATE_PATH` ayrı bir SQLite dosyasını işaret ederse şablonlar ve örnek istasyon kayıtları yeniden başlatmalarda saklanır. Eşleştirme kodu, üretildiği sunucu sürecinde kullanılır.
+Dağıtımda HTTPS kullanılır. `admin` için `MES_WEB_WORKSPACE_ADMIN_PASSWORD`, `sef` için `MES_WEB_WORKSPACE_SUPERVISOR_PASSWORD`, `muhendis` için mevcut `MES_WEB_KIOSK_DESIGN_PASSWORD` kullanılır. `MES_WEB_WORKSPACE_SESSION_SECRET` yeniden başlatmalar arasında oturum imzasını korur. Eşleştirme kodu, üretildiği sunucu sürecinde kullanılır.
 
-Yeni istasyon yüzeyleri ayrı örnek veri üzerinde çalışır. İzleme sayfası ortak örnek durumu üç saniye arayla okur. OEE değeri örnek göstergedir. Kaplama ve Bantlama, örnek akışları göstermek için ayrı ekranlarla sunulur.
+Üretim rotası `giyotin`, `bantlama`, `konveyor` ve `paketleme` kodlarını kullanır. Emir yoksa veya rota eksikse üretim işlemleri kapalıdır. Tabletler ve izleme ekranı ortak MES kayıtlarını okur. Malzeme operatörü boş kutu girişini aktif emre depo fiş numarasıyla kaydeder. Bantlama bir boş kutu ve uygun renkte iki doğrulanmış kesim tüketir.
+
+Üretim vardiyaları ve kiosk bilgileri `MES_WEB_OEE_RUNTIME_STATE_PATH` içindeki ortak durum dosyasına yazılır. Eski `MES_WEB_WORKSPACE_STATE_PATH` dosyası varsa vardiya ve şablon bilgileri ilk açılışta bu dosyadan okunur. Örnek akış ve kimyasal kaplama denemesi için izole bir ortamda `MES_WEB_WORKSPACE_DEMO_DATA=1` kullanılır.
 
 ### Sistem Durumu ve Kamera Kayıtları
 
-Kamera geçmişi ve sistem bağlantı olayları, OEE çalışma durumu dosyasının yanındaki `*.telemetry.sqlite3` dosyasına yazılır. Yerel önizleme kendi deneme klasöründeki depoyu kullanır. Kamera tablosu MQTT `/vision/events` kanalındaki çizgi geçişlerini ve açıkça bildirilen okuma hatalarını kaydeder. Takip başlangıcı ve kaybı kamera okuması sayılmaz. Okuma ayrıntısında ham mesaj, doğrulanmış eşleşme ve varsa ürün bilgisi bulunur. Günlük özet ve tarih/saat filtreleri Türkiye saatini kullanır.
+Vision varsayılan olarak kapalıdır. Sistem Durumu bu oturumun son 80 olayını bellekte gösterir. `MES_WEB_VISION_INGEST_ENABLED=1` ile kamera kullanımı açılırsa kamera geçmişi ve sistem bağlantı olayları OEE çalışma durumu dosyasının yanındaki `*.telemetry.sqlite3` dosyasına yazılır. Kamera tablosu MQTT `/vision/events` kanalındaki çizgi geçişlerini ve açıkça bildirilen okuma hatalarını kaydeder. Günlük özet ve tarih/saat filtreleri Türkiye saatini kullanır.
 
 ### AnyLogic senaryoları
 
-AnyLogic sekmesi `Excel_Test_Konveyor` modelinin yerel dışa aktarımıyla çalışır. Excel testi T01–T14 arasındaki kutu dizisini ve kamera sürelerini kullanır. Sentetik sürekli akış seçildiğinde model, Excel’den aldığı renk ve kamera sürelerine göre örnek giriş üretir. Modelin Excel testi renk depolarında biter. Her koşunun giriş ayarları, model kimliği ve CSV olay raporu yerel çalışma durumu klasöründeki `anylogic-runs` altında saklanır.
+AnyLogic sekmesi `Excel_Test_Konveyor` modelinin yerel dışa aktarımıyla çalışır. Excel testi T01–T14 arasındaki kutu dizisini ve kamera sürelerini kullanır. Sentetik sürekli akış seçildiğinde model, Excel’den aldığı renk ve kamera sürelerine göre örnek giriş üretir. Güncel dışa aktarımda renk deposuna gelen kutu, tek paketleme istasyonunun kuyruğuna girer. Excel testi tüm kutular paketlenince tamamlanır. CSV raporunda `PAKET_KUYRUK` ve `PAKETLENDI` olayları bulunur. Her koşunun giriş ayarları, model kimliği ve CSV olay raporu yerel çalışma durumu klasöründeki `anylogic-runs` altında saklanır.
 
-Kurulu **AnyLogic 8.9 Professional** ve referans modelle yerel dışa aktarım hazırlamak için proje kökünde `python -B -m mes_web.prepare_anylogic <Excel_Test_Konveyor.alp>` çalıştırın. `AnyLogic_Test_Plani.xlsx` referans modelle aynı klasörde bulunur. Hazırlayıcı `.local/anylogic` altında kopya ve Java köprüsü oluşturur. [AnyLogic Java dışa aktarım belgesi](https://anylogic.help/anylogic/running/export-java-application.html)
+Kurulu **AnyLogic 8.9 Professional** ve referans modelle yerel dışa aktarım hazırlamak için proje kökünde `python -B -m mes_web.prepare_anylogic <Excel_Test_Konveyor.alp>` çalıştırın. `AnyLogic_Test_Plani.xlsx` referans modelle aynı klasörde bulunur. Hazırlayıcı `.local/anylogic-box-flow` altında kopya ve Java köprüsü oluşturur. Paketleme servis süresi saha ölçümü gelene kadar 6 model saniyesi varsayılır. Örneğin `MES_ANYLOGIC_PACKING_SECONDS=18` ile aynı Excel senaryosunu farklı paketleme süresiyle çalıştırabilirsiniz. Oynatma hızı ayrı bir ayardır. [AnyLogic Java dışa aktarım belgesi](https://anylogic.help/anylogic/running/export-java-application.html)
 
 #### Masaüstü AnyLogic ve MQTT
 
@@ -383,7 +385,7 @@ Mesajlar `schema: 1` alanlı JSON'dur. Başlatma ve kontrol komutları süre ve 
 | `DEPOLANDI` olayındaki planlanan girişten depoya süre | OEE → Son üretim hareketleri |
 | `BANT_DURDU` olayındaki neden | OEE → Arıza ve duruşlar |
 
-Modelde kaplama ve kesme simülasyon blokları vardır. Bantlama ve paketleme iş emirleri, tekniker kayıtları, gerçek vardiya, kalite kararı ve ideal çevrim için model verisi bulunmadığından bu alanlar boş gösterilir. Fiziksel tablet kayıtları için ilgili donanım kaynağı kullanılır.
+Modelde bantlama, kesim ve güncel dışa aktarımda paketleme adımları vardır. Gerçek iş emri, tekniker kayıtları, gerçek vardiya, kalite kararı ve ideal çevrim için model verisi bulunmadığından bu alanlar boş gösterilir. Fiziksel tablet kayıtları için ilgili donanım kaynağı kullanılır.
 
 **Uygulama dosyaları**
 
@@ -392,13 +394,12 @@ Modelde kaplama ve kesme simülasyon blokları vardır. Bantlama ve paketleme i�
 - `station_workspace.py` ve `app.py` mevcut AnyLogic API'sini seçilen çalıştırıcıya bağlar.
 - `static/index.html`, `static/simulation-mes.mjs`, `static/anylogic-panel.mjs`, `static/anylogic-panel.css` ve `static/app.js` Dijital İkiz kontrollerini, bağlantı durumlarını ve istasyon verilerini gösterir.
 
+### Giyotin Protocol 4
 
-### Giyotin loglarının MES’e bağlanması
+Entegrasyonu `MES_WEB_GIYOTIN_PROTOCOL4_ENABLED=1` ile açın. Giyotin, `MES_WEB_MQTT_HOST` ve `MES_WEB_MQTT_PORT` ayarlarını kullanır. `MES_WEB_GIYOTIN_TOPIC_ROOT` varsayılan olarak `sau/iot/giyotin` değerindedir. Sadece telemetri izlemek için `MES_WEB_PUBLISH_ENABLED=0` kullanın. Bir ESP32 oturumunda tek komut kaynağı çalıştırın.
 
-Giyotin tabletinin kesim formu deneme iş emrine operatör girişi yazar. Aynı `requestId` ile aynı kayıt yeniden gelirse kesilen bant adedi bir kez artar. Kayda `manual` kaynağı ve MES kayıt zamanı eklenir. Eski ve örnek kayıtlar için kaynak ve zaman geriye dönük atanmaz.
+Ana MES’te iş emrini etkinleştirin, Giyotin tabletinde vardiyayı açın ve **Başlat** düğmesine basın. Tablet, eşleşen Nano ACK’i ve güncel izin durumu geldiğinde **İzin verildi** gösterir. Her onay bir fiziksel buton çiftiyle tek çevrim içindir. Duraklatma, durdurma, vardiya kapanışı ve hedefte MES izni kaldırır. Belirsiz çevrimde devam etmek için tablet üzerinden fiziksel sonucu ve kayıtları uzlaştırın.
 
-Zehra’dan ilk örnek için bir bıçaksız test oturumunun değiştirilmemiş seri veya MQTT logunu ve gözlem notunu alın. Normal çevrim, cihaz açılışı veya yeniden başlatma, bağlantı kesilip geri gelmesi ve varsa tekrar iletilen olay aynı örnekte görülebilir. Gözlem notuna beklenen başarılı çevrim adedini, cihaz ve yazılım sürümünü, saat dilimini ve her sayacın birimini ekleyin. MQTT kullanıldıysa konu adını ve ham mesajı birlikte saklayın.
+MES izin numarasını, iş emri eşlemesini ve çevrim kaydını `MES_WEB_OEE_RUNTIME_STATE_PATH` dosyasında tutar. Her tekil `CUT_DONE` mevcut iki bant/kutu reçetesinde bir çevrim ve bir bant olarak işlenir. Renk ve kalite bilgisi Nano telemetrisinde bulunmaz. Yerel örnek elle kesim akışı, Protocol 4 devre dışıyken kullanılabilir.
 
-1. İlk karşılaştırmayı çevrimdışı bir örnek iş emrinde yapın. Cihaz ve oturum kimliği, tekil olay veya sıra numarası, cihaz zamanı ve MES’in alım zamanı, olay türü, miktar ve birim eşlemelerini ham kayıttan çıkarın. İş emri, renk ve kalite alanları cihazda yoksa doğrulandıkları MES veya operatör kaydını belirtin. Çevrim kaydı tek başına uygun bant miktarını kanıtlamaz.
-2. Aynı dosyayı iki kez oynatın. İkinci oynatımda çıktı ve WIP değişmemeli. Sayaç sıfırlanmasını, sıra boşluklarını ve emri belirlenemeyen olayları mutabakat için kaydedin.
-3. Eşleme doğrulanınca adaptörü aktif iş emri, tekrar koruması ve bant tüketimini yöneten MES kesim akışına bağlayın. Tablet de aynı MES kaydını okumalı. Tabletin deneme SQLite verisi fiziksel olay alıcısı olarak kullanılmaz. İlk entegrasyon testinde iki uygun bant bir kutuluk bant ihtiyacını karşılar, konveyör ve paket sayaçları kendi olaylarıyla ilerler.
+Giyotin tablet işlem API’si `giyotin-status` ve `giyotin-ping` sorgularını destekler. Yöneticiler `giyotin-calibrate` işlemini `home_angle`, `cycle_angle` ve `servo_speed_dps` tam sayı alanlarıyla kullanabilir. Kalibrasyon sonucu tablet API’sinin `protocol4.calibration` alanında izlenir.

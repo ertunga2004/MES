@@ -1,4 +1,4 @@
-import { esc, duration, renderStepper } from './atolye-onizleme-core.js?v=5';
+import { esc, duration, renderStepper } from './atolye-onizleme-core.js?v=6';
 import { SAMPLE_MONITOR_DATA } from './atolye-onizleme-data.js';
 import {
   COLORS, OUTCOMES, BANTLAMA_STEPS, FAULT_STATUS, completedTapingSteps, restoreTapingProgress,
@@ -45,7 +45,7 @@ function actionForm(action, fields, label, settings = {}) {
 }
 
 function boxOptions(boxes) {
-  return options(boxes.map(box => [box.id, `${box.id} · ${COLORS[box.color]}${box.measurement ? ` · ${box.measurement}` : ''}`]), 'Kutu seçin');
+  return options(boxes.map(box => [box.id, [box.id, box.orderId, COLORS[box.color], box.measurement].filter(Boolean).join(' · ')]), 'Kutu seçin');
 }
 
 function field(label, name, type = 'text', extra = '') {
@@ -58,6 +58,10 @@ function checkField(label, name) {
 
 function workRef(state) {
   const order = state.orders[0];
+  if (state.erpOrder) {
+    return `<div class="tablet-order"><span class="tablet-muted">ERP iş emri</span>
+      <strong>${esc(`Ana emir ${order.id} · İstasyon emri ${state.erpOrder.stationOrderId}`)}</strong></div>`;
+  }
   return `<div class="tablet-order"><span class="tablet-muted">Aktif örnek iş emri</span><strong>${esc(orderLabel(order))}</strong></div>`;
 }
 
@@ -69,12 +73,17 @@ function taping(state, view) {
   const box = state.activeBox;
   const ready = colorEntries.map(([color, label]) => [label, readyPairs(state, color)]);
   const pending = state.boxes.filter(row => row.stage === 'handoff').length;
-  const processed = Object.values(state.used).reduce((total, count) => total + count, 0) / 2 - Number(Boolean(box));
-  const current = !box ? actionForm('start', `
+  const good = state.boxes.filter(row => row.taping && row.outcome === 'good').length;
+  const scrap = state.boxes.filter(row => row.taping && row.outcome === 'scrap').length;
+  const rework = state.boxes.filter(row => row.taping && row.outcome === 'rework').length;
+  const stockReady = state.emptyBoxesAvailable !== 0;
+  const stockNotice = state.emptyBoxesAvailable === undefined ? '' :
+    `<p class="tablet-muted">${stockReady ? `Kullanılabilir boş kutu: ${state.emptyBoxesAvailable}` : 'Bu emir için Malzeme istasyonundan boş kutu girişi bekleniyor.'}</p>`;
+  const current = !box ? `${stockNotice}${actionForm('start', `
     <div class="tablet-fields">
       <label>Bant rengi<select name="color" required>${options(colorEntries.filter(([color]) => readyPairs(state, color) > 0))}</select></label>
       <label>Kutu kodu<input name="box" maxlength="60" required></label>
-    </div>`, 'Kutuyu başlat', { primary: true, disabled: !ready.some(([, count]) => count > 0) }) : `
+    </div>`, 'Kutuyu başlat', { primary: true, disabled: !stockReady || state.erpOrder?.open === false || !ready.some(([, count]) => count > 0) })}` : `
     <div class="tablet-row tablet-active-box"><div><strong>${esc(box.id)}</strong> ${colorMark(box.color)}</div>${pill(box.paused ? 'Duraklatıldı' : 'İşlemde', box.paused ? 'amber' : 'green')}</div>
     ${actionForm('finish', `<div class="tablet-fields">
       <label>Kontrol sonucu<select name="outcome"${box.paused ? ' disabled' : ''}>${outcomes.filter(([name]) => name !== 'allowed').map(([name, title]) => `<option value="${name}">${title}</option>`).join('')}</select></label>
@@ -94,12 +103,15 @@ function taping(state, view) {
       ${panel('Kutu bantlama', current)}
       ${panel('İş süresi', timeControls)}
       ${stepper}
-      ${panel('Bantlama ilerlemesi', `${stats([['İşlenen kutu', `${processed} / ${state.orders[0].qty}`], ['Konveyör teslimi bekliyor', pending]])}<p class="tablet-muted">Renge göre hazır kutu</p>${stats(ready)}`)}
+      ${panel('Bantlama ilerlemesi', `${stats([['Sağlam bantlanan', `${good} / ${state.orders[0].qty}`],
+        ['Konveyör teslimi bekliyor', pending], ['Fire', scrap], ['Yeniden işlem', rework]])}
+        <p class="tablet-muted">Renge göre hazır kutu</p>${stats(ready)}`)}
       ${panel('WIP bekleme alanları', stats(state.wip.map(area => [area.name, `${area.occupied} / ${area.capacity}`])))}
     </div>`;
 }
 
 function cutting(state) {
+  if (state.protocol4) return protocolCutting(state.protocol4);
   const rows = colorEntries.map(([color]) => {
     const remaining = state.cut[color] - state.used[color];
     return `<tr><th scope="row">${colorMark(color)}</th><td>${state.cut[color]} / ${state.goals[color] * 2}</td><td>${readyPairs(state, color)}</td><td>${remaining % 2}</td></tr>`;
@@ -111,15 +123,89 @@ function cutting(state) {
     return `<div class="tablet-row"><div><strong>${esc(row.lot)}</strong>${colorMark(row.color)}<span>${esc(details)}</span></div><span>${row.count} bant${row.length ? ` · ${row.length} mm` : ''}</span>${pill(row.result === 'good' ? 'Uygun' : 'Fire', row.result === 'good' ? 'green' : 'amber')}</div>`;
   }).join('');
   return `${workRef(state)}<div class="content-grid tablet-grid">
-    ${panel('Elle kesim kaydı', `<p class="tablet-muted">Örnek reçetede bir kutu için aynı renkten iki uygun bant gerekir.</p>${actionForm('cut', `<div class="tablet-fields">
-      <label>Bant rengi<select name="color" required>${options(colorEntries)}</select></label>
+    ${panel('Elle kesim kaydı', `<p class="tablet-muted">Bir kutu için aynı renkten iki uygun bant gerekir.</p>${actionForm('cut', `<div class="tablet-fields">
+      <label>Bant rengi<select name="color" required>${options(colorEntries.filter(([color]) => !state.erpOrder || color === state.erpOrder.color))}</select></label>
       <label>Kesilen bant adedi<input name="count" type="number" inputmode="numeric" min="1" max="10000" required></label>
       <label>Kesim partisi<input name="lot" maxlength="60" required></label>
       ${field('Ölçülen uzunluk (mm)', 'length', 'number', 'min="0.01" step="any"')}
       <label>Kalite sonucu<select name="result" required>${options([['good', 'Uygun'], ['scrap', 'Fire']])}</select></label>
-      </div>${checkField('Koruyucu kalkan kontrol edildi', 'shield')}`, 'Kesimi kaydet', { primary: true })}`)}
+      </div>${checkField('Koruyucu kalkan kontrol edildi', 'shield')}`, 'Kesimi kaydet', { primary: true, disabled: state.erpOrder?.open === false })}`)}
     ${panel('Kesim ve bantlama durumu', `<div class="tablet-table-wrap"><table class="tablet-table"><thead><tr><th scope="col">Renk</th><th scope="col">Uygun bant / Hedef</th><th scope="col">Bantla hazırlanabilecek kutu</th><th scope="col">Artan bant</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
     ${panel('Son kesim kayıtları', `<div class="tablet-list">${log}</div>`, true)}
+  </div>`;
+}
+
+const giyotinModes = {
+  offline: 'Cihaz bağlantısı bekleniyor',
+  not_ready: 'Nano hazır değil',
+  ready: 'Yeni çevrim için hazır',
+  awaiting_permit: 'İzin bekleniyor',
+  permitted: 'İzin verildi',
+  running: 'Çevrim sürüyor',
+  awaiting_event: 'Çevrim kaydı veya cihaz durumu bekleniyor',
+  revoking: 'İzin kaldırma onayı bekleniyor',
+  review: 'Çevrim uzlaştırması gerekli',
+};
+const giyotinReasons = {
+  paused: 'Üretim duraklatıldı.',
+  stopped: 'Üretim durduruldu.',
+  order_or_shift_ended: 'İş emri değişti veya vardiya kapandı.',
+  target_reached: 'İş emri hedefi tamamlandı.',
+  permit_expired: 'İzin süresi doldu. Yeni çevrim için yeniden başlatın.',
+  permit_unconfirmed: 'İzin cihaz tarafından doğrulanamadı.',
+  cycle_uncertain: 'Nano çevrim sonucunu doğrulayamadı.',
+  cycle_unconfirmed: 'Çevrim sonucu alınamadı.',
+  backend_restart: 'MES yeniden başlatıldığında açık çevrim kaydı bulundu.',
+  nano_reset: 'Nano yeniden başladı.',
+  telemetry_loss: 'Köprü yayın kaybı bildirdi. Cihaz ve MES kayıtlarını karşılaştırın.',
+  connection_lost: 'Cihaz bağlantısı kesildi.',
+  command_rejected: 'Cihaz komutu reddetti.',
+  publish_failed: 'MQTT yayını doğrulanamadı.',
+  unmatched_event: 'Çevrim olayı kayıtlı izinle eşleştirilemedi.',
+  unknown_permit: 'MES kaydı olmayan izin kapatılıyor.',
+};
+const giyotinNanoStates = {
+  SESSION_REQUIRED: 'Oturum bekleniyor', CONFIG_REQUIRED: 'Ayar gerekli', PERMIT_REQUIRED: 'İzin gerekli',
+  WAIT_RELEASE: 'Butonlar bırakılmalı', WAIT_SECOND_BUTTON: 'İkinci buton bekleniyor', READY: 'Hazır',
+  CYCLE_RUNNING: 'Çevrim sürüyor', EVENT_PENDING: 'Olay onayı bekleniyor', CYCLE_UNCERTAIN: 'Çevrim belirsiz',
+};
+const hiddenField = (name, value) => `<input type="hidden" name="${name}" value="${esc(value)}">`;
+
+function protocolCutting(device) {
+  const { order, events, review } = device;
+  const text = giyotinReasons[review?.reason ?? device.reason];
+  const direction = device.mode === 'permitted' ?
+    (device.nanoState === 'WAIT_RELEASE' ? 'İki fiziksel butonu bırakın.' : 'Çevrim için iki fiziksel butonu kullanın.') : '';
+  const startFields = order ? hiddenField('orderId', order.id) + hiddenField('orderKey', order.key) : '';
+  const startLabel = device.reason === 'paused' ? 'Devam et' : 'Başlat';
+  const orderTitle = order?.stationOrderId ? `Ana emir ${order.id} · İstasyon emri ${order.stationOrderId}` : order?.id;
+  const buttonState = value => value === true ? 'Basılı' : value === false ? 'Bırakıldı' : '—';
+  const records = events.filter(row => row.count).map(row => `<div class="tablet-row">
+    <div><strong>${esc(row.stationOrderId || row.orderId)}</strong><span>${esc(row.operator ?? '')}</span></div>
+    <span>${esc(new Date(row.recordedAt).toLocaleString('tr-TR'))}</span>
+    ${pill(row.resolution ? 'Uzlaştırıldı' : 'Nano çevrimi', 'green')}</div>`).join('');
+  const resolve = review ? panel('Çevrim uzlaştırması', `<p class="tablet-muted">Fiziksel sonucu ve MES kaydını karşılaştırın.</p>${actionForm(
+    'giyotin-reconcile', hiddenField('reviewId', review.id) + `<label>Çevrim sonucu<select name="outcome" required>${options([
+      ...(review.canCredit ? [['completed', 'Tamamlandığı doğrulandı · Bir çevrim kaydet']] : []),
+      ['no_credit', 'Kayıtlar doğrulandı · Sayaç değişmesin'],
+    ])}</select></label>` + checkField('Fiziksel sonucu ve MES kaydını kontrol ettim', 'confirmed'), 'Uzlaştırmayı kaydet')}`, true) : '';
+  return `<div class="content-grid tablet-grid">
+    ${panel('Çevrim kontrolü', `
+      ${text || direction ? `<p class="tablet-muted">${esc([text, direction].filter(Boolean).join(' '))}</p>` : ''}
+      ${device.rejection ? `<p class="tablet-muted">${esc(device.rejection)}</p>` : ''}
+      ${stats([['Cihaz', device.online ? 'Çevrimiçi' : 'Çevrimdışı'], ['Nano', giyotinNanoStates[device.nanoState] ?? '—'],
+        ['D2', buttonState(device.buttons[0])], ['D3', buttonState(device.buttons[1])]])}
+      <div class="tablet-actions tablet-giyotin-actions">
+        ${actionForm('giyotin-start', startFields, startLabel, { primary: true, disabled: !device.canStart })}
+        ${actionForm('giyotin-pause', '', 'Duraklat', { disabled: !device.canStop })}
+        ${actionForm('giyotin-stop', '', 'Durdur', { disabled: !device.canStop })}
+      </div>`)}
+    ${panel('İş emri ve üretim', order ? `<p>${esc([orderTitle, order.name].filter(Boolean).join(' · '))}</p>
+      ${stats([['Tamamlanan çevrim', `${order.completed} / ${order.target}`]])}
+      <progress class="tablet-progress" aria-label="Tamamlanan çevrim" max="${order.target}" value="${order.completed}"></progress>`
+      : blank('MES’te aktif iş emri bekleniyor.'))}
+    ${resolve}
+    ${panel('Son çevrim kayıtları', records ? `<div class="tablet-list">${records}</div>` : blank('Tamamlanmış cihaz çevrimi bekleniyor.'), true)}
   </div>`;
 }
 
@@ -139,17 +225,30 @@ function coating(state) {
   </div>`;
 }
 
+function measurementOptions(measurements) {
+  return options(measurements.map(row => [JSON.stringify([row.item_id, row.measure_id]),
+    `${row.measure_id} · Parça ${row.item_id} · ${COLORS[row.color]}`]), 'Ölçüm seçin');
+}
+
 function conveyor(state) {
   const handoff = state.boxes.filter(box => box.stage === 'handoff');
   const transit = state.boxes.filter(box => box.stage === 'transit');
   const exits = state.boxes.filter(box => ['exited', 'packed'].includes(box.stage));
+  const routed = Boolean(state.erpOrder);
+  const measurements = state.lineMeasurements || [];
+  const measurementField = routed ? `<label>Hat ölçümü<select name="lineSelection" required>${measurementOptions(measurements)}</select></label>`
+    : '<label>Hat ölçüm kimliği<input name="measurement" maxlength="60" required></label>';
+  const waiting = routed ? [...handoff, ...transit].map(box => `<div class="tablet-row"><div><strong>${esc(box.id)}</strong>
+    <span class="tablet-muted">${esc(box.orderId || state.orders[0].id)}</span></div>${colorMark(box.color)}
+    ${pill(box.stage === 'handoff' ? 'Konveyöre teslim bekliyor' : 'Robot bırakma kaydı bekleniyor', 'amber')}</div>`).join('') : '';
   const log = exits.map(box => `<div class="tablet-row"><div><strong>${esc(box.id)}</strong>${colorMark(box.color)}</div><span>${esc(box.measurement)}</span>${pill('Çıkış doğrulandı', 'green')}</div>`).join('');
   return `${workRef(state)}<div class="content-grid tablet-grid">
-    ${panel('Hat kuyruğu', stats([['Teslim bekliyor', handoff.length], ['Hat üzerinde', transit.length], ['Doğrulanan çıkış', exits.length]]), true)}
+    ${panel('Hat kuyruğu', `${stats([['Teslim bekliyor', handoff.length], ['Hat üzerinde', transit.length], ['Doğrulanan çıkış', exits.length]])}${waiting ? `<div class="tablet-list">${waiting}</div>` : ''}`, true)}
     ${panel('Kutu ve ölçüm eşleştirme', handoff.length ? actionForm('match', `<div class="tablet-fields">
       <label>Teslim edilen kutu<select name="box" required>${boxOptions(handoff)}</select></label>
-      <label>Hat ölçüm kimliği<input name="measurement" maxlength="60" required></label></div>`, 'Hat girişini eşleştir', { primary: true }) : blank('Eşleşecek kutu bekleniyor.'))}
-    ${panel('Hat çıkışını doğrula', transit.length ? actionForm('exit', `<label>Hat üzerindeki kutu<select name="box" required>${boxOptions(transit)}</select></label>`, 'Çıkışı doğrula', { primary: true }) : blank('Hat üzerinde kutu yok.'))}
+      ${measurementField}</div>${routed ? `<p class="tablet-muted" data-waiting-measurement${measurements.length ? ' hidden' : ''}>Sensör ölçümü bekleniyor.</p>` : ''}`, 'Hat girişini eşleştir',
+      { primary: true, disabled: routed && !measurements.length }) : blank('Eşleşecek kutu bekleniyor.'))}
+    ${routed ? '' : panel('Hat çıkışını doğrula', transit.length ? actionForm('exit', `<label>Hat üzerindeki kutu<select name="box" required>${boxOptions(transit)}</select></label>`, 'Çıkışı doğrula', { primary: true }) : blank('Hat üzerinde kutu yok.'))}
     ${panel('Hız ve sensör kontrolü', `${state.conveyorCheck ? stats([['Son gözlenen hız', state.conveyorCheck.speed], ['Sensör', 'Kontrol edildi'], ['Acil durdurma', 'Kontrol edildi']]) : ''}${actionForm('check',
       `${field('Gözlenen hız', 'speed', 'number', 'min="0" step="any"')}${checkField('Sensör temizliği kontrol edildi', 'sensor')}${checkField('Acil durdurma kontrolü tamamlandı', 'stop')}`, 'Kontrolü kaydet')}`)}
     ${panel('Son doğrulamalar', log ? `<div class="tablet-list">${log}</div>` : blank('Doğrulanan çıkış bekleniyor.'), true)}
@@ -162,9 +261,18 @@ function packing(state) {
   const packed = packedTotal(state);
   const stage = state.carton.stage;
   const stageLabel = { open: 'Açık', parked: 'Ayrıldı', sealed: 'Kapatıldı' }[stage];
+  const closingFields = state.erpOrder && packed === order.qty ? checkField('Koli kapanışını onaylıyorum', 'confirmed') : '';
   const cartonRows = colorEntries.map(([color, label]) => [label, `${state.packed[color]} / ${state.goals[color]}`]);
+  const delivery = state.erpDelivery?.status;
+  const transferMessages = {
+    pending: 'ERP dosyası hazırlanıyor.', error: 'ERP dosyası yazılamadı.',
+    writing: 'ERP aktarımı kesintiye uğradı. Dosyanın ERP’ye ulaşıp ulaşmadığını doğrulayın.',
+    queued: 'ERP dosyası hazır. ERP onayı bekleniyor.', unknown: 'Önceki ERP aktarımının durumu doğrulanmalı.',
+  };
+  const sealed = delivery ? `${blank(transferMessages[delivery])}${['pending', 'error'].includes(delivery)
+    ? actionForm('retry-erp', '', 'ERP aktarımını tekrar dene') : ''}` : blank('Müşteri kolisi tamamlandı.');
   const cartonActions = stage === 'parked' ? `<p class="tablet-muted">${esc(state.carton.reason)}</p>${actionForm('resume', '', 'Paketlemeye devam et', { primary: true })}` :
-    stage === 'sealed' ? blank('Müşteri kolisi tamamlandı.') : `<div class="tablet-actions">${actionForm('seal', '', 'Koliyi tamamla', { primary: true, disabled: packed !== order.qty })}</div>
+    stage === 'sealed' ? sealed : `<div class="tablet-actions">${actionForm('seal', closingFields, 'Koliyi tamamla', { primary: true, disabled: packed !== order.qty })}</div>
       ${packed < order.qty ? actionForm('park', '<label>Eksik koli nedeni<input name="reason" maxlength="240" required></label>', 'Eksik koliyi ayır') : ''}`;
   return `${workRef(state)}<div class="content-grid tablet-grid">
     ${panel('Müşteri kolisi', `<div class="tablet-row"><div><strong>${esc(order.customer)}</strong><span class="tablet-muted">${packed} / ${order.qty} kutu</span></div>${pill(stageLabel, stage === 'sealed' ? 'green' : 'amber')}</div>
@@ -216,7 +324,13 @@ function quality(state) {
 function materials(state) {
   const rows = state.dispatches.slice(0, 12).map(row => `<div class="tablet-row"><strong>${esc(row.barcode)}</strong><span>${esc(row.location)} · ${row.quantity} kit</span></div>`).join('');
   const shipped = state.dispatches.reduce((total, row) => total + row.quantity, 0);
+  const order = state.materialOrder;
+  const receipt = order ? `${stats([['İş emri', order.id], ['Kullanılabilir boş kutu', order.emptyBoxesAvailable]])}
+    ${actionForm('receive-empty-boxes', `<div class="tablet-fields">${field('Depo fiş numarası', 'reference')}
+      ${field('Boş kutu adedi', 'quantity', 'number', 'min="1" max="10000" step="1"')}</div>`, 'Boş kutu girişini kaydet', { primary: true })}`
+    : blank('Boş kutu girişi için aktif Bantlama emri bekleniyor.');
   return `<div class="content-grid tablet-grid">
+    ${panel('Boş kutu girişi', receipt)}
     ${panel('Hazır bant stoku', stats(colorEntries.map(([color, label]) => [label, `${state.materials[color]} adet`])))}
     ${panel('Malzeme talebi', actionForm('request', `<div class="tablet-fields">
       <label>Talep edilen renk<select name="color" required>${options(colorEntries)}</select></label>
@@ -235,7 +349,7 @@ const areas = {
   bantlama: { title: 'Bantlama', subtitle: 'Kutu hazırlığı, bantlama adımları ve konveyöre teslim', render: taping },
   paketleme: { title: 'Paketleme', subtitle: 'Doğrulanmış kutular, renk hedefleri ve müşteri kolisi', render: packing },
   giyotin: { title: 'Giyotin', subtitle: 'Elle kesim kaydı · Cihaz verisi henüz bağlanmadı', render: cutting },
-  kaplama: { title: 'Kaplama', subtitle: 'Bağımsız kimyasal kaplama denemesi', render: coating },
+  kaplama: { title: 'Kimyasal kaplama', subtitle: 'Deneme ekranı', render: coating },
   konveyor: { title: 'Konveyör Operatörü', subtitle: 'Teslim edilen kutuyu hat ölçümüyle eşleştir ve çıkışı doğrula', render: conveyor },
   tekniker: { title: 'Tekniker', subtitle: 'İstasyon arızalarını kabul et, yanıtla ve tamamla', render: technician },
   kalite: { title: 'Kalite Kontrol', subtitle: 'Çıkışı doğrulanmış kutuların kalite sınıfları ve düzeltmeler', render: quality },
@@ -265,13 +379,14 @@ function publishedTemplate(state, view) {
     material: 'Malzeme', progress: 'İlerleme', extra: 'Ek bilgi', before: 'İşe başlamadan önce', after: 'İş bitiminde' };
   const detail = {
     instructions: design.instructions, before: design.before, after: design.after,
-    order: orderLabel(state.orders[0]), status: state.shift?.operator ?? 'Vardiya kapalı',
+    order: state.protocol4 ? (state.protocol4.order?.id ?? 'Aktif iş emri bekleniyor') : orderLabel(state.orders[0]), status: state.shift?.operator ?? 'Vardiya kapalı',
     wip: state.wip?.map(area => `${area.name} ${area.occupied} / ${area.capacity}`).join(' · '),
     material: state.materials && colorEntries.map(([id, name]) => `${name} ${state.materials[id]}`).join(' · '),
     timer: design.features.timer ? (state.shift ? `Vardiya başlangıcı ${new Date(state.shift.startedAt).toLocaleTimeString('tr-TR')}` : 'Vardiya kapalı') : '',
     result: result || 'Sonuç bekleniyor', actions: 'İşlemler vardiya açıkken kullanılabilir.',
     downtime: state.faults ? `${state.faults.filter(item => item.status !== 'resolved').length} açık bildirim` : '',
-    progress: state.coating ? `${state.coating.total} / ${state.coating.target} parça` :
+    progress: state.protocol4 ? (state.protocol4.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` : '') :
+      state.coating ? `${state.coating.total} / ${state.coating.target} parça` :
       state.packed ? `${packedTotal(state)} / ${state.orders[0].qty} kutu` : `İş emri hedefi ${state.orders[0].qty} adet`,
     extra: design.sections.map(item => `${item.title} · ${item.body}`).join('\n'),
   };
@@ -302,12 +417,18 @@ function assistance() {
 function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
   const view = { station, readOnly, completed };
+  const unavailable = state.orderUnavailable;
+  const inactive = unavailable?.code === 'demo_only';
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
-    <header class="tablet-station-heading"><h2 id="tablet-station-title">${area.title}</h2><p class="subtitle">${area.subtitle}</p></header>
-    <fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>
-    <fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
-      ${area.render(state, view)}${publishedTemplate(state, view)}${assistance()}
-    </fieldset>
+    <header class="tablet-station-heading"><h2 id="tablet-station-title">${area.title}</h2><p class="subtitle">${state.protocol4 ? 'İş emri ve Nano çevrim kontrolü' : area.subtitle}</p></header>
+    ${inactive ? '' : `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>`}
+    ${unavailable ? panel('İstasyon durumu', `<p role="status">${esc(unavailable.message)}</p>`) : ''}
+    ${state.protocol4 && !unavailable ? `<p class="tablet-giyotin-status" data-giyotin-status role="status" aria-atomic="true">${giyotinModes[state.protocol4.mode]}</p>
+      <fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
+    ${inactive ? '' : `<fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
+      ${state.protocol4 || unavailable || state.erpDelivery ? '' : area.render(state, view)}${unavailable ? '' : publishedTemplate(state, view)}${assistance()}
+    </fieldset>`}
+    ${state.erpDelivery ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
   </section>`;
 }
 
@@ -315,7 +436,11 @@ function monitoringSummary(data) {
   const { kpis } = SAMPLE_MONITOR_DATA.lineStatus;
   const actual = packedTotal(data) + data.boxes.filter(box => box.stage === 'exited' && box.outcome === 'good').length;
   const activeFaults = data.faults.filter(fault => fault.status !== 'resolved' && fault.kind === 'fault');
-  return panel('Hat özeti', `${stats([['Örnek OEE', `%${kpis.oee}`], ['Üretim hedefi', data.orders[0].qty], ['Doğrulanan sağlam', actual], ['Aktif arıza', activeFaults.length]])}
+  const active = data.orders.find(order => ['active', 'pending_approval'].includes(order.status));
+  const figures = [['Aktif emir', active?.id || 'Yok'], ['Üretim hedefi', active?.qty ?? '—'],
+    ['Doğrulanan sağlam', actual], ['Aktif arıza', activeFaults.length]];
+  if (data.demo) figures.unshift(['Örnek OEE', `%${kpis.oee}`]);
+  return panel('Hat özeti', `${stats(figures)}
     ${activeFaults.length ? `<ul class="monitor-faults">${activeFaults.slice(0, 5).map(item => `<li>${esc(item.station)} · ${esc(item.text)}</li>`).join('')}</ul>` : ''}`, true);
 }
 
@@ -323,9 +448,10 @@ function monitoringRecords(data) {
   const recent = data.boxes.filter(box => ['exited', 'packed', 'rejected'].includes(box.stage))
     .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 5);
   const rows = recent.map(box => `<div class="tablet-row"><strong>${esc(box.id)}</strong>${colorMark(box.color)}${pill(OUTCOMES[box.outcome], box.outcome === 'good' ? 'green' : 'amber')}</div>`).join('');
-  const queue = data.orders.map(order => `<div class="tablet-row"><strong>${esc(orderLabel(order))}</strong><span>${order.qty} kutu</span>${pill(order.status === 'active' ? 'Aktif' : 'Sırada')}</div>`).join('');
-  return `<div class="content-grid tablet-grid">${panel('Son 5 ürün · Kalite', `<div class="tablet-list">${rows}</div>`)}
-    ${panel('İş emri kuyruğu', `<div class="tablet-list">${queue}</div>`)}</div>`;
+  const statuses = { active: 'Aktif', queued: 'Sırada', completed: 'Tamamlandı', pending_approval: 'Onay bekliyor' };
+  const queue = data.orders.map(order => `<div class="tablet-row"><strong>${esc(orderLabel(order))}</strong><span>${order.qty} kutu</span>${pill(statuses[order.status])}</div>`).join('');
+  return `<div class="content-grid tablet-grid">${panel('Son 5 ürün · Kalite', rows ? `<div class="tablet-list">${rows}</div>` : blank('Henüz ürün kaydı yok.'))}
+    ${panel('İş emirleri', queue ? `<div class="tablet-list">${queue}</div>` : blank('Henüz iş emri yok.'))}</div>`;
 }
 
 async function requestData(path, body) {
@@ -363,6 +489,8 @@ function mountWorkspace(root, readOnly, lockedStation) {
   function paint() {
     const board = stationState();
     if (!board) return;
+    const sampleNote = root.querySelector('.station-sample-note');
+    sampleNote.hidden = !board.demo || (Boolean(board.protocol4 || board.erpOrder) && !readOnly);
     if (current === 'bantlama') {
       tapingProgress = readOnly ? completedTapingSteps(board.activeBox) : restoreTapingProgress(board);
     }
@@ -380,13 +508,45 @@ function mountWorkspace(root, readOnly, lockedStation) {
   }
 
   async function refresh() {
-    if (reading || pending || dirty) return;
+    const currentBoard = stationState();
+    if (reading || pending || (dirty && !currentBoard?.protocol4 && !currentBoard?.lineMeasurements)) return;
     reading = true;
     try {
       const next = await requestData(path);
-      if (!pending && !dirty && (!data || next.revision > data.revision)) {
+      const nextBoard = readOnly ? next.stations[current] : next;
+      const protocol = nextBoard?.protocol4;
+      const deviceChanged = protocol && JSON.stringify(protocol) !== JSON.stringify(stationState()?.protocol4);
+      const orderChanged = JSON.stringify(nextBoard?.erpOrder) !== JSON.stringify(stationState()?.erpOrder);
+      const measurementsChanged = JSON.stringify(nextBoard?.lineMeasurements) !== JSON.stringify(stationState()?.lineMeasurements);
+      if (!pending && !dirty && (!data || next.revision !== data.revision || orderChanged || measurementsChanged
+        || nextBoard?.emptyBoxesAvailable !== currentBoard?.emptyBoxesAvailable
+        || JSON.stringify(nextBoard?.materialOrder) !== JSON.stringify(currentBoard?.materialOrder)
+        || (readOnly && JSON.stringify(next.orders) !== JSON.stringify(data.orders))
+        || nextBoard?.orderUnavailable?.code !== currentBoard?.orderUnavailable?.code)) {
         data = next;
         paint();
+      } else if (!pending && measurementsChanged && !orderChanged && nextBoard?.lineMeasurements) {
+        const form = outlet.querySelector('[data-task="match"]');
+        const select = form?.elements.lineSelection;
+        if (select) {
+          const previous = select.value;
+          select.innerHTML = measurementOptions(nextBoard.lineMeasurements);
+          if ([...select.options].some(option => option.value === previous)) select.value = previous;
+          form.querySelector('button').disabled = nextBoard.lineMeasurements.length === 0;
+          form.querySelector('[data-waiting-measurement]').hidden = nextBoard.lineMeasurements.length > 0;
+          data.lineMeasurements = nextBoard.lineMeasurements;
+        }
+      } else if (!pending && deviceChanged) {
+        const status = outlet.querySelector('[data-giyotin-status]');
+        const panel = outlet.querySelector('[data-giyotin-panel]');
+        if (status.textContent !== giyotinModes[protocol.mode]) status.textContent = giyotinModes[protocol.mode];
+        const focused = panel.contains(document.activeElement) ? document.activeElement : null;
+        const task = focused?.closest('form')?.dataset.task;
+        if (task === 'giyotin-reconcile' && protocol.review?.id === focused.form.elements.reviewId.value) return;
+        if (readOnly) data.stations[current].protocol4 = protocol;
+        else data.protocol4 = protocol;
+        panel.innerHTML = protocolCutting(protocol);
+        if (task) panel.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
       }
     } catch (error) {
       if (error.status === 401) location.replace(readOnly ? '/mes-oturum' : '/tablet-eslestir');
@@ -421,6 +581,14 @@ function mountWorkspace(root, readOnly, lockedStation) {
   function submit(action, fields, form) {
     const button = form?.querySelector('button');
     if (button?.disabled || button?.hidden || (pending && ['step', 'finish', 'cut'].includes(action))) return;
+    if (stationState()?.erpOrder && ['cut', 'start', 'step', 'pause', 'resume', 'finish', 'match', 'pack', 'park', 'seal', 'retry-erp'].includes(action)) {
+      fields.orderKey = stationState().erpOrder.key;
+    }
+    if (action === 'receive-empty-boxes') fields.orderKey = stationState().materialOrder.key;
+    if (action === 'match' && fields.lineSelection) {
+      [fields.lineItemId, fields.measurement] = JSON.parse(fields.lineSelection);
+      delete fields.lineSelection;
+    }
     if (action === 'cut') {
       fields.orderId = stationState().orders[0].id;
       const payload = JSON.stringify(fields);
@@ -461,6 +629,7 @@ function mountWorkspace(root, readOnly, lockedStation) {
         }
       } catch (error) {
         notify(error.message, 'error');
+        if (action === 'seal' || action === 'retry-erp') dirty = false;
         if (button?.isConnected) button.disabled = false;
         if (checkbox?.isConnected) checkbox.disabled = false;
       } finally {

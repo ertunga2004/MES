@@ -44,7 +44,9 @@ def frame_metrics(live):
 
 class AnyLogicRunner:
     def __init__(self, workspace, state_path, *, installation=None):
-        self.local = (installation or workspace / '.local' / 'anylogic').resolve()
+        prepared = workspace / '.local' / 'anylogic-box-flow'
+        default = prepared if (prepared / 'manifest.json').is_file() else workspace / '.local' / 'anylogic'
+        self.local = (installation or default).resolve()
         self.runs = state_path.resolve().parent / 'anylogic-runs'
         self.runtime = self.local / 'export' / EXPORT_NAME
         self.process = None
@@ -214,6 +216,16 @@ class AnyLogicRunner:
             raise SimulationError('Yerel AnyLogic modeli hazır değil.')
         run = {'id': uuid4().hex, 'mode': mode, 'scenario': scenario,
                'startedAt': datetime.now(timezone.utc).isoformat(), 'modelSha256': installation.get('model_sha256')}
+        model_settings = []
+        if installation.get('packing'):
+            try:
+                packing_seconds = float(os.environ.get('MES_ANYLOGIC_PACKING_SECONDS', '6'))
+            except ValueError:
+                raise SimulationError('Paketleme süresi sayı olmalı.', 422) from None
+            if not 0.1 <= packing_seconds <= 300:
+                raise SimulationError('Paketleme süresi 0,1 ile 300 saniye arasında olmalı.', 422)
+            run['packingSeconds'] = packing_seconds
+            model_settings.append(f'-Dmes.anylogic.packingSeconds={packing_seconds}')
         folder = self.runs / run['id']
         classpath = os.pathsep.join(str(path) for path in (self.local, self.runtime / 'model.jar', self.runtime / 'lib' / '*'))
         try:
@@ -221,7 +233,7 @@ class AnyLogicRunner:
             (folder / 'run.json').write_text(json.dumps(run), encoding='utf-8')
             (folder / 'senaryo.txt').write_text(scenario, encoding='utf-8')
             (folder / 'uretim_modu.txt').write_text(mode, encoding='utf-8')
-            self.process = Popen([installation['java'], '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8', '-Xmx512m',
+            self.process = Popen([installation['java'], '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8', '-Xmx512m', *model_settings,
                                   f'-Dmes.anylogic.modelDir={self.local / "model"}', f'-Dmes.anylogic.runDir={folder}',
                                   '-cp', classpath, 'MesEngineBridge'], cwd=folder, stdin=PIPE, stdout=PIPE, stderr=STDOUT,
                                  encoding='utf-8', errors='replace', text=True, bufsize=1,

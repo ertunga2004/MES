@@ -9,6 +9,7 @@ from typing import Any
 
 from .config import AppConfig
 from .excel_runtime import ExcelRuntimeSink
+from .ferp_export import write_packing_closure
 from .mqtt_runtime import MqttIngestClient
 from .oee_state import OeeRuntimeStateManager
 from .store import DashboardStore, utc_now_text
@@ -113,6 +114,12 @@ class RuntimeService:
         self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
         self.excel_sink.start()
         self.excel_sink.record_work_order_state(current_state, utc_now_text())
+        for order_key, run in current_state["cuttingWorkflow"]["tabletRuns"].items():
+            if run.get("erpDelivery", {}).get("status") == "pending":
+                with contextlib.suppress(OSError):
+                    self.oee_manager.queue_packing_export(
+                        order_key, lambda package: write_packing_closure(package, self.config.ferp_export_pending_dir)
+                    )
         self.mqtt_client.start()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop())
 
@@ -121,6 +128,8 @@ class RuntimeService:
             self._watchdog_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._watchdog_task
+        if self.mqtt_client.giyotin is not None:
+            self.mqtt_client.giyotin.shutdown()
         self.mqtt_client.stop()
         self.excel_sink.stop()
 
@@ -129,6 +138,8 @@ class RuntimeService:
             await asyncio.sleep(1)
             tick_now = datetime.now().astimezone()
             tick_changed = self.oee_manager.tick(now=tick_now)
+            if self.mqtt_client.giyotin is not None:
+                self.mqtt_client.giyotin.tick()
             self.store.refresh_oee_runtime_state(self.config.module_id, force=tick_changed)
             if tick_changed:
                 self.excel_sink.record_work_order_state(self.oee_manager.read_state(), utc_now_text(tick_now))

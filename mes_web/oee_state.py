@@ -13,6 +13,7 @@ from typing import Any
 
 from .cutting_workflow import TAPES_PER_BOX, apply_cutting_action, cutting_batch, empty_cutting_workflow
 from .conveyor_handoff import handoff_view, observe_handoff_completion, observe_handoff_entry, resolve_handoff, start_handoff
+from .ferp_export import build_packing_closure
 from .ferp_labels import FerpLabelRegistryError, validate_label_payload
 from .manual_coating import manual_coating_order_key, manual_coating_progress
 from .parsers import (
@@ -24,6 +25,8 @@ from .parsers import (
     parse_vision_status,
     parse_vision_tracks,
 )
+from .station_workflow import require
+from .tablet_production import has_packing_route, observe_tablet_exit, receive_empty_boxes, record_tablet_action
 
 
 SHIFT_PRESETS: dict[str, dict[str, str]] = {
@@ -1109,6 +1112,33 @@ def _prepare_work_order_import_row(raw: Any) -> tuple[Any, list[dict[str, Any]]]
     return prepared, warnings
 
 
+def _import_station_orders(rows: Any, order: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("STATION_ORDERS_INVALID")
+    result: dict[str, dict[str, Any]] = {}
+    seen_ids: set[str] = set()
+    expected = dict.fromkeys(("kaplama", "bantlama", "konveyor", "paketleme"), order["quantity"])
+    expected["giyotin"] = order["quantity"] * TAPES_PER_BOX
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("STATION_ORDERS_INVALID")
+        code = _text_or_default(row.get("station_code")).lower()
+        station_order_id = _text_or_default(row.get("station_order_id"))
+        unit = _text_or_default(row.get("unit"))
+        target = row.get("target_qty")
+        if (
+            not code or not station_order_id or station_order_id == order["orderId"]
+            or code in result or station_order_id in seen_ids or not unit
+            or type(target) is not int or target <= 0
+        ):
+            raise ValueError("STATION_ORDERS_INVALID")
+        if code in expected and (target != expected[code] or unit.casefold() != "adet"):
+            raise ValueError("STATION_ORDER_TARGET_MISMATCH")
+        result[code] = {"station_order_id": station_order_id, "target_qty": target, "unit": unit}
+        seen_ids.add(station_order_id)
+    return result
+
+
 def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = None, queued_at: str = "") -> dict[str, Any]:
     entry = raw if isinstance(raw, dict) else {}
     current = existing if isinstance(existing, dict) else {}
@@ -1396,6 +1426,8 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
         base["conveyorHandoffs"] = candidate["conveyorHandoffs"]
     if isinstance(candidate.get("stationKiosks"), dict):
         base["stationKiosks"] = candidate["stationKiosks"]
+    if isinstance(candidate.get("stationWorkspace"), dict):
+        base["stationWorkspace"] = candidate["stationWorkspace"]
     records = candidate.get("manualCoatingRecords")
     if isinstance(records, dict):
         base["manualCoatingRecords"] = records
@@ -1481,6 +1513,8 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
     normalized_orders: dict[str, dict[str, Any]] = {}
     for raw_key, raw_order in raw_orders.items():
         normalized = _normalize_work_order_row(raw_order, queued_at="")
+        if isinstance(raw_order, dict) and isinstance(raw_order.get("stationOrders"), dict):
+            normalized["stationOrders"] = raw_order["stationOrders"]
         order_id = normalized["orderId"] or str(raw_key or "").strip()
         if not order_id:
             continue
@@ -2055,6 +2089,8 @@ def _find_work_order_requirement_by_match(order: dict[str, Any] | None, match_ke
 
 
 def _consume_inventory_for_order(state: dict[str, Any], order: dict[str, Any], *, now: datetime, reason: str = "inventory") -> int:
+    if has_packing_route(order):
+        return 0
     inventory = _work_order_inventory(state)
     items = state.get("itemsById") if isinstance(state.get("itemsById"), dict) else {}
     _sync_work_order_row(order)
@@ -2932,13 +2968,12 @@ def _complete_runtime_item(
     _append_recent_id(state, resolved_key)
     _recompute_item_counts(state)
     _set_summary(state, f"#{item.get('item_id') or resolved_key} tamamlandi ve renk {normalized_color} olarak kilitlendi.", now=now)
-    _route_completed_item_to_work_orders(
-        state,
-        resolved_key,
-        item,
-        received_at=received_at,
-        now=now,
-    )
+    work_orders = state["workOrders"]
+    if item.get("tabletMeasurement") or has_packing_route(work_orders["ordersById"].get(work_orders["activeOrderId"])):
+        item["inventoryAction"] = "awaiting_tablet_packaging"
+        item["inventory_backfill_disabled"] = True
+    else:
+        _route_completed_item_to_work_orders(state, resolved_key, item, received_at=received_at, now=now)
     observe_handoff_completion(state, item)
     return True
 
@@ -3060,6 +3095,86 @@ class OeeRuntimeStateManager:
         return result
 
     @_state_locked
+    def edit_station_workspace(self, operation):
+        state = self.read_state()
+        result = operation(state)
+        self.write_state(state)
+        return result
+
+    @_state_locked
+    def edit_giyotin(self, operation: Any, after_commit: Any = None) -> Any:
+        state = self.read_state()
+        result, changed = operation(state, state["cuttingWorkflow"]["protocol4"])
+        if changed:
+            self.write_state(state)
+        if after_commit is not None and result is not None:
+            after_commit(result)
+        return result
+
+    @_state_locked
+    def edit_tablet_production(self, station: str, action: str, fields: dict[str, Any], shift: Any, *, workspace_shift=False) -> Any:
+        state = self.read_state()
+        if workspace_shift:
+            shift = state.get("stationWorkspace", {}).get("shifts", {}).get(station)
+        message, changed = record_tablet_action(state, station, action, fields, shift, self._finalize_tablet_order)
+        if changed:
+            self.write_state(state)
+        return message
+
+    @_state_locked
+    def queue_packing_export(self, order_key: str, write_file: Any) -> str:
+        state = self.read_state()
+        run = state["cuttingWorkflow"]["tabletRuns"].get(order_key, {})
+        package = run.get("erpClosure")
+        if not package:
+            return "missing"
+        delivery = run.get("erpDelivery")
+        if not delivery or delivery["status"] == "writing":
+            return "unknown"
+        if delivery["status"] == "queued":
+            return "queued"
+        delivery["status"] = "writing"
+        self.write_state(state)
+        try:
+            write_file(package)
+        except OSError:
+            status = "error"
+        else:
+            status = "queued"
+        run["erpDelivery"] = {"status": status, "exportId": package["export_id"]}
+        run["revision"] += 1
+        self.write_state(state)
+        return status
+
+    @_state_locked
+    def receive_tablet_boxes(self, fields, shift, *, workspace_shift=False):
+        state = self.read_state()
+        if workspace_shift:
+            shift = state.get("stationWorkspace", {}).get("shifts", {}).get("malzeme")
+        message, changed = receive_empty_boxes(state, fields, shift, require_full_route=workspace_shift)
+        if changed:
+            self.write_state(state)
+        return message
+
+    def _finalize_tablet_order(self, state, order, run, boxes, stamp):
+        now = datetime.fromisoformat(stamp)
+        items = state["itemsById"]
+        for box in boxes:
+            match = box["lineMatch"]
+            matches = [(key, item) for key, item in items.items() if (measured := item.get("tabletMeasurement"))
+                       and all(measured[k] == match[k] for k in ("item_id", "measure_id", "recorded_at", "color"))
+                       and measured.get("released_at") == box["exitEvent"]["recorded_at"]]
+            require(len(matches) == 1, "Kutunun fiziksel çıkış kaydı bulunamadı.")
+            item_key, item = matches[0]
+            require(item.get("classification") == "GOOD" and item.get("final_color") == box["color"],
+                    "Kutunun son kalite ve renk kaydı paketlemeye uygun değil.")
+            _route_completed_item_to_work_orders(state, item_key, item, received_at=stamp, now=now)
+        require(order["status"] == "pending_approval", "Paket kapanışı iş emrinin hedefini karşılamıyor.")
+        self._accept_work_order(state, now)
+        run["erpClosure"] = build_packing_closure(order, [box["packingEvent"] for box in boxes])
+        run["erpDelivery"] = {"status": "pending", "exportId": run["erpClosure"]["export_id"]}
+
+    @_state_locked
     def start_conveyor_handoff(self, *, request_id: str, order_id: str, order_key: str, operator: str) -> dict[str, Any]:
         state = self.read_state()
         progress = manual_coating_progress(state)
@@ -3095,10 +3210,17 @@ class OeeRuntimeStateManager:
 
         if not progress or (order_id, order_key) != (progress["order_id"], progress["order_key"]):
             raise ValueError("COATING_ORDER_CHANGED")
+        if "bantlama" in state["workOrders"]["ordersById"][order_id].get("stationOrders", {}):
+            raise ValueError("BANTLAMA_TABLET_REQUIRED")
         if not progress["can_record"] or not 0 < quantity <= progress["remaining_qty"]:
             raise ValueError("COATING_QUANTITY_UNAVAILABLE")
 
-        records[request_id] = {**batch, "recorded_at": datetime.now(timezone.utc).isoformat()}
+        station_order = progress.get("station_order") or {}
+        records[request_id] = {
+            **batch, "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "station_order_id": station_order.get("station_order_id", ""),
+            "unit": station_order.get("unit", "adet"),
+        }
         if "cutting" in progress:
             records[request_id]["tapes_used"] = quantity * TAPES_PER_BOX
         self.write_state(state)
@@ -3109,6 +3231,9 @@ class OeeRuntimeStateManager:
         state = self.read_state()
         if request_id in state["manualCoatingRecords"]:
             raise ValueError("CUTTING_REQUEST_CONFLICT")
+        order = state["workOrders"]["ordersById"].get(action["order_id"], {})
+        if "bantlama" in order.get("stationOrders", {}):
+            raise ValueError("GIYOTIN_TABLET_REQUIRED")
         progress = manual_coating_progress(state, cutting_enabled=True)
         duplicate = apply_cutting_action(state, progress, request_id, action)
         if not duplicate:
@@ -3841,12 +3966,23 @@ class OeeRuntimeStateManager:
             order_id = str(normalized.get("orderId") or "").strip()
             if not order_id:
                 raise ValueError("WORK_ORDER_ID_REQUIRED")
+            existing = next_orders.get(order_id) if order_id in incoming_ids else existing_orders.get(order_id)
             merged = _normalize_work_order_row(
-                prepared_order,
-                existing=existing_orders.get(order_id),
-                queued_at=str((existing_orders.get(order_id) or {}).get("queuedAt") or queued_at),
+                prepared_order, existing=existing, queued_at=str((existing or {}).get("queuedAt") or queued_at),
             )
-            existing = existing_orders.get(order_id)
+            station_orders = existing.get("stationOrders", {}) if existing else {}
+            if "station_orders" in prepared_order:
+                imported_station_orders = _import_station_orders(prepared_order["station_orders"], merged)
+                if station_orders and imported_station_orders != station_orders:
+                    raise ValueError("STATION_ORDER_ROUTE_CONFLICT")
+                if existing and existing["status"] != "queued" and imported_station_orders != station_orders:
+                    raise ValueError("STATION_ORDER_ROUTE_CONFLICT")
+                station_orders = imported_station_orders
+            if station_orders:
+                for code, multiplier in (("giyotin", TAPES_PER_BOX), ("kaplama", 1), ("bantlama", 1), ("konveyor", 1), ("paketleme", 1)):
+                    if code in station_orders and station_orders[code]["target_qty"] != merged["quantity"] * multiplier:
+                        raise ValueError("STATION_ORDER_TARGET_MISMATCH")
+                merged["stationOrders"] = station_orders
             merged["manualCoatingKey"] = manual_coating_order_key(existing) if existing else uuid.uuid4().hex
             if existing and cutting_batch(state, order_id, merged["manualCoatingKey"]):
                 changes_unit = (merged["unit"].casefold() or "adet") != (existing["unit"].casefold() or "adet")
@@ -3888,6 +4024,18 @@ class OeeRuntimeStateManager:
                     continue
                 if str(existing.get("status") or "") in {"active", "completed"}:
                     next_orders[order_id] = existing
+
+        station_order_owners = {
+            station_order["station_order_id"]: (parent_id, code)
+            for parent_id, order in existing_orders.items()
+            for code, station_order in order.get("stationOrders", {}).items()
+        }
+        for parent_id, order in next_orders.items():
+            for code, station_order in order.get("stationOrders", {}).items():
+                owner = (parent_id, code)
+                station_order_id = station_order["station_order_id"]
+                if station_order_owners.setdefault(station_order_id, owner) != owner:
+                    raise ValueError("STATION_ORDER_ID_CONFLICT")
 
         next_sequence: list[str] = []
         for order_id in existing_sequence:
@@ -4049,7 +4197,7 @@ class OeeRuntimeStateManager:
         order["startedByName"] = str(operator_name or "").strip()
         order["transitionReason"] = cleaned_reason
         work_orders["activeOrderId"] = normalized_order_id
-        inventory_used = _consume_inventory_for_order(state, order, now=start_dt)
+        inventory_used = 0 if has_packing_route(order) else _consume_inventory_for_order(state, order, now=start_dt)
         _persist_work_order_metrics(state, order, now=start_dt)
         work_orders["transitionLog"] = _prepend_capped(
             work_orders["transitionLog"],
@@ -4085,8 +4233,13 @@ class OeeRuntimeStateManager:
         stamp = now or datetime.now().astimezone()
         if stamp.tzinfo is None:
             stamp = stamp.astimezone()
-        accepted_text = _pseudo_iso_text(stamp)
         state = self.read_state()
+        result = self._accept_work_order(state, stamp)
+        self.write_state(state)
+        return result
+
+    def _accept_work_order(self, state: dict[str, Any], stamp: datetime) -> dict[str, Any]:
+        accepted_text = _pseudo_iso_text(stamp)
         work_orders = _work_orders_state(state)
         orders = _work_order_orders(state)
         active_order_id = str(work_orders.get("activeOrderId") or "").strip()
@@ -4122,7 +4275,6 @@ class OeeRuntimeStateManager:
             f"{active_order_id} operator onayi ile kapatildi.",
             now=stamp,
         )
-        self.write_state(state)
         return {
             "state": state,
             "summary": state["lastEventSummary"],
@@ -4142,6 +4294,10 @@ class OeeRuntimeStateManager:
         order = orders.get(active_order_id)
         if not active_order_id or not isinstance(order, dict) or str(order.get("status") or "") not in WORK_ORDER_BLOCKING_STATUSES:
             raise ValueError("ACTIVE_WORK_ORDER_NOT_FOUND")
+
+        run = state["cuttingWorkflow"]["tabletRuns"].get(manual_coating_order_key(order), {})
+        if run.get("activeBox") or any(box["stage"] in {"handoff", "transit", "exited", "packed"} for box in run.get("boxes", [])):
+            raise ValueError("Açık kutular uzlaştırılmadan iş emri geri alınamaz.")
 
         _sync_work_order_row(order)
         log_order = dict(order)
@@ -4443,6 +4599,21 @@ class OeeRuntimeStateManager:
         items = state["itemsById"] if isinstance(state.get("itemsById"), dict) else {}
         color = str(parsed.get("color") or "unknown")
         head_key = _head_item_key(state)
+        event_type = parsed["event_type"]
+        work_orders = state["workOrders"]
+        active_order = work_orders["ordersById"].get(work_orders["activeOrderId"])
+        packing_route = has_packing_route(active_order)
+        previous = items.get(item_key) or {}
+        measurement = previous.get("tabletMeasurement")
+        exact_measurement = bool(item_id and measure_id and measurement and
+                                 (item_id, measure_id) == (measurement["item_id"], measurement["measure_id"]))
+
+        if exact_measurement and (event_type == "measurement_decision" or
+                                  (event_type == "queue_enq" and previous.get("queued_at")) or
+                                  (event_type == "pick_released" and measurement.get("released_at"))):
+            return False
+        if packing_route and event_type in {"pick_released", "pickplace_done"} and not exact_measurement:
+            return False
 
         if parsed["event_type"] == "measurement_decision" and item_key:
             item = _prepare_item_for_new_cycle(state, items, item_key, received_at=received_at)
@@ -4457,12 +4628,17 @@ class OeeRuntimeStateManager:
                     "review_required": bool(parsed.get("review_required")),
                 }
             )
+            if packing_route and item_id and measure_id and color in {"red", "yellow", "blue"}:
+                item["tabletMeasurement"] = {"item_id": item_id, "measure_id": measure_id, "color": color,
+                                             "order_key": manual_coating_order_key(active_order),
+                                             "recorded_at": received_at, "at_ms": int(now.timestamp() * 1000)}
             items[item_key] = item
             changed = True
 
         elif parsed["event_type"] == "queue_enq" and item_key:
-            previous = items.get(item_key) or {}
             known_measure = previous.get("measure_id") or ""
+            if packing_route and measurement and (not exact_measurement or color != measurement["color"]):
+                return False
             duplicate_entry = bool(previous.get("queued_at") and (not measure_id or known_measure == measure_id))
             item = _prepare_item_for_new_cycle(state, items, item_key, received_at=received_at)
             item.update(
@@ -4585,6 +4761,11 @@ class OeeRuntimeStateManager:
                 now=now,
             ):
                 changed = True
+            if (exact_measurement and int(now.timestamp() * 1000) >= measurement["at_ms"]
+                and item.get("final_color") == measurement["color"] and item.get("classification") == "GOOD"):
+                measurement["released_at"] = received_at
+                if packing_route and measurement["order_key"] == manual_coating_order_key(active_order):
+                    observe_tablet_exit(state, active_order, measurement)
 
         elif parsed["event_type"] == "pick_return_started":
             resolved_key = item_key or head_key

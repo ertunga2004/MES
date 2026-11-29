@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ERP Üretim{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=20261129-stations-routes">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">ERP Üretim</a>
+    <div class="topbar-actions">{% block topbar %}{% endblock %}</div>
+  </header>
+  <nav class="primary-nav" aria-label="Ana menü">
+    <a href="/" data-page="/">Başlangıç</a>
+    <a href="/items" data-page="/items">Stok kartları</a>
+    <a href="/boms" data-page="/boms">BOM</a>
+    <a href="/stock" data-page="/stock">Stok</a>
+    <a href="/work-orders" data-page="/work-orders">Üretim emirleri</a>
+    <a href="/routes" data-page="/routes">Ürün rotaları</a>
+    <a href="/stations" data-page="/stations">İstasyonlar</a>
+    <a href="/mes-inbox" data-page="/mes-inbox">MES uyarıları</a>
+    <a href="/imports" data-page="/imports">Excel aktarım</a>
+  </nav>
+  <main class="app-main">
+    <nav class="page-navigation" aria-label="Sayfa gezinmesi">
+      <a id="previous-page" class="nav-previous" href="/" aria-label="Önceki sayfa">
+        <span class="nav-arrow" aria-hidden="true">←</span>
+        <span class="nav-copy"><span class="nav-caption">Önceki sayfa</span><span class="nav-title">Başlangıç</span></span>
+      </a>
+      <a id="next-page" class="nav-next" href="/items" aria-label="Sonraki sayfa">
+        <span class="nav-copy"><span class="nav-caption">Sonraki sayfa</span><span class="nav-title">Stok kartları</span></span>
+        <span class="nav-arrow" aria-hidden="true">→</span>
+      </a>
+    </nav>
+    {% block content %}{% endblock %}
+  </main>
+  <script>
+    (() => {
+      const pages = [
+        { path: "/", title: "Başlangıç" },
+        { path: "/items", title: "Stok kartları" },
+        { path: "/boms", title: "BOM" },
+        { path: "/stock", title: "Stok ve hareketler" },
+        { path: "/work-orders", title: "Üretim emirleri" },
+        { path: "/routes", title: "Ürün rotaları" },
+        { path: "/stations", title: "İstasyonlar" },
+        { path: "/mes-inbox", title: "MES uyarıları" },
+        { path: "/imports", title: "Excel aktarım" }
+      ];
+      const currentPath = window.location.pathname.replace(/\/$/, "") || "/";
+      const index = pages.findIndex((page) => currentPath === page.path || currentPath.startsWith(`${page.path}/`));
+      const navigation = document.querySelector(".page-navigation");
+      const primaryNav = document.querySelector(".primary-nav");
+      const setLink = (link, page, direction) => {
+        if (!page) {
+          link.setAttribute("aria-disabled", "true");
+          link.setAttribute("tabindex", "-1");
+          link.removeAttribute("href");
+          link.querySelector(".nav-title").textContent = direction === "previous" ? "İlk sayfa" : "Son sayfa";
+          return;
+        }
+        link.href = page.path;
+        link.querySelector(".nav-title").textContent = page.title;
+        link.setAttribute("aria-label", `${direction === "previous" ? "Önceki" : "Sonraki"} sayfa: ${page.title}`);
+      };
+      if (index >= 0) {
+        setLink(document.getElementById("previous-page"), pages[index - 1], "previous");
+        setLink(document.getElementById("next-page"), pages[index + 1], "next");
+        primaryNav.querySelectorAll("a[data-page]").forEach((link) => {
+          const path = link.dataset.page;
+          if (currentPath === path || (path !== "/" && currentPath.startsWith(`${path}/`))) {
+            link.setAttribute("aria-current", "page");
+          }
+        });
+      } else {
+        navigation.hidden = true;
+        primaryNav.hidden = true;
+      }
+    })();
+  </script>
+</body>
+</html>

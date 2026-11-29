@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}İstasyonlar · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Üretim tanımları</p><h1>İstasyonlar</h1><p>İstasyon kodu MES ile eşleştirilir; varsayılan iş tanımı yeni rota adımlarında önerilir.</p></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section"><h2>İstasyon ekle</h2><form method="post" action="/stations"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid"><div class="field"><label>Kod</label><input name="code" maxlength="64" required></div><div class="field"><label>Ad</label><input name="name" maxlength="160" required></div><div class="field"><label>MES istasyon anahtarı</label><input name="mes_station_key" maxlength="64" required></div><div class="field"><label>Varsayılan iş tanımı</label><input name="default_operation_name" maxlength="80" placeholder="Örn. Sac kesimi"></div><button type="submit">İstasyon ekle</button></div>
+  </form></section>
+  <section class="page-section"><h2>İstasyon listesi</h2><div class="table-wrap"><table><thead><tr><th>Kod</th><th>İstasyon</th><th>MES anahtarı</th><th>Varsayılan iş tanımı</th><th>Durum</th><th></th></tr></thead><tbody>
+    {% for station in stations %}<tr><td>{{ station.code }}</td><td><form id="station-{{ station.id }}" method="post" action="/stations/{{ station.id }}/update"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form><input form="station-{{ station.id }}" name="name" value="{{ station.name }}" required></td><td><input form="station-{{ station.id }}" name="mes_station_key" value="{{ station.mes_station_key }}" required></td><td><input form="station-{{ station.id }}" name="default_operation_name" value="{{ station.default_operation_name or '' }}" maxlength="80"></td><td><label><input form="station-{{ station.id }}" type="checkbox" name="active" value="true" {% if station.active %}checked{% endif %}> Aktif</label></td><td><button form="station-{{ station.id }}" type="submit">Kaydet</button></td></tr>
+    {% else %}<tr><td colspan="6">Henüz istasyon tanımlı değil.</td></tr>{% endfor %}
+  </tbody></table></div></section>
+</div>
+{% endblock %}

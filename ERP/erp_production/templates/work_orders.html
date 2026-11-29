@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import status_badge %}
+{% block title %}Üretim emirleri · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Üretim planlama</p><h1>Üretim emirleri</h1><p>Üretim emirlerini oluşturun, planlayın ve ilerlemeyi izleyin.</p></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section">
+  <h2>Yeni taslak üretim emri</h2>
+  {% if products and boms and routes %}
+  <form method="post" action="/work-orders">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field"><label for="product_item_id">Mamul</label><select id="product_item_id" name="product_item_id" required>{% for item in products %}<option value="{{ item.id }}">{{ item.code }} · {{ item.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="bom_id">Aktif BOM</label><select id="bom_id" name="bom_id" required>{% for bom in boms %}<option value="{{ bom.id }}">{{ bom.product.code }} · v{{ bom.version }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="route_template_id">Ürün rotası</label><select id="route_template_id" name="route_template_id" required><option value="">Rota seçin</option>{% for route in routes %}<option value="{{ route.id }}">{{ route.product.code }} · v{{ route.version }} · {% for step in route.steps %}{{ step.station.name }}: {{ step.operation_name }}{% if step.input_item %} ({{ step.input_qty }} {{ step.input_item.uom }} → {% endif %}{{ step.output_qty }} {{ step.output_item.uom }}{% if step.input_item %}){% endif %}{% if not loop.last %} → {% endif %}{% endfor %}</option>{% endfor %}</select></div>
+      <div class="field"><label for="target_qty">Hedef adet</label><input id="target_qty" name="target_qty" type="number" min="1" step="1" required></div>
+      <div class="field"><label for="planned_start">Plan başlangıcı</label><input id="planned_start" name="planned_start" type="datetime-local"></div>
+      <div class="field"><label for="planned_end">Plan bitişi</label><input id="planned_end" name="planned_end" type="datetime-local"></div>
+      <div class="field"><label for="priority">Öncelik</label><input id="priority" name="priority" type="number" min="-100" max="100" value="0"></div>
+      <button type="submit">Taslak oluştur</button>
+    </div>
+    <p class="muted">Rota operasyonları üretim emrine kopyalanır. Tarihler Europe/Istanbul olarak girilir ve UTC saklanır. <a href="/routes">Ürün rotası tanımla</a></p>
+  </form>
+  {% else %}<p class="alert alert-warning">Üretim emri oluşturmak için aktif mamul, aktif BOM ve ürün için etkin rota tanımlı olmalıdır. <a href="/routes">Rota yönetimine git</a></p>{% endif %}
+  </section>
+
+  <section class="page-section">
+  <h2>Üretim emri listesi</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Üretim emri</th><th>Mamul</th><th>Operasyon rotası</th><th class="numeric">Hedef</th><th class="numeric">Paketlenen</th><th>Durum</th><th class="numeric">Sürüm</th></tr></thead>
+    <tbody>{% for order in orders %}
+      <tr>
+        <td><a href="/work-orders/{{ order.id }}">{{ order.wo_no }}</a><br><span class="muted">{{ order.mes_job_id }}</span></td>
+        <td>{{ order.product.code }} · {{ order.product.name }}<br><span class="muted">BOM v{{ order.bom.version }}</span></td>
+        <td>{% for op in order.operations %}{{ op.seq }}. {{ op.station.name }} — {{ op.operation_name }}{% if not loop.last %} → {% endif %}{% endfor %}</td><td class="numeric">{{ order.target_qty|round|int }}</td><td class="numeric">{{ order.completed_qty|round|int }}</td>
+        <td>{{ status_badge(order.status) }}</td>
+        <td class="numeric">{{ order.version }}</td>
+      </tr>
+    {% else %}<tr><td colspan="7">Henüz üretim emri yok.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+</div>
+{% endblock %}
+

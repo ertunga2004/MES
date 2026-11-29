@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import status_badge %}
+{% block title %}Excel içe/dışa aktarma · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Veri aktarımı</p><h1>Excel içe/dışa aktarma</h1><p>Ürün verilerini şablonla içe alın veya raporları dışa aktarın.</p></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section">
+  <h2>Stok kartlarını içe aktar</h2>
+  <p>Şablonda <code>code</code>, <code>name</code>, <code>uom</code>, <code>item_type</code> sütunları olmalı. Excel (.xlsx) veya UTF-8 CSV desteklenir. En fazla 500 satır ve 5 MB.</p>
+  <div class="toolbar"><a class="button-link secondary" href="/imports/items/template.xlsx">Excel şablonunu indir</a></div>
+  <form method="post" action="/imports/items/preview" enctype="multipart/form-data" class="form-spaced">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid"><div class="field"><label for="file">Excel veya CSV dosyası</label><input id="file" name="file" type="file" accept=".xlsx,.csv" required></div><button type="submit">Önizleme oluştur</button></div>
+  </form>
+  </section>
+  {% if batch %}
+  <section class="page-section">
+  <div class="section-heading"><h2>Önizleme</h2>{{ status_badge(batch.status) }}</div>
+  <p>{{ batch.rows|length }} geçerli satır · {{ batch.errors|length }} hatalı satır. Veritabanına yalnız onaydan sonra yazılır.</p>
+  {% if batch.rows %}<div class="table-wrap"><table><thead><tr><th>Kod</th><th>Ad</th><th>Birim</th><th>Tür</th></tr></thead><tbody>
+    {% for row in batch.rows %}<tr><td>{{ row.code }}</td><td>{{ row.name }}</td><td>{{ row.uom }}</td><td>{{ row.item_type }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% if batch.errors %}<h3>Hata raporu</h3><div class="table-wrap"><table><thead><tr><th>Satır</th><th>Hata</th></tr></thead><tbody>
+    {% for item in batch.errors %}<tr><td>{{ item.row }}</td><td>{{ item.message }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% if batch.status == 'PREVIEW' and batch.rows %}<form method="post" action="/imports/items/{{ batch.token }}/commit" class="form-spaced">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if batch.errors %}<label><input type="checkbox" name="confirm_valid" value="true" required> Hatalı satırları atla; {{ batch.rows|length }} geçerli ürünü aktar.</label>{% endif %}
+    <button type="submit">{% if batch.errors %}Geçerli satırları onayla{% else %}İçe aktarmayı onayla{% endif %}</button>
+  </form>{% endif %}
+  {% endif %}
+  {% if batch %}</section>{% endif %}
+  <section class="page-section">
+  <h2>Raporları dışa aktar</h2>
+  <div class="toolbar"><a class="button-link secondary" href="/exports/stock.csv">Stok CSV indir</a><a class="button-link secondary" href="/exports/work-orders.csv">Üretim emirleri CSV indir</a></div>
+  <p class="muted">CSV raporları Excel'de Türkçe karakterlerle açılması için UTF-8 BOM içerir. Tarihler UTC olarak yazılır.</p>
+</section>
+</div>
+{% endblock %}

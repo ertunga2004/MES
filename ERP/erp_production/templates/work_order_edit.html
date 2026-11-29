@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Üretim emrini düzenle · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Taslak · Sürüm {{ order.version }}</p><h1>{{ order.wo_no }} düzenle</h1></div><div class="page-heading-actions"><a class="button-link secondary" href="/work-orders/{{ order.id }}">← Üretim emrine geri dön</a><a class="button-link secondary" href="/work-orders">Üretim emirleri listesi</a></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section">
+  <form method="post" action="/work-orders/{{ order.id }}/edit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="expected_version" value="{{ order.version }}">
+    <div class="form-grid">
+      <div class="field"><label for="product_item_id">Mamul</label><select id="product_item_id" name="product_item_id" required>{% for item in products %}<option value="{{ item.id }}" {% if item.id == order.product_item_id %}selected{% endif %}>{{ item.code }} · {{ item.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="bom_id">Aktif BOM</label><select id="bom_id" name="bom_id" required>{% for bom in boms %}<option value="{{ bom.id }}" {% if bom.id == order.bom_id %}selected{% endif %}>{{ bom.product.code }} · v{{ bom.version }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="route_template_id">Ürün rotası</label><select id="route_template_id" name="route_template_id" required>{% for route in routes %}<option value="{{ route.id }}" {% if order.operations and route.product_item_id == order.product_item_id %}selected{% endif %}>{{ route.product.code }} · v{{ route.version }} · {% for step in route.steps %}{{ step.station.name }}: {{ step.operation_name }}{% if step.input_item %} ({{ step.input_qty }} {{ step.input_item.uom }} → {% endif %}{{ step.output_qty }} {{ step.output_item.uom }}{% if step.input_item %}){% endif %}{% if not loop.last %} → {% endif %}{% endfor %}</option>{% endfor %}</select></div>
+      <div class="field"><label for="target_qty">Hedef adet</label><input id="target_qty" name="target_qty" type="number" min="1" value="{{ order.target_qty }}" required></div>
+      <div class="field"><label for="planned_start">Plan başlangıcı</label><input id="planned_start" name="planned_start" type="datetime-local" value="{{ planned_start_local }}"></div>
+      <div class="field"><label for="planned_end">Plan bitişi</label><input id="planned_end" name="planned_end" type="datetime-local" value="{{ planned_end_local }}"></div>
+      <div class="field"><label for="priority">Öncelik</label><input id="priority" name="priority" type="number" min="-100" max="100" value="{{ order.priority }}"></div>
+      <button type="submit">Taslağı kaydet</button>
+    </div>
+    <p class="muted">MES iş kimliği değiştirilemez: {{ order.mes_job_id }}</p>
+  </form>
+</section>
+</div>
+{% endblock %}
+

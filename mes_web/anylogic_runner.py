@@ -15,7 +15,7 @@ from .prepare_anylogic import EXPORT_NAME, WORKBOOK
 
 
 SCENARIOS = tuple(f'T{index:02d}' for index in range(1, 15))
-FRAME_FIELDS = ('seq', 'simTime', 'layout', 'products', 'robot', 'inventory', 'conveyor', 'camera', 'counters')
+FRAME_FIELDS = ('seq', 'simTime', 'layout', 'products', 'robot', 'inventory', 'conveyor', 'camera', 'giyotin', 'counters')
 
 
 class SimulationError(Exception):

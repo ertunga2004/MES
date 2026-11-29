@@ -134,6 +134,17 @@ class StationWorkspaceTests(unittest.TestCase):
         foreign = self.admin.post(f'{url}/command', json={'action': 'start'}, headers={'Origin': 'https://other.example'})
         self.assertEqual(foreign.status_code, 403)
 
+    def test_twin_giyotin_cycle_is_a_read_only_staff_status(self):
+        url = '/api/workspace/giyotin/cycle'
+        tablet, _ = self.pair('giyotin')
+        self.assertEqual(tablet.get(url).status_code, 403)
+        self.assertEqual(self.client().get(url).status_code, 401)
+        supervisor = self.actor('sef')
+        result = supervisor.get(url)
+        self.assertEqual(result.json(), {'active': None})
+        self.assertEqual(result.headers['cache-control'], 'no-store')
+        self.assertEqual(supervisor.post(url, json={'active': True}).status_code, 405)
+
     def test_anylogic_frame_uses_active_engine_run_and_never_replays_a_retired_run(self):
         folder = Path(self.folder.name)
         runner = AnyLogicRunner(folder, folder / 'runtime.json')

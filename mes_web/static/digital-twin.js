@@ -23,6 +23,7 @@ const metrics = panel.querySelectorAll("[data-twin-value]");
 const telemetryStatus = panel.querySelector("[data-twin-status]");
 const selector = panel.querySelector("#digital-twin-scenario");
 const source = panel.querySelector("#digital-twin-source");
+const giyotinStatus = panel.querySelector("[data-twin-giyotin-status]");
 source.value = document.body.dataset.mesSource === "anylogic" ? "anylogic" : "demo";
 const lineLabel = panel.querySelector("[data-twin-line]");
 const initialScenario = normalRun ?? scenarios[0];
@@ -30,6 +31,8 @@ const updateAnalysis = createAnalysisView(panel);
 let dashboard, dashboardReceivedAt, live, model;
 let previousSource = "demo";
 let anyLogicPacket;
+let giyotinState = "unknown";
+let giyotinRequest;
 const sampleStride = 2000;
 
 lineLabel.textContent = source.value === "anylogic" ? "AnyLogic konveyör modeli" : sourceBasis.line;
@@ -76,6 +79,19 @@ export function setAnyLogicMode(active) {
 export function acceptAnyLogicFrame(packet) {
   if (source.value !== "anylogic") return;
   anyLogicPacket = packet;
+  let cutting;
+  let waiting;
+  if (!packet.detail || packet.engineConnected) {
+    if (packet.state === "running" || packet.state === "paused") {
+      cutting = packet.frame?.giyotin?.active;
+      if (packet.frame && typeof cutting !== "boolean") {
+        waiting = "Bu AnyLogic modeli kesim durumu göndermiyor. Güncel modeli açın.";
+      }
+    } else if (packet.state === "completed" || packet.state === "stopped") {
+      cutting = false;
+    }
+  }
+  setGiyotinStatus(cutting, waiting);
   model?.applyAnyLogic(packet);
 }
 
@@ -84,6 +100,36 @@ const modelColors = { kirmizi: "red", mavi: "blue", sari: "yellow", red: "red", 
 function mapModelPoint([x, y, z], { start, end }) {
   const scale = 9.6 / (end[0] - start[0]);
   return [5.55 - (x - start[0]) * scale, 1.47 + (z - start[2]) * scale, (y - start[1]) * scale];
+}
+
+function setGiyotinStatus(active, waiting = source.value === "anylogic" ? "Kesim verisi bekleniyor" : "Cihaz verisi yok") {
+  const state = active === true ? "active" : active === false ? "idle" : "unknown";
+  const label = { active: "Çevrim sürüyor", idle: "Kesim yok", unknown: waiting }[state];
+  if (giyotinStatus.dataset.state === state && giyotinStatus.textContent === label) return;
+  giyotinState = state;
+  giyotinStatus.dataset.state = state;
+  giyotinStatus.textContent = label;
+  model?.setGiyotinLights(state);
+}
+
+async function refreshGiyotinStatus() {
+  if (source.value !== "live" || panel.classList.contains("hidden") || document.hidden || giyotinRequest) return;
+  const controller = new AbortController();
+  giyotinRequest = controller;
+  let active;
+  try {
+    const reply = await fetch("/api/workspace/giyotin/cycle", {
+      cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(1200)]),
+    });
+    if (reply.ok) ({ active } = await reply.json());
+  } catch {
+    // A missing response leaves the lamp state unknown.
+  } finally {
+    if (giyotinRequest === controller) {
+      giyotinRequest = undefined;
+      setGiyotinStatus(active);
+    }
+  }
 }
 
 function updateLive() {
@@ -144,8 +190,8 @@ async function mountModel() {
   const diagram = panel.querySelector("[data-twin-diagram]");
   const sceneStatus = panel.querySelector("[data-twin-scene-status]");
   const {
-    Engine, PointerEventTypes, createFactory, FactoryController, Replay, createTelemetryScenario,
-  } = await import("./digital-twin/engine/model.js?v=1");
+    Engine, PointerEventTypes, createFactory, FactoryController, Replay, createTelemetryScenario, demoGiyotinStroke,
+  } = await import("./digital-twin/engine/model.js?v=3");
   const recording = createTelemetryScenario({ samples });
 
   let engine;
@@ -216,9 +262,16 @@ async function mountModel() {
     });
   }
 
+  function drawDemoGiyotin() {
+    const stroke = demoGiyotinStroke(replay.position, rangeStart, rangeEnd, recording.pauses);
+    factory.setDemoGiyotinStroke(stroke);
+    setGiyotinStatus(stroke !== null);
+  }
+
   function seek(position, status) {
     setPlayback(false, status);
     replay.seek(position);
+    drawDemoGiyotin();
     displayedSample = undefined;
     showSample(controller.lineSample);
     updateTime();
@@ -242,6 +295,7 @@ async function mountModel() {
       const step = Math.min(delta, rangeEnd - replay.position);
       replay.advance(step);
       controller.update(replay.position, step / 1000);
+      drawDemoGiyotin();
       showSample(controller.lineSample);
       updateTime();
       const finished = replay.position >= rangeEnd;
@@ -300,15 +354,21 @@ async function mountModel() {
   playback.disabled = false;
   time.parentElement.hidden = false;
   model = {
-    demo() { selectScenario(selected()); sceneStatus.textContent = cameraHint; },
+    demo() {
+      factory.setGiyotinLights("idle");
+      selectScenario(selected());
+      sceneStatus.textContent = cameraHint;
+    },
     live() {
       setPlayback(false, "Hazır");
       controller.reset();
       controller.pauses = [];
       controller.conveyorPauses = undefined;
       livePosition = 0;
+      factory.setGiyotinLights(giyotinState);
       sceneStatus.textContent = "Sahne, gözlenen cihaz olaylarıyla güncellenir.";
     },
+    setGiyotinLights: factory.setGiyotinLights,
     applyLive(events, at) {
       for (const event of events) {
         if (!["departure", "queue", "arrived", "pick", "drop", "released", "returned", "belt-state"].includes(event.kind)) continue;
@@ -319,6 +379,7 @@ async function mountModel() {
     anylogic() {
       setPlayback(false, "Hazır");
       controller.reset();
+      factory.setGiyotinLights(giyotinState);
       simulationRun = simulationSeq = undefined;
       simulationDisconnected = false;
       sceneStatus.textContent = "Sahne AnyLogic modelini bekliyor.";
@@ -398,6 +459,9 @@ async function mountModel() {
 source.addEventListener("change", () => {
   const isLive = source.value === "live";
   const isAnyLogic = source.value === "anylogic";
+  giyotinRequest?.abort();
+  giyotinRequest = undefined;
+  setGiyotinStatus(source.value === "demo" ? false : undefined);
   panel.querySelector("[data-twin-demo-controls]").hidden = source.value !== "demo";
   panel.querySelector("[data-twin-source-badge]").textContent = isLive ? "FİZİKSEL HAT" : "ÖRNEK VERİ";
   panel.querySelector("[data-twin-source-badge]").classList.toggle("is-live", isLive);
@@ -406,6 +470,7 @@ source.addEventListener("change", () => {
     live = {start:Date.now(), events:[], history:[], seen:new Map(), kpis:{}, released:new Set()};
     model?.live();
     updateLive();
+    void refreshGiyotinStatus();
   } else if (isAnyLogic) {
     telemetryStatus.textContent = "";
     model?.anylogic();
@@ -416,8 +481,15 @@ source.addEventListener("change", () => {
 const liveTimer = setInterval(() => {
   if (source.value === "live" && !panel.classList.contains("hidden") && !document.hidden) updateLive();
 }, 1000);
-window.addEventListener("pagehide", event => { if (!event.persisted) clearInterval(liveTimer); });
+const giyotinTimer = setInterval(refreshGiyotinStatus, 300);
+window.addEventListener("pagehide", event => {
+  if (event.persisted) return;
+  clearInterval(liveTimer);
+  clearInterval(giyotinTimer);
+  giyotinRequest?.abort();
+});
 
+setGiyotinStatus(source.value === "demo" ? false : undefined);
 if (source.value === "demo") showSample(samples[initialScenario.from]);
 try {
   await mountModel();

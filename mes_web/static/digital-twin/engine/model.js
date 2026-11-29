@@ -1,4 +1,4 @@
-//#region \0rolldown/runtime.js
+// \0rolldown/runtime.js
 var e = Object.defineProperty, t = (e, t, n) => () => {
 	if (n) throw n[0];
 	try {
@@ -355,8 +355,7 @@ var e = Object.defineProperty, t = (e, t, n) => () => {
 		}
 	}, v.ShadersRepository = "src/Shaders/", v.ShadersStore = {}, v.IncludesShadersStore = {}, v.ShadersRepositoryWGSL = "src/ShadersWGSL/", v.ShadersStoreWGSL = {}, v.IncludesShadersStoreWGSL = {};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/domManagement.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/domManagement.js
 function b() {
 	return typeof window < "u";
 }
@@ -551,8 +550,7 @@ var w = t((() => {})), T, E = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/devTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/devTools.js
 function D(e, t = !1) {
 	if (!(t && j[e])) return j[e] = !0, `${e} needs to be imported before as it contains a side-effect required by your code.`;
 }
@@ -586,8 +584,7 @@ function A(e, t) {
 var j, ee, M, te, N = t((() => {
 	j = {}, ee = {}, M = !1, te = 0;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/abstractEngine.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/abstractEngine.functions.js
 function ne(e, t, n = "") {
 	return n + (t ? t + "\n" : "") + e;
 }
@@ -649,8 +646,7 @@ function ie(e, t, n = !1, r) {
 var ae, oe = t((() => {
 	N(), ae = {};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/thinEngine.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/thinEngine.functions.js
 function se(e) {
 	let t = be.get(e);
 	if (!t) {
@@ -955,8 +951,7 @@ var be, xe, Se = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Processors/shaderProcessor.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Processors/shaderProcessor.js
 function Ue(e) {
 	e.processor && e.processor.initializeShaders && e.processor.initializeShaders(e.processingContext);
 }
@@ -1135,8 +1130,7 @@ var nt, rt, it, at, ot, st, ct, lt, ut, dt = t((() => {
 		throw D("FileTools");
 	} };
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/effect.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/effect.functions.js
 function ft(e, t) {
 	return se(t).cachedPipelines[e];
 }
@@ -1225,8 +1219,7 @@ var _t, vt = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/timingTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/timingTools.js
 function yt(e, t, n) {
 	try {
 		if (e()) return t(), !0;
@@ -1283,7 +1276,7 @@ var bt, xt, St, Ct = t((() => {
 				let t = e?.message ?? String(e), n = /* @__PURE__ */ Error(`Effect async shader preparation failed for "${String(this.name)}": ${t}`);
 				e && typeof e.stack == "string" && (n.stack = `${n.message}\nCaused by: ${e.stack}`), this._processCompilationErrors(n);
 			}), this._onReleaseEffectsObserver = this._engine.onReleaseEffectsObservable.addOnce(() => {
-				this._onReleaseEffectsObserver = null, !this.isDisposed && this.dispose(!0);
+				this._onReleaseEffectsObserver = null, this.isDisposed || this.dispose(!0);
 			});
 		}
 		async _processShaderCodeAsync(e = null, t = !1, n = null, r) {
@@ -2038,8 +2031,7 @@ var bt, xt, St, Ct = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js
 function Rt(e, t) {
 	if (t) {
 		let { requestAnimationFrame: n } = t;
@@ -2546,8 +2538,7 @@ var F, zt = t((() => {
 		}
 	}, F._RenderPassIdCounter = 0, F._RescalePostProcessFactory = null, F.CollisionsEpsilon = .001, F.QueueNewFrame = Rt;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/drawWrapper.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/drawWrapper.functions.js
 function Bt(e) {
 	return e.getPipelineContext === void 0;
 }
@@ -2602,8 +2593,7 @@ var Vt = t((() => {})), Ht, Ut = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/tools.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/tools.functions.js
 function Zt(e) {
 	let t = 1;
 	do
@@ -2670,8 +2660,7 @@ var rn = t((() => {})), an, on = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/textureHelper.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/textureHelper.functions.js
 function sn(e) {
 	return e === 13 || e === 14 || e === 15 || e === 16 || e === 17 || e === 18 || e === 19;
 }
@@ -3194,7 +3183,7 @@ var dn = t((() => {})), fn = /* @__PURE__ */ n({ ThinEngine: () => mn }), pn, mn
 			}
 			for (let n = 0; n < t.length; n++) {
 				let i = t[n];
-				i.index === void 0 && (i.index = this._currentEffect.getAttributeLocationByName(i.attributeName)), !(i.index < 0) && (this._vertexAttribArraysEnabled[i.index] || (this._gl.enableVertexAttribArray(i.index), this._vertexAttribArraysEnabled[i.index] = !0), this._vertexAttribPointer(e, i.index, i.attributeSize, i.attributeType || this._gl.FLOAT, i.normalized || !1, r, i.offset), this._gl.vertexAttribDivisor(i.index, i.divisor === void 0 ? 1 : i.divisor), this._currentInstanceLocations.push(i.index), this._currentInstanceBuffers.push(e));
+				i.index === void 0 && (i.index = this._currentEffect.getAttributeLocationByName(i.attributeName)), i.index < 0 || (this._vertexAttribArraysEnabled[i.index] || (this._gl.enableVertexAttribArray(i.index), this._vertexAttribArraysEnabled[i.index] = !0), this._vertexAttribPointer(e, i.index, i.attributeSize, i.attributeType || this._gl.FLOAT, i.normalized || !1, r, i.offset), this._gl.vertexAttribDivisor(i.index, i.divisor === void 0 ? 1 : i.divisor), this._currentInstanceLocations.push(i.index), this._currentInstanceBuffers.push(e));
 			}
 		}
 		disableInstanceAttributeByName(e) {
@@ -3633,9 +3622,9 @@ var dn = t((() => {})), fn = /* @__PURE__ */ n({ ThinEngine: () => mn }), pn, mn
 		}
 		_prepareWebGLTexture(e, t, n, r, i, a, o, s, c, l) {
 			let u = this.getCaps().maxTextureSize, d = Math.min(u, this.needPOTTextures ? nn(r.width, u) : r.width), f = Math.min(u, this.needPOTTextures ? nn(r.height, u) : r.height), p = this._gl;
-			p && (e._hardwareTexture ? (this._bindTextureDirectly(p.TEXTURE_2D, e, !0), this._unpackFlipY(i === void 0 || !!i), e.baseWidth = r.width, e.baseHeight = r.height, e.width = d, e.height = f, e.isReady = !0, e.type = e.type === -1 ? 0 : e.type, e.format = e.format === -1 ? l ?? (t === ".jpg" && !e._useSRGBBuffer ? 4 : 5) : e.format, !s(d, f, r, t, e, () => {
+			p && (e._hardwareTexture ? (this._bindTextureDirectly(p.TEXTURE_2D, e, !0), this._unpackFlipY(i === void 0 || !!i), e.baseWidth = r.width, e.baseHeight = r.height, e.width = d, e.height = f, e.isReady = !0, e.type = e.type === -1 ? 0 : e.type, e.format = e.format === -1 ? l ?? (t === ".jpg" && !e._useSRGBBuffer ? 4 : 5) : e.format, s(d, f, r, t, e, () => {
 				this._prepareWebGLTextureContinuation(e, n, a, o, c);
-			}) && this._prepareWebGLTextureContinuation(e, n, a, o, c)) : n && n.removePendingData(e));
+			}) || this._prepareWebGLTextureContinuation(e, n, a, o, c)) : n && n.removePendingData(e));
 		}
 		_getInternalFormatFromDepthTextureFormat(e, t, n) {
 			let r = this._gl;
@@ -3745,7 +3734,7 @@ var dn = t((() => {})), fn = /* @__PURE__ */ n({ ThinEngine: () => mn }), pn, mn
 		}
 		setTextureArray(e, t, n, r) {
 			if (e !== void 0 && t) {
-				(!this._textureUnits || this._textureUnits.length !== n.length) && (this._textureUnits = new Int32Array(n.length));
+				this._textureUnits && this._textureUnits.length === n.length || (this._textureUnits = new Int32Array(n.length));
 				for (let t = 0; t < n.length; t++) {
 					let r = n[t].getInternalTexture();
 					r ? (this._textureUnits[t] = e + t, r._associatedChannel = e + t) : this._textureUnits[t] = -1;
@@ -4288,8 +4277,7 @@ function jn(e) {
 function Mn() {
 	document.exitPointerLock && document.exitPointerLock();
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/perfCounter.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/perfCounter.js
 var Nn, Pn = t((() => {
 	kt(), Nn = class e {
 		get min() {
@@ -4360,8 +4348,7 @@ function In() {
 		this._onPointerLockChange?.();
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.renderPass.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.renderPass.pure.js
 zt();
 var Ln = !1;
 function Rn() {
@@ -4598,8 +4585,7 @@ var I = class e extends mn {
 		this.hideLoadingUI?.(), this._rescalePostProcess && this._rescalePostProcess.dispose(), bn(this, this._renderingCanvas), super.dispose();
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.alpha.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.alpha.pure.js
 I.ALPHA_DISABLE = 0, I.ALPHA_ADD = 1, I.ALPHA_COMBINE = 2, I.ALPHA_SUBTRACT = 3, I.ALPHA_MULTIPLY = 4, I.ALPHA_MAXIMIZED = 5, I.ALPHA_ONEONE = 6, I.ALPHA_PREMULTIPLIED = 7, I.ALPHA_PREMULTIPLIED_PORTERDUFF = 8, I.ALPHA_INTERPOLATE = 9, I.ALPHA_SCREENMODE = 10, I.DELAYLOADSTATE_NONE = 0, I.DELAYLOADSTATE_LOADED = 1, I.DELAYLOADSTATE_LOADING = 2, I.DELAYLOADSTATE_NOTLOADED = 4, I.NEVER = 512, I.ALWAYS = 519, I.LESS = 513, I.EQUAL = 514, I.LEQUAL = 515, I.GREATER = 516, I.GEQUAL = 518, I.NOTEQUAL = 517, I.KEEP = 7680, I.REPLACE = 7681, I.INCR = 7682, I.DECR = 7683, I.INVERT = 5386, I.INCR_WRAP = 34055, I.DECR_WRAP = 34056, I.TEXTURE_CLAMP_ADDRESSMODE = 0, I.TEXTURE_WRAP_ADDRESSMODE = 1, I.TEXTURE_MIRROR_ADDRESSMODE = 2, I.TEXTUREFORMAT_ALPHA = 0, I.TEXTUREFORMAT_LUMINANCE = 1, I.TEXTUREFORMAT_LUMINANCE_ALPHA = 2, I.TEXTUREFORMAT_RGB = 4, I.TEXTUREFORMAT_RGBA = 5, I.TEXTUREFORMAT_RED = 6, I.TEXTUREFORMAT_R = 6, I.TEXTUREFORMAT_R16_UNORM = 33322, I.TEXTUREFORMAT_RG16_UNORM = 33324, I.TEXTUREFORMAT_RGB16_UNORM = 32852, I.TEXTUREFORMAT_RGBA16_UNORM = 32859, I.TEXTUREFORMAT_R16_SNORM = 36760, I.TEXTUREFORMAT_RG16_SNORM = 36761, I.TEXTUREFORMAT_RGB16_SNORM = 36762, I.TEXTUREFORMAT_RGBA16_SNORM = 36763, I.TEXTUREFORMAT_RG = 7, I.TEXTUREFORMAT_RED_INTEGER = 8, I.TEXTUREFORMAT_R_INTEGER = 8, I.TEXTUREFORMAT_RG_INTEGER = 9, I.TEXTUREFORMAT_RGB_INTEGER = 10, I.TEXTUREFORMAT_RGBA_INTEGER = 11, I.TEXTURETYPE_UNSIGNED_BYTE = 0, I.TEXTURETYPE_UNSIGNED_INT = 0, I.TEXTURETYPE_FLOAT = 1, I.TEXTURETYPE_HALF_FLOAT = 2, I.TEXTURETYPE_BYTE = 3, I.TEXTURETYPE_SHORT = 4, I.TEXTURETYPE_UNSIGNED_SHORT = 5, I.TEXTURETYPE_INT = 6, I.TEXTURETYPE_UNSIGNED_INTEGER = 7, I.TEXTURETYPE_UNSIGNED_SHORT_4_4_4_4 = 8, I.TEXTURETYPE_UNSIGNED_SHORT_5_5_5_1 = 9, I.TEXTURETYPE_UNSIGNED_SHORT_5_6_5 = 10, I.TEXTURETYPE_UNSIGNED_INT_2_10_10_10_REV = 11, I.TEXTURETYPE_UNSIGNED_INT_24_8 = 12, I.TEXTURETYPE_UNSIGNED_INT_10F_11F_11F_REV = 13, I.TEXTURETYPE_UNSIGNED_INT_5_9_9_9_REV = 14, I.TEXTURETYPE_FLOAT_32_UNSIGNED_INT_24_8_REV = 15, I.TEXTURE_NEAREST_SAMPLINGMODE = 1, I.TEXTURE_BILINEAR_SAMPLINGMODE = 2, I.TEXTURE_TRILINEAR_SAMPLINGMODE = 3, I.TEXTURE_NEAREST_NEAREST_MIPLINEAR = 8, I.TEXTURE_LINEAR_LINEAR_MIPNEAREST = 11, I.TEXTURE_LINEAR_LINEAR_MIPLINEAR = 3, I.TEXTURE_NEAREST_NEAREST_MIPNEAREST = 4, I.TEXTURE_NEAREST_LINEAR_MIPNEAREST = 5, I.TEXTURE_NEAREST_LINEAR_MIPLINEAR = 6, I.TEXTURE_NEAREST_LINEAR = 7, I.TEXTURE_NEAREST_NEAREST = 1, I.TEXTURE_LINEAR_NEAREST_MIPNEAREST = 9, I.TEXTURE_LINEAR_NEAREST_MIPLINEAR = 10, I.TEXTURE_LINEAR_LINEAR = 2, I.TEXTURE_LINEAR_NEAREST = 12, I.TEXTURE_EXPLICIT_MODE = 0, I.TEXTURE_SPHERICAL_MODE = 1, I.TEXTURE_PLANAR_MODE = 2, I.TEXTURE_CUBIC_MODE = 3, I.TEXTURE_PROJECTION_MODE = 4, I.TEXTURE_SKYBOX_MODE = 5, I.TEXTURE_INVCUBIC_MODE = 6, I.TEXTURE_EQUIRECTANGULAR_MODE = 7, I.TEXTURE_FIXED_EQUIRECTANGULAR_MODE = 8, I.TEXTURE_FIXED_EQUIRECTANGULAR_MIRRORED_MODE = 9, I.SCALEMODE_FLOOR = 1, I.SCALEMODE_NEAREST = 2, I.SCALEMODE_CEILING = 3, hn();
 var zn = !1;
 function Bn() {
@@ -4615,8 +4601,7 @@ function Bn() {
 		this._alphaState.setAlphaBlend(!r, n), this._alphaState.setAlphaMode(e, n), t || (this.depthCullingState.depthMask = r), this._alphaMode[n] = e;
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.alphaToCoverage.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.alphaToCoverage.pure.js
 Bn(), hn();
 var Vn = !1;
 function Hn() {
@@ -4754,11 +4739,9 @@ function Kn() {
 		return Promise.resolve(this._readTexturePixelsSync(e, t, n, r, i, a, o, s, c, l));
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.readTexture.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.readTexture.js
 Kn();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.dynamicBuffer.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.dynamicBuffer.pure.js
 function qn() {
 	Jn || (Jn = !0, mn.prototype.updateDynamicIndexBuffer = function(e, t, n = 0) {
 		this._currentBoundBuffer[this._gl.ELEMENT_ARRAY_BUFFER] = null, this.bindIndexBuffer(e);
@@ -4821,8 +4804,7 @@ function Zn() {
 		}
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/renderTargetWrapper.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/renderTargetWrapper.js
 Zn(), dn();
 var Qn = class {
 	get depthStencilTexture() {
@@ -5003,8 +4985,7 @@ var Qn = class {
 		e || (this._depthStencilTexture?.dispose(), this._depthStencilTexture = null, this.releaseTextures()), this._engine._releaseRenderTargetWrapper(this);
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/WebGL/webGLRenderTargetWrapper.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/WebGL/webGLRenderTargetWrapper.js
 dn();
 var $n = class extends Qn {
 	setDepthStencilTexture(e, t = !0) {
@@ -5142,8 +5123,7 @@ function tr() {
 		l.texParameteri(u, l.TEXTURE_MAG_FILTER, d.mag), l.texParameteri(u, l.TEXTURE_MIN_FILTER, d.min), l.texParameteri(u, l.TEXTURE_WRAP_S, l.CLAMP_TO_EDGE), l.texParameteri(u, l.TEXTURE_WRAP_T, l.CLAMP_TO_EDGE), this.webGLVersion > 1 && (r === 0 ? (l.texParameteri(u, l.TEXTURE_COMPARE_FUNC, 515), l.texParameteri(u, l.TEXTURE_COMPARE_MODE, l.NONE)) : (l.texParameteri(u, l.TEXTURE_COMPARE_FUNC, r), l.texParameteri(u, l.TEXTURE_COMPARE_MODE, l.COMPARE_REF_TO_TEXTURE)));
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.renderTargetTexture.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.renderTargetTexture.pure.js
 tr(), hn();
 var nr = !1;
 function rr() {
@@ -5174,16 +5154,13 @@ function ar() {
 		return this._bindUnboundFramebuffer(s), n._depthStencilBuffer = this._setupFramebufferDepthAttachments(r.generateStencilBuffer, r.generateDepthBuffer, e, e), r.generateMipMaps && i.generateMipmap(i.TEXTURE_CUBE_MAP), this._bindTextureDirectly(i.TEXTURE_CUBE_MAP, null), this._bindUnboundFramebuffer(null), n._framebuffer = s, n._generateDepthBuffer = r.generateDepthBuffer, n._generateStencilBuffer = r.generateStencilBuffer, a.width = e, a.height = e, a.isReady = !0, a.isCube = !0, a.samples = 1, a.generateMipMaps = r.generateMipMaps, a.samplingMode = r.samplingMode, a.type = r.type, a.format = r.format, this._internalTexturesCache.push(a), n.setTextures(a), n;
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/Extensions/engine.renderTargetCube.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/Extensions/engine.renderTargetCube.js
 ar();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/math.constants.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/math.constants.js
 var or, sr, cr, lr = t((() => {
 	or = 1 / 2.2, sr = 2.2, (1 + Math.sqrt(5)) / 2, cr = .001;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/arrayTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/arrayTools.js
 function ur(e, t) {
 	let n = [];
 	for (let r = 0; r < e; ++r) n.push(t());
@@ -5221,8 +5198,7 @@ var mr, hr = t((() => {
 		"unshift"
 	];
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/math.scalar.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/math.scalar.functions.js
 function gr(e, t, n = 1401298e-51) {
 	return Math.abs(e - t) <= n;
 }
@@ -5258,8 +5234,7 @@ function Cr(e) {
 	return t;
 }
 var wr = t((() => {}));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/ThinMaths/thinMath.matrix.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/ThinMaths/thinMath.matrix.functions.js
 function Tr(e) {
 	e.updateFlag = jr._UpdateFlagSeed++;
 }
@@ -5287,8 +5262,7 @@ function Ar(e, t) {
 var jr, Mr = t((() => {
 	jr = class {}, jr._UpdateFlagSeed = 0;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/typeStore.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/typeStore.js
 function Nr(e, t) {
 	Fr[e] = t;
 }
@@ -5298,8 +5272,7 @@ function Pr(e) {
 var Fr, Ir = t((() => {
 	Fr = {};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/math.vector.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/math.vector.pure.js
 function Lr() {
 	Ur || (Ur = !0, Object.defineProperties(zr.prototype, {
 		dimension: { value: [2] },
@@ -7486,8 +7459,7 @@ var Rr, zr, L, Br, Vr, R, z, B, Hr, Ur, Wr = t((() => {
 		e[e.X = 0] = "X", e[e.Y = 1] = "Y", e[e.Z = 2] = "Z";
 	})(qr ||= {});
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/math.color.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/math.color.pure.js
 function Yr(e) {
 	return e ** +sr;
 }
@@ -8253,8 +8225,7 @@ var ei, ti, ni, ri, ii = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/tslib.es6.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/tslib.es6.js
 function V(e, t, n, r, i, a) {
 	function o(e) {
 		if (e !== void 0 && typeof e != "function") throw TypeError("Function expected");
@@ -8296,8 +8267,7 @@ function W(e, t, n, r, i) {
 	return r === "a" ? i.call(e, n) : i ? i.value = n : t.set(e, n), n;
 }
 var Ci = t((() => {}));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/decorators.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/decorators.functions.js
 function wi(e, t) {
 	return Object.prototype.hasOwnProperty.call(e, t);
 }
@@ -8332,8 +8302,7 @@ function Oi(e) {
 var ki, Ai, ji, Mi = t((() => {
 	ki = "__bjs_serializable__", Ai = /* @__PURE__ */ new WeakMap(), ji = Ti();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/decorators.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/decorators.js
 function Ni(e, t) {
 	return (n, r) => {
 		if (!r.metadata) return;
@@ -8349,7 +8318,7 @@ function Pi(e, t = null) {
 		let i = t || "_" + String(r.name);
 		return {
 			init(e) {
-				return (e !== void 0 || !(i in this)) && (this[i] = e), e;
+				return e === void 0 && i in this || (this[i] = e), e;
 			},
 			get() {
 				return this[i];
@@ -8414,8 +8383,7 @@ var Ki = t((() => {
 		});
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/guid.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/guid.js
 function qi() {
 	return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (e) => {
 		let t = Math.random() * 16 | 0;
@@ -9409,8 +9377,7 @@ var Ji = t((() => {})), Yi, Xi = t((() => {
 		}
 	}, da.RegisteredExternalClasses = {};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/stringTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/stringTools.js
 function pa(e) {
 	let t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=", n = "", r, i, a, o, s, c, l, u = 0;
 	for (; u < e.length;) r = e[u++], i = u < e.length ? e[u++] : NaN, a = u < e.length ? e[u++] : NaN, o = r >> 2, s = (r & 3) << 4 | i >> 4, c = (i & 15) << 2 | a >> 6, l = a & 63, isNaN(i) ? c = l = 64 : isNaN(a) && (l = 64), n += t.charAt(o) + t.charAt(s) + t.charAt(c) + t.charAt(l);
@@ -9427,8 +9394,7 @@ var ha, ga, _a, va = t((() => {
 		return typeof t.toBase64 == "function" ? t.toBase64() : pa(t);
 	}, ga = (e) => atob(e), _a = (e) => typeof Uint8Array.fromBase64 == "function" ? Uint8Array.fromBase64(e).buffer : ma(e);
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/copyTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/copyTools.js
 function ya(e, t, n = !1) {
 	let r = t.width, i = t.height;
 	if (e instanceof Float32Array) {
@@ -9541,7 +9507,7 @@ var Sa = t((() => {})), Ca, wa = t((() => {
 			}
 			getTextureMatrix(e = 1) {
 				if (this.uOffset === this._cachedUOffset && this.vOffset === this._cachedVOffset && this.uScale * e === this._cachedUScale && this.vScale === this._cachedVScale && this.uAng === this._cachedUAng && this.vAng === this._cachedVAng && this.wAng === this._cachedWAng && this.uRotationCenter === this._cachedURotationCenter && this.vRotationCenter === this._cachedVRotationCenter && this.wRotationCenter === this._cachedWRotationCenter && this.homogeneousRotationInUVTransform === this._cachedHomogeneousRotationInUVTransform) return this._cachedTextureMatrix;
-				this._cachedUOffset = this.uOffset, this._cachedVOffset = this.vOffset, this._cachedUScale = this.uScale * e, this._cachedVScale = this.vScale, this._cachedUAng = this.uAng, this._cachedVAng = this.vAng, this._cachedWAng = this.wAng, this._cachedURotationCenter = this.uRotationCenter, this._cachedVRotationCenter = this.vRotationCenter, this._cachedWRotationCenter = this.wRotationCenter, this._cachedHomogeneousRotationInUVTransform = this.homogeneousRotationInUVTransform, (!this._cachedTextureMatrix || !this._rowGenerationMatrix) && (this._cachedTextureMatrix = R.Zero(), this._rowGenerationMatrix = new R(), this._t0 = L.Zero(), this._t1 = L.Zero(), this._t2 = L.Zero()), R.RotationYawPitchRollToRef(this.vAng, this.uAng, this.wAng, this._rowGenerationMatrix), this.homogeneousRotationInUVTransform ? (R.TranslationToRef(-this._cachedURotationCenter, -this._cachedVRotationCenter, -this._cachedWRotationCenter, B.Matrix[0]), R.TranslationToRef(this._cachedURotationCenter, this._cachedVRotationCenter, this._cachedWRotationCenter, B.Matrix[1]), R.ScalingToRef(this._cachedUScale, this._cachedVScale, 0, B.Matrix[2]), R.TranslationToRef(this._cachedUOffset, this._cachedVOffset, 0, B.Matrix[3]), B.Matrix[0].multiplyToRef(this._rowGenerationMatrix, this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[1], this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[2], this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[3], this._cachedTextureMatrix), this._cachedTextureMatrix.setRowFromFloats(2, this._cachedTextureMatrix.m[12], this._cachedTextureMatrix.m[13], this._cachedTextureMatrix.m[14], 1)) : (this._prepareRowForTextureGeneration(0, 0, 0, this._t0), this._prepareRowForTextureGeneration(1, 0, 0, this._t1), this._prepareRowForTextureGeneration(0, 1, 0, this._t2), this._t1.subtractInPlace(this._t0), this._t2.subtractInPlace(this._t0), R.FromValuesToRef(this._t1.x, this._t1.y, this._t1.z, 0, this._t2.x, this._t2.y, this._t2.z, 0, this._t0.x, this._t0.y, this._t0.z, 0, 0, 0, 0, 1, this._cachedTextureMatrix));
+				this._cachedUOffset = this.uOffset, this._cachedVOffset = this.vOffset, this._cachedUScale = this.uScale * e, this._cachedVScale = this.vScale, this._cachedUAng = this.uAng, this._cachedVAng = this.vAng, this._cachedWAng = this.wAng, this._cachedURotationCenter = this.uRotationCenter, this._cachedVRotationCenter = this.vRotationCenter, this._cachedWRotationCenter = this.wRotationCenter, this._cachedHomogeneousRotationInUVTransform = this.homogeneousRotationInUVTransform, this._cachedTextureMatrix && this._rowGenerationMatrix || (this._cachedTextureMatrix = R.Zero(), this._rowGenerationMatrix = new R(), this._t0 = L.Zero(), this._t1 = L.Zero(), this._t2 = L.Zero()), R.RotationYawPitchRollToRef(this.vAng, this.uAng, this.wAng, this._rowGenerationMatrix), this.homogeneousRotationInUVTransform ? (R.TranslationToRef(-this._cachedURotationCenter, -this._cachedVRotationCenter, -this._cachedWRotationCenter, B.Matrix[0]), R.TranslationToRef(this._cachedURotationCenter, this._cachedVRotationCenter, this._cachedWRotationCenter, B.Matrix[1]), R.ScalingToRef(this._cachedUScale, this._cachedVScale, 0, B.Matrix[2]), R.TranslationToRef(this._cachedUOffset, this._cachedVOffset, 0, B.Matrix[3]), B.Matrix[0].multiplyToRef(this._rowGenerationMatrix, this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[1], this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[2], this._cachedTextureMatrix), this._cachedTextureMatrix.multiplyToRef(B.Matrix[3], this._cachedTextureMatrix), this._cachedTextureMatrix.setRowFromFloats(2, this._cachedTextureMatrix.m[12], this._cachedTextureMatrix.m[13], this._cachedTextureMatrix.m[14], 1)) : (this._prepareRowForTextureGeneration(0, 0, 0, this._t0), this._prepareRowForTextureGeneration(1, 0, 0, this._t1), this._prepareRowForTextureGeneration(0, 1, 0, this._t2), this._t1.subtractInPlace(this._t0), this._t2.subtractInPlace(this._t0), R.FromValuesToRef(this._t1.x, this._t1.y, this._t1.z, 0, this._t2.x, this._t2.y, this._t2.z, 0, this._t0.x, this._t0.y, this._t0.z, 0, 0, 0, 0, 1, this._cachedTextureMatrix));
 				let t = this.getScene();
 				if (!t) return this._cachedTextureMatrix;
 				let n = this._cachedIdentity3x2;
@@ -9871,8 +9837,7 @@ var Sa = t((() => {})), Ca, wa = t((() => {
 		}, e.NEAREST_SAMPLINGMODE = 1, e.NEAREST_NEAREST_MIPLINEAR = 8, e.BILINEAR_SAMPLINGMODE = 2, e.LINEAR_LINEAR_MIPNEAREST = 11, e.TRILINEAR_SAMPLINGMODE = 3, e.LINEAR_LINEAR_MIPLINEAR = 3, e.NEAREST_NEAREST_MIPNEAREST = 4, e.NEAREST_LINEAR_MIPNEAREST = 5, e.NEAREST_LINEAR_MIPLINEAR = 6, e.NEAREST_LINEAR = 7, e.NEAREST_NEAREST = 1, e.LINEAR_NEAREST_MIPNEAREST = 9, e.LINEAR_NEAREST_MIPLINEAR = 10, e.LINEAR_LINEAR = 2, e.LINEAR_NEAREST = 12, e.EXPLICIT_MODE = 0, e.SPHERICAL_MODE = 1, e.PLANAR_MODE = 2, e.CUBIC_MODE = 3, e.PROJECTION_MODE = 4, e.SKYBOX_MODE = 5, e.INVCUBIC_MODE = 6, e.EQUIRECTANGULAR_MODE = 7, e.FIXED_EQUIRECTANGULAR_MODE = 8, e.FIXED_EQUIRECTANGULAR_MIRRORED_MODE = 9, e.CLAMP_ADDRESSMODE = 0, e.WRAP_ADDRESSMODE = 1, e.MIRROR_ADDRESSMODE = 2, e.UseSerializedUrlIfAny = !1, e;
 	})();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/halfFloat.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/halfFloat.js
 function Da() {
 	if (Aa) return Aa;
 	let e = /* @__PURE__ */ new ArrayBuffer(4), t = new Float32Array(e), n = new Uint32Array(e), r = /* @__PURE__ */ new Uint32Array(512), i = /* @__PURE__ */ new Uint32Array(512);
@@ -9915,8 +9880,7 @@ function ka(e) {
 var Aa, ja, Ma = t((() => {
 	Aa = null, ja = 65504;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Buffers/bufferUtils.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Buffers/bufferUtils.js
 function Na(e, t, n, r) {
 	switch (t) {
 		case 5120: {
@@ -10095,8 +10059,7 @@ function Va(e) {
 var Ha = t((() => {
 	_(), Ma();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Buffers/buffer.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Buffers/buffer.pure.js
 function Ua(e) {
 	switch (e) {
 		case q.UVKind:
@@ -10325,8 +10288,7 @@ var Ga, q, Ka = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.texture.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.texture.pure.js
 function Ya() {
 	Xa || (Xa = !0, F.prototype.createDepthStencilTexture = function(e, t, n) {
 		if (t.isCube) {
@@ -10339,8 +10301,7 @@ function Ya() {
 var Xa, Za = t((() => {
 	zt(), Xa = !1;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/deepCopier.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/deepCopier.js
 function Qa(e) {
 	let t = [];
 	do {
@@ -10376,8 +10337,7 @@ var $a, eo, to = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/webRequest.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/webRequest.js
 function no() {
 	return typeof _native < "u" && _native.XMLHttpRequest ? new _native.XMLHttpRequest() : new XMLHttpRequest();
 }
@@ -10536,8 +10496,7 @@ var ro, io = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/fileTools.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/fileTools.pure.js
 function mo(e) {
 	return _a(e.split(",")[1]);
 }
@@ -11490,7 +11449,7 @@ var go, _o, vo, yo, bo, xo, So, Co, wo, To, Eo, Do, Oo, ko, Ao, jo, Mo, No, Po, 
 			let n = this._buffers[t][1];
 			this._slotFrameId[t] === this._currentFrameId && n && !this._buffersEqual(this._bufferData, n) && (t = this._takeFreeSlot(!1)), this._bufferIndex = t, this._buffer = this._buffers[t][0], this.bindUniformBuffer();
 			let r = this._buffers[t][1];
-			(!r || !this._buffersEqual(this._bufferData, r)) && (r && this._copyBuffer(this._bufferData, r), this._bufferUpdatedLastFrame = !0, this._engine.updateUniformBuffer(this._buffer, this._bufferData)), this._slotFrameId[t] = this._currentFrameId, this._slotGeneration[t] = this._dataGeneration, this._needSync = !1, this._createBufferOnWrite = !1;
+			r && this._buffersEqual(this._bufferData, r) || (r && this._copyBuffer(this._bufferData, r), this._bufferUpdatedLastFrame = !0, this._engine.updateUniformBuffer(this._buffer, this._bufferData)), this._slotFrameId[t] = this._currentFrameId, this._slotGeneration[t] = this._dataGeneration, this._needSync = !1, this._createBufferOnWrite = !1;
 		}
 		_takeFreeSlot(e) {
 			for (let t = 0; t < this._freeSlots.length; ++t) {
@@ -11925,7 +11884,7 @@ var go, _o, vo, yo, bo, xo, So, Co, wo, To, Eo, Do, Oo, ko, Ao, jo, Mo, No, Po, 
 				let r = this._particleSystems.data[n];
 				if ((t && t.layerMask & r.layerMask) === 0) continue;
 				let i = r.emitter;
-				(!i.position || !e || e.indexOf(i) !== -1) && this._scene._activeParticles.addCount(r.render(), !1);
+				i.position && e && e.indexOf(i) === -1 || this._scene._activeParticles.addCount(r.render(), !1);
 			}
 			this._scene.onAfterParticlesRenderingObservable.notifyObservers(this._scene);
 		}
@@ -12032,7 +11991,7 @@ var go, _o, vo, yo, bo, xo, So, Co, wo, To, Eo, Do, Oo, ko, Ao, jo, Mo, No, Po, 
 			this.maintainStateBetweenFrames && e._wasDispatched || (e._wasDispatched = !0, this.getRenderingGroup(e.renderingGroupId).dispatchParticles(e));
 		}
 		dispatch(e, t, n) {
-			t === void 0 && (t = e.getMesh()), !(this.maintainStateBetweenFrames && e._wasDispatched) && (e._wasDispatched = !0, this.getRenderingGroup(t.renderingGroupId).dispatch(e, t, n));
+			t === void 0 && (t = e.getMesh()), this.maintainStateBetweenFrames && e._wasDispatched || (e._wasDispatched = !0, this.getRenderingGroup(t.renderingGroupId).dispatch(e, t, n));
 		}
 		setRenderingOrder(e, t = null, n = null, r = null) {
 			if (this._customOpaqueSortCompareFn[e] = t, this._customAlphaTestSortCompareFn[e] = n, this._customTransparentSortCompareFn[e] = r, this._renderingGroups[e]) {
@@ -12667,8 +12626,7 @@ var Ds, Os, ks, As, js, Ms = t((() => {
 		Dispose: Ts
 	}, js = !1;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js
 function Ns() {
 	Fs || (Fs = !0, Ya(), wt.prototype.setDepthStencilTexture = function(e, t) {
 		this._engine.setDepthStencilTexture(this._samplers[e], this._uniforms[e], t, e);
@@ -12850,7 +12808,7 @@ var Ps, Fs, Is = t((() => {
 				this._texture && (this._texture.generateMipMaps = e), this._doNotChangeAspectRatio || this._scene.updateTransformMatrix(!0), this._currentDumpForDebug && (this._dumpTools ? this._dumpTools.DumpFramebuffer(this.getRenderWidth(), this.getRenderHeight(), C) : g.Error("dumpTools module is still being loaded. To speed up the process import dump tools directly in your project"));
 			}), this._onFastPathRenderObserver = this._objectRenderer.onFastPathRenderObservable.add(() => {
 				this.onClearObservable.hasObservers() ? this.onClearObservable.notifyObservers(C) : this.skipInitialClear || C.clear(this.clearColor || this._scene.clearColor, !0, !0, !0);
-			}), this._resizeObserver = C.onResizeObservable.add(() => {}), this._generateMipMaps = !!r, this._doNotChangeAspectRatio = i, !d && (this._renderTargetOptions = {
+			}), this._resizeObserver = C.onResizeObservable.add(() => {}), this._generateMipMaps = !!r, this._doNotChangeAspectRatio = i, d || (this._renderTargetOptions = {
 				generateMipMaps: r,
 				type: a,
 				format: this._format ?? void 0,
@@ -12980,7 +12938,7 @@ var Ps, Fs, Is = t((() => {
 			});
 		}
 		_prepareFrame(e, t, n, r) {
-			this._postProcessManager ? this._prePassEnabled || this._postProcessManager._prepareFrame(this._texture, this._postProcesses) || this._bindFrameBuffer(t, n) : (!r || !e.postProcessManager._prepareFrame(this._texture)) && this._bindFrameBuffer(t, n);
+			this._postProcessManager ? this._prePassEnabled || this._postProcessManager._prepareFrame(this._texture, this._postProcesses) || this._bindFrameBuffer(t, n) : r && e.postProcessManager._prepareFrame(this._texture) || this._bindFrameBuffer(t, n);
 		}
 		_renderToTarget(e, t, n, r = 0) {
 			let i = this.getScene();
@@ -13030,8 +12988,7 @@ var Ps, Fs, Is = t((() => {
 		}
 	}, Ps.REFRESHRATE_RENDER_ONCE = Xo.REFRESHRATE_RENDER_ONCE, Ps.REFRESHRATE_RENDER_ONEVERYFRAME = Xo.REFRESHRATE_RENDER_ONEVERYFRAME, Ps.REFRESHRATE_RENDER_ONEVERYTWOFRAMES = Xo.REFRESHRATE_RENDER_ONEVERYTWOFRAMES, Fs = !1, Object.getOwnPropertyDescriptor(Ps.prototype, "noPrePassRenderer") || Object.defineProperty(Ps.prototype, "noPrePassRenderer", A("RenderTargetTexture", "noPrePassRenderer"));
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/PostProcesses/postProcess.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/PostProcesses/postProcess.pure.js
 function Ls() {
 	zs || (zs = !0, F.prototype.setTextureFromPostProcess = function(e, t, n) {
 		let r = null;
@@ -13238,7 +13195,7 @@ var Rs, zs, Bs = t((() => {
 						let e = a.currentViewport;
 						e && (l *= e.width, u *= e.height);
 					}
-					(d || this.alwaysForcePOT) && (this._options.width || (l = a.needPOTTextures ? nn(l, o, this.scaleMode) : l), this._options.height || (u = a.needPOTTextures ? nn(u, o, this.scaleMode) : u)), (this.width !== l || this.height !== u || !(f = this._getTarget())) && this.resize(l, u, r, d, n), this._textures.forEach((e) => {
+					(d || this.alwaysForcePOT) && (this._options.width || (l = a.needPOTTextures ? nn(l, o, this.scaleMode) : l), this._options.height || (u = a.needPOTTextures ? nn(u, o, this.scaleMode) : u)), this.width === l && this.height === u && (f = this._getTarget()) || this.resize(l, u, r, d, n), this._textures.forEach((e) => {
 						e.samples !== this.samples && this._engine.updateRenderTargetTextureSampleCount(e, this.samples);
 					}), this._flushTextureCache(), this._renderId++;
 				}
@@ -13512,8 +13469,7 @@ var Rs, zs, Bs = t((() => {
 		})(), e;
 	})(), zs = !1;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/textureTools.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/textureTools.js
 function Vs(e, t, n, r, i, a, o, s) {
 	let c = t.getEngine();
 	return t.isReady = !1, i ??= t.samplingMode, r ??= t.type, a ??= t.format, o ??= t.width, s ??= t.height, r === -1 && (r = 0), new Promise((l) => {
@@ -13869,8 +13825,7 @@ function Ac() {
 		configurable: !0
 	}));
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.states.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.states.pure.js
 Ac(), In(), zt();
 var jc = !1;
 function Mc() {
@@ -13900,8 +13855,7 @@ function Mc() {
 		return this._alphaEquation[e];
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.stencil.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.stencil.pure.js
 Mc(), zt();
 var Nc = !1;
 function Pc() {
@@ -13972,11 +13926,9 @@ function Ic() {
 		});
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.loadFile.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.loadFile.js
 Ic();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Lights/IES/iesLoader.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Lights/IES/iesLoader.js
 function Lc(e) {
 	return e.split(" ").filter((e) => e !== "").map((e) => parseFloat(e));
 }
@@ -14083,8 +14035,7 @@ var Vc = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/basisWorker.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/basisWorker.js
 function Jc() {
 	let e = {
 		cTFETC1: 0,
@@ -14399,8 +14350,7 @@ var Xc = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Maths/colorTemperature.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Maths/colorTemperature.functions.js
 function hl(e, t) {
 	let n = br(1e6 / (Number.isNaN(e) ? bl : Math.max(e, bl)), yl[0][0], yl[yl.length - 1][0]), r = 0, i = yl.length - 1;
 	for (; i - r > 1;) {
@@ -14664,14 +14614,12 @@ var yl, bl, xl, Sl, Cl, wl, Tl, El, Dl = t((() => {
 		1
 	]).multiply(_l(Cl, hl(6500, 0))), Tl = R.Invert(wl), El = L.TransformNormal(new L(1, 1, 1), wl);
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/colorCurves.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/colorCurves.functions.js
 function Ol(e) {
 	e.push("vCameraColorCurveNeutral", "vCameraColorCurvePositive", "vCameraColorCurveNegative");
 }
 var kl = t((() => {}));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/colorCurves.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/colorCurves.pure.js
 function Al(e, t, n = "vCameraColorCurvePositive", r = "vCameraColorCurveNeutral", i = "vCameraColorCurveNegative") {
 	e._bind(t, n, r, i);
 }
@@ -14996,8 +14944,7 @@ var jl, Ml = t((() => {
 		})(), e.PrepareUniforms = Ol, e;
 	})();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.functions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.functions.js
 function Nl(e, t) {
 	t.WHITEBALANCE && e.push("whiteBalanceMatrix"), t.EXPOSURE && e.push("exposureLinear"), t.CONTRAST && e.push("contrast"), t.COLORGRADING && e.push("colorTransformSettings"), (t.VIGNETTE || t.DITHER) && e.push("vInverseScreenSize"), t.VIGNETTE && (e.push("vignetteSettings1"), e.push("vignetteSettings2")), t.COLORCURVES && Ol(e), t.DITHER && e.push("ditherIntensity");
 }
@@ -15007,8 +14954,7 @@ function Pl(e, t) {
 var Fl = t((() => {
 	kl();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.pure.js
 function Il(e) {
 	let t = na.Parse(() => new Rl(), e, null, null);
 	return e.vignetteCentreX !== void 0 && (t.vignetteCenterX = e.vignetteCentreX), e.vignetteCentreY !== void 0 && (t.vignetteCenterY = e.vignetteCentreY), t;
@@ -15646,8 +15592,7 @@ var Rl, zl, Bl = t((() => {
 })), Gl = t((() => {
 	Tt();
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/floatingOriginMatrixOverrides.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/floatingOriginMatrixOverrides.js
 function Kl(e, t, n) {
 	let r = n.asArray(), i = t.asArray();
 	for (let e = 0; e < 16; e++) r[e] = i[e];
@@ -16354,11 +16299,11 @@ var nu, ru, iu, au, ou, su, cu, lu, uu = t((() => {
 		}
 		simulatePointerMove(e, t) {
 			let n = new PointerEvent("pointermove", t);
-			n.inputIndex = Tu.Move, !this._checkPrePointerObservable(e, n, mu.POINTERMOVE) && this._processPointerMove(e, n);
+			n.inputIndex = Tu.Move, this._checkPrePointerObservable(e, n, mu.POINTERMOVE) || this._processPointerMove(e, n);
 		}
 		simulatePointerDown(e, t) {
 			let n = new PointerEvent("pointerdown", t);
-			n.inputIndex = n.button + 2, !this._checkPrePointerObservable(e, n, mu.POINTERDOWN) && this._processPointerDown(e, n);
+			n.inputIndex = n.button + 2, this._checkPrePointerObservable(e, n, mu.POINTERDOWN) || this._processPointerDown(e, n);
 		}
 		_processPointerDown(t, n) {
 			let r = this._scene;
@@ -16391,7 +16336,7 @@ var nu, ru, iu, au, ou, su, cu, lu, uu = t((() => {
 			let r = new PointerEvent("pointerup", t);
 			r.inputIndex = Tu.Move;
 			let i = new Qu();
-			n ? i.doubleClick = !0 : i.singleClick = !0, !this._checkPrePointerObservable(e, r, mu.POINTERUP) && this._processPointerUp(e, r, i);
+			n ? i.doubleClick = !0 : i.singleClick = !0, this._checkPrePointerObservable(e, r, mu.POINTERUP) || this._processPointerUp(e, r, i);
 		}
 		_processPointerUp(e, t, n) {
 			let r = this._scene;
@@ -16574,8 +16519,7 @@ var nu, ru, iu, au, ou, su, cu, lu, uu = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/scene.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/scene.pure.js
 function ad() {
 	lf || (lf = !0, Nr("BABYLON.Scene", Z));
 }
@@ -16903,7 +16847,7 @@ var od, sd, cd, ld, ud, dd, fd, pd, md, hd, gd, _d, vd, yd, bd, xd, Sd, Cd, wd, 
 				defaultRenderableLayerMask: 268435455,
 				...n
 			};
-			this.defaultCameraLayerMask = r.defaultCameraLayerMask, this.defaultRenderableLayerMask = r.defaultRenderableLayerMask, t = this._engine = t || m.LastCreatedEngine, r.virtual ? t._virtualScenes.push(this) : (m._LastCreatedScene = this, t.scenes.push(this)), (t.getCreationOptions().useLargeWorldRendering || n?.useFloatingOrigin) && (tu(), this._floatingOriginScene = this, au.getScene = this._getFloatingOriginScene), this._uid = null, this._renderingManager = new Ko(this), qa && (this.postProcessManager = new qa(this)), b() && this.attachControl(), this._createUbo(), Rl && (this._imageProcessingConfiguration = new Rl()), this.setDefaultCandidateProviders(), r.useGeometryUniqueIdsMap && (this._geometriesByUniqueId = {}), this.useMaterialMeshMap = r.useMaterialMeshMap, this.useClonedMeshMap = r.useClonedMeshMap, (!n || !n.virtual) && t.onNewSceneAddedObservable.notifyObservers(this);
+			this.defaultCameraLayerMask = r.defaultCameraLayerMask, this.defaultRenderableLayerMask = r.defaultRenderableLayerMask, t = this._engine = t || m.LastCreatedEngine, r.virtual ? t._virtualScenes.push(this) : (m._LastCreatedScene = this, t.scenes.push(this)), (t.getCreationOptions().useLargeWorldRendering || n?.useFloatingOrigin) && (tu(), this._floatingOriginScene = this, au.getScene = this._getFloatingOriginScene), this._uid = null, this._renderingManager = new Ko(this), qa && (this.postProcessManager = new qa(this)), b() && this.attachControl(), this._createUbo(), Rl && (this._imageProcessingConfiguration = new Rl()), this.setDefaultCandidateProviders(), r.useGeometryUniqueIdsMap && (this._geometriesByUniqueId = {}), this.useMaterialMeshMap = r.useMaterialMeshMap, this.useClonedMeshMap = r.useClonedMeshMap, n && n.virtual || t.onNewSceneAddedObservable.notifyObservers(this);
 		}
 		getClassName() {
 			return "Scene";
@@ -17821,10 +17765,10 @@ var od, sd, cd, ld, ud, dd, fd, pd, md, hd, gd, _d, vd, yd, bd, xd, Sd, Cd, wd, 
 					let n = t.actionManager.actions[e];
 					if (n.trigger === 12 || n.trigger === 13) {
 						let e = n.getTriggerParameter(), r = e.mesh ? e.mesh : e, i = r.intersectsMesh(t, e.usePreciseIntersection), a = t._intersectionsInProgress.indexOf(r);
-						i && a === -1 ? n.trigger === 12 ? (n._executeCurrent(Ul.CreateNew(t, void 0, r)), t._intersectionsInProgress.push(r)) : n.trigger === 13 && t._intersectionsInProgress.push(r) : !i && a > -1 && (n.trigger === 13 && n._executeCurrent(Ul.CreateNew(t, void 0, r)), (!t.actionManager.hasSpecificTrigger(13, (e) => {
+						i && a === -1 ? n.trigger === 12 ? (n._executeCurrent(Ul.CreateNew(t, void 0, r)), t._intersectionsInProgress.push(r)) : n.trigger === 13 && t._intersectionsInProgress.push(r) : !i && a > -1 && (n.trigger === 13 && n._executeCurrent(Ul.CreateNew(t, void 0, r)), t.actionManager.hasSpecificTrigger(13, (e) => {
 							let t = e.mesh ? e.mesh : e;
 							return r === t;
-						}) || n.trigger === 13) && t._intersectionsInProgress.splice(a, 1));
+						}) && n.trigger !== 13 || t._intersectionsInProgress.splice(a, 1));
 					}
 				}
 			}
@@ -17893,7 +17837,7 @@ var od, sd, cd, ld, ud, dd, fd, pd, md, hd, gd, _d, vd, yd, bd, xd, Sd, Cd, wd, 
 					this._activeParticleSystems.reset(), this._activeSkeletons.reset(), this._softwareSkinnedMeshes.reset();
 					for (let r = 0; r < n; r++) {
 						let n = t.data[r];
-						n._internalAbstractMeshDataInfo._wasActiveLastFrame = !1, !n.isBlocked && (this._totalVertices.addCount(n.getTotalVertices(), !1), n.isReady() && n.isEnabled() && !n.scaling.hasAZeroComponent && (n.computeWorldMatrix(e), n.actionManager && n.actionManager.hasSpecificTriggers2(12, 13) && this._meshesForIntersections.pushNoDuplicate(n)));
+						n._internalAbstractMeshDataInfo._wasActiveLastFrame = !1, n.isBlocked || (this._totalVertices.addCount(n.getTotalVertices(), !1), n.isReady() && n.isEnabled() && !n.scaling.hasAZeroComponent && (n.computeWorldMatrix(e), n.actionManager && n.actionManager.hasSpecificTriggers2(12, 13) && this._meshesForIntersections.pushNoDuplicate(n)));
 					}
 					if (this.particlesEnabled) for (let e = 0; e < this.particleSystems.length; e++) {
 						let t = this.particleSystems[e];
@@ -18332,8 +18276,7 @@ var od, sd, cd, ld, ud, dd, fd, pd, md, hd, gd, _d, vd, yd, bd, xd, Sd, Cd, wd, 
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/environmentTextureTools.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/environmentTextureTools.pure.js
 function Gf(e) {
 	let t = new DataView(e.buffer, e.byteOffset, e.byteLength), n = 0;
 	for (let e = 0; e < rp.length; e++) if (t.getUint8(n++) !== rp[e]) return g.Error("Not a babylon environment map"), null;
@@ -18524,8 +18467,7 @@ var tp, np, rp, ip = t((() => {
 		54
 	];
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/baseTexture.polynomial.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/baseTexture.polynomial.pure.js
 function ap() {
 	op || (op = !0, aa.prototype._sphericalPolynomialTargetSize = 0, aa.prototype.forceSphericalPolynomialsRecompute = function() {
 		this._texture && (this._texture._sphericalPolynomial = null, this._texture._sphericalPolynomialPromise = null, this._texture._sphericalPolynomialComputed = !1);
@@ -18574,8 +18516,7 @@ var op, sp = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/HighDynamicRange/hdr.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/HighDynamicRange/hdr.js
 function dp(e, t) {
 	return t > 1023 ? e * 2 ** 1023 * 2 ** (t - 1023) : t < -1074 ? e * 2 ** -1074 * 2 ** (t + 1074) : e * 2 ** t;
 }
@@ -18758,8 +18699,7 @@ var vp = t((() => {})), yp = /* @__PURE__ */ n({ _HDRTextureLoader: () => bp }),
 		e[e.COMPRESSED_RGBA_BPTC_UNORM_EXT = 36492] = "COMPRESSED_RGBA_BPTC_UNORM_EXT", e[e.COMPRESSED_RGBA_ASTC_4X4_KHR = 37808] = "COMPRESSED_RGBA_ASTC_4X4_KHR", e[e.COMPRESSED_RGB_S3TC_DXT1_EXT = 33776] = "COMPRESSED_RGB_S3TC_DXT1_EXT", e[e.COMPRESSED_RGBA_S3TC_DXT5_EXT = 33779] = "COMPRESSED_RGBA_S3TC_DXT5_EXT", e[e.COMPRESSED_RGBA_PVRTC_4BPPV1_IMG = 35842] = "COMPRESSED_RGBA_PVRTC_4BPPV1_IMG", e[e.COMPRESSED_RGB_PVRTC_4BPPV1_IMG = 35840] = "COMPRESSED_RGB_PVRTC_4BPPV1_IMG", e[e.COMPRESSED_RGBA8_ETC2_EAC = 37496] = "COMPRESSED_RGBA8_ETC2_EAC", e[e.COMPRESSED_RGB8_ETC2 = 37492] = "COMPRESSED_RGB8_ETC2", e[e.COMPRESSED_RGB_ETC1_WEBGL = 36196] = "COMPRESSED_RGB_ETC1_WEBGL", e[e.RGBA8Format = 32856] = "RGBA8Format", e[e.R8Format = 33321] = "R8Format", e[e.RG8Format = 33323] = "RG8Format";
 	})(kp ||= {});
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/khronosTextureContainer2Worker.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/khronosTextureContainer2Worker.js
 function jp(e, t) {
 	let n = t?.jsDecoderModule || KTX2DECODER;
 	e && (e.wasmBaseUrl && (n.Transcoder.WasmBaseUrl = e.wasmBaseUrl), e.wasmUASTCToASTC && (n.LiteTranscoder_UASTC_ASTC.WasmModuleURL = e.wasmUASTCToASTC), e.wasmUASTCToBC7 && (n.LiteTranscoder_UASTC_BC7.WasmModuleURL = e.wasmUASTCToBC7), e.wasmUASTCToRGBA_UNORM && (n.LiteTranscoder_UASTC_RGBA_UNORM.WasmModuleURL = e.wasmUASTCToRGBA_UNORM), e.wasmUASTCToRGBA_SRGB && (n.LiteTranscoder_UASTC_RGBA_SRGB.WasmModuleURL = e.wasmUASTCToRGBA_SRGB), e.wasmUASTCToR8_UNORM && (n.LiteTranscoder_UASTC_R8_UNORM.WasmModuleURL = e.wasmUASTCToR8_UNORM), e.wasmUASTCToRG8_UNORM && (n.LiteTranscoder_UASTC_RG8_UNORM.WasmModuleURL = e.wasmUASTCToRG8_UNORM), e.jsMSCTranscoder && (n.MSCTranscoder.JSModuleURL = e.jsMSCTranscoder), e.wasmMSCTranscoder && (n.MSCTranscoder.WasmModuleURL = e.wasmMSCTranscoder), e.wasmZSTDDecoder && (n.ZSTDDecoder.WasmModuleURL = e.wasmZSTDDecoder)), t && (t.wasmUASTCToASTC && (n.LiteTranscoder_UASTC_ASTC.WasmBinary = t.wasmUASTCToASTC), t.wasmUASTCToBC7 && (n.LiteTranscoder_UASTC_BC7.WasmBinary = t.wasmUASTCToBC7), t.wasmUASTCToRGBA_UNORM && (n.LiteTranscoder_UASTC_RGBA_UNORM.WasmBinary = t.wasmUASTCToRGBA_UNORM), t.wasmUASTCToRGBA_SRGB && (n.LiteTranscoder_UASTC_RGBA_SRGB.WasmBinary = t.wasmUASTCToRGBA_SRGB), t.wasmUASTCToR8_UNORM && (n.LiteTranscoder_UASTC_R8_UNORM.WasmBinary = t.wasmUASTCToR8_UNORM), t.wasmUASTCToRG8_UNORM && (n.LiteTranscoder_UASTC_RG8_UNORM.WasmBinary = t.wasmUASTCToRG8_UNORM), t.jsMSCTranscoder && (n.MSCTranscoder.JSModule = t.jsMSCTranscoder), t.wasmMSCTranscoder && (n.MSCTranscoder.WasmBinary = t.wasmMSCTranscoder), t.wasmZSTDDecoder && (n.ZSTDDecoder.WasmBinary = t.wasmZSTDDecoder));
@@ -19053,8 +18993,7 @@ var Bp, Vp = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/tga.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/tga.js
 function Hp(e) {
 	let t = 0;
 	return {
@@ -19186,8 +19125,7 @@ var Xp, Zp, Qp, $p, em, tm, nm, rm, im, am, om, sm, cm, lm = t((() => {
 })), pm, mm, hm, gm, _m, vm = t((() => {
 	pm = 65536, mm = 8192, hm = 65537, gm = 16384, _m = 16383;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.core.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.core.js
 function ym(e, t) {
 	let n = new Uint8Array(e), r = 0;
 	for (; n[t.value + r] != 0;) r += 1;
@@ -19330,8 +19268,7 @@ var Hm, Um, Wm = t((() => {
 		e[e.INCREASING_Y = 0] = "INCREASING_Y", e[e.DECREASING_Y = 1] = "DECREASING_Y";
 	})(Um ||= {});
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.header.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.header.js
 function Gm(e, t) {
 	if (e.getUint32(0, !0) != Km) throw Error("Incorrect OpenEXR format");
 	let n = e.getUint8(4), r = e.getUint8(5), i = {
@@ -19360,8 +19297,7 @@ function Gm(e, t) {
 var Km, qm = t((() => {
 	_(), Wm(), Km = 20000630;
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.huf.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.huf.js
 function Jm(e, t) {
 	let n = 0;
 	for (let r = 0; r < pm; ++r) (r == 0 || e[r >> 3] & 1 << (r & 7)) && (t[n++] = r);
@@ -19576,8 +19512,7 @@ function dh(e, t, n) {
 var fh, ph, mh, hh = t((() => {
 	Wm(), vm(), fh = 32768, ph = 65535, mh = Array(59);
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.rle.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.rle.js
 function gh(e) {
 	let t = e.byteLength, n = [], r = 0, i = new DataView(e);
 	for (; t > 0;) {
@@ -19596,8 +19531,7 @@ function gh(e) {
 	return n;
 }
 var _h = t((() => {}));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.compression.js
 function vh(e) {
 	return new DataView(e.array.buffer, e.offset.value, e.size);
 }
@@ -19663,8 +19597,7 @@ var Ch = t((() => {
 		e[e.Float = 0] = "Float", e[e.HalfFloat = 1] = "HalfFloat";
 	})(wh ||= {}), Th = class {}, Th.DefaultOutputType = wh.HalfFloat, Th.FFLATEUrl = "https://unpkg.com/fflate@0.8.2";
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.decoder.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/EXR/exrLoader.decoder.js
 async function Dh(e, t, n, r) {
 	let i = {
 		size: 0,
@@ -19846,8 +19779,7 @@ var Mh, Nh = t((() => {
 		}
 	};
 }));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/Textures/Loaders/textureLoaderManager.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/Textures/Loaders/textureLoaderManager.js
 _();
 var Ph = /* @__PURE__ */ new Map();
 function Fh(e, t) {
@@ -19861,15 +19793,13 @@ function Lh(e, t) {
 	let n = Ph.get(e);
 	return n ? Promise.resolve(n(t)) : null;
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.textureLoaders.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.textureLoaders.pure.js
 zt();
 var Rh = !1;
 function zh() {
 	Rh || (Rh = !0, F.GetCompatibleTextureLoader = Lh);
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Engines/thinEngine.scissor.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Engines/thinEngine.scissor.pure.js
 zh(), hn();
 var Bh = !1;
 function Vh() {
@@ -20244,8 +20174,7 @@ var Hh = class {
 		throw D("AnimationRange");
 	}, e._NodeConstructors = {}, e;
 })();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/coroutine.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/coroutine.js
 function Wh(e, t, n) {
 	try {
 		let r = e.next();
@@ -22818,16 +22747,14 @@ var bg = !1;
 function xg() {
 	bg || (bg = !0, vg.Parse = yg);
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Collisions/meshCollisionData.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Collisions/meshCollisionData.js
 (mg = vg.prototype).getPhysicsBody ?? (mg.getPhysicsBody = O("TransformNode", "getPhysicsBody")), (hg = vg.prototype).applyImpulse ?? (hg.applyImpulse = O("TransformNode", "applyImpulse")), (gg = vg.prototype).applyAngularImpulse ?? (gg.applyAngularImpulse = O("TransformNode", "applyAngularImpulse")), (_g = vg.prototype).applyTorque ?? (_g.applyTorque = O("TransformNode", "applyTorque")), Object.getOwnPropertyDescriptor(vg.prototype, "physicsBody") || Object.defineProperty(vg.prototype, "physicsBody", A("TransformNode", "physicsBody")), Wr();
 var Sg = class {
 	constructor() {
 		this._checkCollisions = !1, this._collisionMask = -1, this._collisionGroup = -1, this._surroundingMeshes = null, this._collider = null, this._oldPositionForCollisions = new L(0, 0, 0), this._diffPositionForCollisions = new L(0, 0, 0), this._collisionResponse = !0;
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/bitArray.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/bitArray.js
 function Cg(e) {
 	return Math.floor(e / 8);
 }
@@ -23983,8 +23910,7 @@ function qg(e, t, n) {
 		e.setFloat4(t, n.normal.x, n.normal.y, n.normal.z, n.d + L.Dot(n.normal, r));
 	}
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/materialFlags.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/materialFlags.js
 zt();
 var Q = class {
 	static get DiffuseTextureEnabled() {
@@ -24250,7 +24176,7 @@ function p_(e, t) {
 }
 function m_(e, t, n, r) {
 	let i = f_.get(e);
-	i || (i = /* @__PURE__ */ new Set(), f_.set(e, i)), !i.has(r) && (i.add(r), g.Warn(`maxSimultaneousLights is ${t} but this engine supports at most ${n} simultaneous lights. Each light declares its own uniform buffer in the vertex shader, so the ${r} lights affecting this mesh plus the scene, mesh, material and leftover buffers would need ${r + d_} uniform buffers, over the device limit of ${e.getCaps().maxUniformBuffersPerShaderStage} per shader stage. The light count has been clamped to ${n}, so the extra lights will not contribute to the render. Set maxSimultaneousLights to ${n} or less to silence this warning.`));
+	i || (i = /* @__PURE__ */ new Set(), f_.set(e, i)), i.has(r) || (i.add(r), g.Warn(`maxSimultaneousLights is ${t} but this engine supports at most ${n} simultaneous lights. Each light declares its own uniform buffer in the vertex shader, so the ${r} lights affecting this mesh plus the scene, mesh, material and leftover buffers would need ${r + d_} uniform buffers, over the device limit of ${e.getCaps().maxUniformBuffersPerShaderStage} per shader stage. The light count has been clamped to ${n}, so the extra lights will not contribute to the render. Set maxSimultaneousLights to ${n} or less to silence this warning.`));
 }
 function h_(e, t, n, r, i = 4) {
 	let a = Math.min(t.lightSources.length, i);
@@ -24503,7 +24429,7 @@ function L_(e, t) {
 	return n;
 }
 function R_(e, t, n, r, i = null, a = !1, o = !1, s = !1, c = !1, l = !1) {
-	i && i.push("Light" + e), !a && (t.push("vLightData" + e, "vLightDiffuse" + e, "vLightSpecular" + e, "vLightDirection" + e, "vLightWidth" + e, "vLightHeight" + e, "vLightFalloff" + e, "vLightGround" + e, "vSliceData" + e, "vSliceRanges" + e, "lightMatrix" + e, "shadowsInfo" + e, "depthValues" + e), n.push("shadowTexture" + e), n.push("depthTexture" + e), t.push("viewFrustumZ" + e, "cascadeBlendFactor" + e, "lightSizeUVCorrection" + e, "depthCorrection" + e, "penumbraDarkness" + e, "frustumLengths" + e), r && (n.push("projectionLightTexture" + e), t.push("textureProjectionMatrix" + e)), o && n.push("iesLightTexture" + e), c && n.push("rectAreaLightEmissionTexture" + e), s && (n.push("lightDataTexture" + e), l || n.push("tileMaskTexture" + e)));
+	i && i.push("Light" + e), a || (t.push("vLightData" + e, "vLightDiffuse" + e, "vLightSpecular" + e, "vLightDirection" + e, "vLightWidth" + e, "vLightHeight" + e, "vLightFalloff" + e, "vLightGround" + e, "vSliceData" + e, "vSliceRanges" + e, "lightMatrix" + e, "shadowsInfo" + e, "depthValues" + e), n.push("shadowTexture" + e), n.push("depthTexture" + e), t.push("viewFrustumZ" + e, "cascadeBlendFactor" + e, "lightSizeUVCorrection" + e, "depthCorrection" + e, "penumbraDarkness" + e, "frustumLengths" + e), r && (n.push("projectionLightTexture" + e), t.push("textureProjectionMatrix" + e)), o && n.push("iesLightTexture" + e), c && n.push("rectAreaLightEmissionTexture" + e), s && (n.push("lightDataTexture" + e), l || n.push("tileMaskTexture" + e)));
 }
 function z_(e, t, n) {
 	let r = [
@@ -25378,8 +25304,7 @@ var H_ = (() => {
 		for (let n of e._DirtyCallbackArray) n(t);
 	}, e;
 })();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/materialHelper.geometryrendering.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/materialHelper.geometryrendering.js
 Object.getOwnPropertyDescriptor(H_.prototype, "pluginManager") || Object.defineProperty(H_.prototype, "pluginManager", A("Material", "pluginManager")), Wr();
 function U_(e, t, n = 16777215) {
 	let r = t(e);
@@ -25495,8 +25420,7 @@ var K_ = class e {
 		}
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/multiMaterial.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/multiMaterial.pure.js
 K_.GeometryTextureDescriptions = [
 	{
 		type: 0,
@@ -26294,7 +26218,7 @@ var Y_, X_, Z_, Q_, $_, ev, tv, nv, rv, iv, av, ov, sv, cv, lv = class {}, uv = 
 	_renderWithInstances(e, t, n, r, i) {
 		let a = n.visibleInstances[e._id], o = a ? a.length : 0, s = n.parent, c = s.instancesBufferSize, l = (o + 1) * 16 * 4;
 		for (; s.instancesBufferSize < l;) s.instancesBufferSize *= 2;
-		return (!s.instancesData || c != s.instancesBufferSize) && (s.instancesData = new Float32Array(s.instancesBufferSize / 4)), (this._scene.needsPreviousWorldMatrices && !s.instancesPreviousData || c != s.instancesBufferSize) && (s.instancesPreviousData = new Float32Array(s.instancesBufferSize / 4)), this._updateInstancedBuffers(e, n, c, i, t, r), i.unbindInstanceAttributes(), this;
+		return s.instancesData && c == s.instancesBufferSize || (s.instancesData = new Float32Array(s.instancesBufferSize / 4)), (this._scene.needsPreviousWorldMatrices && !s.instancesPreviousData || c != s.instancesBufferSize) && (s.instancesPreviousData = new Float32Array(s.instancesBufferSize / 4)), this._updateInstancedBuffers(e, n, c, i, t, r), i.unbindInstanceAttributes(), this;
 	}
 	_renderWithThinInstances(e, t, n, r) {
 		let i = this._thinInstanceDataStorage?.instancesCount ?? 0;
@@ -27577,8 +27501,7 @@ var xv = Object.freeze(new Vr(0, 0, 0, 0)), Sv = Object.freeze(L.Zero()), Cv = O
 	}
 };
 Ov._UniqueIdGenerator = 0, Ov.AllowMatricesInterpolation = !1, Ov.AllowMatrixDecomposeForInterpolation = !0, Ov.InheritOriginalValueFromActiveAnimations = !1, Ov.SnippetUrl = "https://snippet.babylonjs.com", Ov.ANIMATIONTYPE_FLOAT = 0, Ov.ANIMATIONTYPE_VECTOR3 = 1, Ov.ANIMATIONTYPE_QUATERNION = 2, Ov.ANIMATIONTYPE_MATRIX = 3, Ov.ANIMATIONTYPE_COLOR3 = 4, Ov.ANIMATIONTYPE_COLOR4 = 7, Ov.ANIMATIONTYPE_VECTOR2 = 5, Ov.ANIMATIONTYPE_SIZE = 6, Ov.ANIMATIONLOOPMODE_RELATIVE = 0, Ov.ANIMATIONLOOPMODE_CYCLE = 1, Ov.ANIMATIONLOOPMODE_CONSTANT = 2, Ov.ANIMATIONLOOPMODE_YOYO = 4, Ov.ANIMATIONLOOPMODE_RELATIVE_FROM_CURRENT = 5;
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Behaviors/Cameras/bouncingBehavior.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Behaviors/Cameras/bouncingBehavior.js
 var kv = class e {
 	constructor() {
 		this.transitionDuration = 450, this.lowerRadiusTransitionRange = 2, this.upperRadiusTransitionRange = -2, this._autoTransitionRange = !1, this._attachedCamera = null, this._radiusIsAnimating = !1, this._radiusBounceTransition = null, this._animatables = [];
@@ -27780,8 +27703,7 @@ var Av = class e {
 		return this._attachedCamera ? this._attachedCamera.inertialAlphaOffset !== 0 || this._attachedCamera.inertialBetaOffset !== 0 || this._attachedCamera.inertialRadiusOffset !== 0 || this._attachedCamera.inertialPanningX !== 0 || this._attachedCamera.inertialPanningY !== 0 || this._isPointerDown : !1;
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Cameras/cameraMovement.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Cameras/cameraMovement.js
 Av.EasingFunction = new yv(), Av.EasingMode = _v.EASINGMODE_EASEINOUT, Av.IgnoreBoundsSizeMode = 0, Av.FitFrustumSidesMode = 1, Wr();
 var jv = 60, Mv = class {
 	constructor(e, t, n) {
@@ -28377,7 +28299,7 @@ var Vv = (() => {
 		_computePinchZoom(e, t) {}
 		_computeMultiTouchPanning(e, t) {}
 		onMultiTouch(e, t, n, r, i, a) {
-			(n !== 0 || i !== null) && (r !== 0 || a !== null) && (this.multiTouchPanAndZoom ? (this._computePinchZoom(n, r), this._computeMultiTouchPanning(i, a)) : this.multiTouchPanning && this.pinchZoom ? (this._twoFingerActivityCount++, this._isPinching || this._shouldStartPinchZoom ? (this._computePinchZoom(n, r), this._isPinching = !0) : this._computeMultiTouchPanning(i, a)) : this.multiTouchPanning ? this._computeMultiTouchPanning(i, a) : this.pinchZoom && this._computePinchZoom(n, r));
+			n === 0 && i === null || r === 0 && a === null || (this.multiTouchPanAndZoom ? (this._computePinchZoom(n, r), this._computeMultiTouchPanning(i, a)) : this.multiTouchPanning && this.pinchZoom ? (this._twoFingerActivityCount++, this._isPinching || this._shouldStartPinchZoom ? (this._computePinchZoom(n, r), this._isPinching = !0) : this._computeMultiTouchPanning(i, a)) : this.multiTouchPanning ? this._computeMultiTouchPanning(i, a) : this.pinchZoom && this._computePinchZoom(n, r));
 		}
 		onButtonUp(e) {
 			this._twoFingerActivityCount = 0, this._isPinching = !1;
@@ -28628,7 +28550,7 @@ var Uv = (() => {
 			});
 		}
 		attachControl(e) {
-			e = Y.BackCompatCameraNoPreventDefault(arguments), !this._onCanvasBlurObserver && (this._scene = this.camera.getScene(), this._engine = this._scene.getEngine(), this._applyUseAltToZoomToInputMap(), this._onCanvasBlurObserver = this._engine.onCanvasBlurObservable.add(() => {
+			e = Y.BackCompatCameraNoPreventDefault(arguments), this._onCanvasBlurObserver || (this._scene = this.camera.getScene(), this._engine = this._scene.getEngine(), this._applyUseAltToZoomToInputMap(), this._onCanvasBlurObserver = this._engine.onCanvasBlurObservable.add(() => {
 				this._keys.length = 0;
 			}), this._onKeyboardObserver = this._scene.onKeyboardObservable.add((t) => {
 				let n = t.event;
@@ -28942,8 +28864,7 @@ var Wv = 40, Gv = (() => {
 		});
 	})(), e;
 })();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Cameras/arcRotateCameraInputsManager.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Cameras/arcRotateCameraInputsManager.pure.js
 Rv.ArcRotateCameraMouseWheelInput = Gv, N();
 var Kv, qv, Jv = class extends zv {
 	constructor(e) {
@@ -28960,8 +28881,7 @@ var Kv, qv, Jv = class extends zv {
 	}
 };
 (Kv = Jv.prototype).addVRDeviceOrientation ?? (Kv.addVRDeviceOrientation = O("ArcRotateCameraInputsManager", "addVRDeviceOrientation")), (qv = Jv.prototype).addGamepad ?? (qv.addGamepad = O("ArcRotateCameraInputsManager", "addGamepad"));
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Cameras/arcRotateCameraMovement.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Cameras/arcRotateCameraMovement.js
 var Yv = class extends Mv {
 	constructor(e, t, n) {
 		super(e, t, n), this.input = new Nv({
@@ -30477,8 +30397,7 @@ var dy = class extends oy {
 		}
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.defines.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/imageProcessingConfiguration.defines.js
 function my(e) {
 	return class extends e {
 		constructor() {
@@ -30486,8 +30405,7 @@ function my(e) {
 		}
 	};
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/pushMaterial.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/pushMaterial.js
 Wr();
 var hy = class extends H_ {
 	constructor(e, t, n = !0, r = !1) {
@@ -30974,7 +30892,7 @@ var yy = class extends oy {
 		bindForSubMesh(e, t) {
 			if (!this._isEnabled) return;
 			let n = this._material.isFrozen;
-			(!e.useUbo || !n || !e.isSync) && ((this._texture || this._thicknessTexture) && Q.IridescenceTextureEnabled && (e.updateFloat4("vIridescenceInfos", this._texture?.coordinatesIndex ?? 0, this._texture?.level ?? 0, this._thicknessTexture?.coordinatesIndex ?? 0, this._thicknessTexture?.level ?? 0), this._texture && o_(this._texture, e, "iridescence"), this._thicknessTexture && o_(this._thicknessTexture, e, "iridescenceThickness")), e.updateFloat4("vIridescenceParams", this.intensity, this.indexOfRefraction, this.minimumThickness, this.maximumThickness)), t.texturesEnabled && (this._texture && Q.IridescenceTextureEnabled && e.setTexture("iridescenceSampler", this._texture), this._thicknessTexture && Q.IridescenceTextureEnabled && e.setTexture("iridescenceThicknessSampler", this._thicknessTexture));
+			e.useUbo && n && e.isSync || ((this._texture || this._thicknessTexture) && Q.IridescenceTextureEnabled && (e.updateFloat4("vIridescenceInfos", this._texture?.coordinatesIndex ?? 0, this._texture?.level ?? 0, this._thicknessTexture?.coordinatesIndex ?? 0, this._thicknessTexture?.level ?? 0), this._texture && o_(this._texture, e, "iridescence"), this._thicknessTexture && o_(this._thicknessTexture, e, "iridescenceThickness")), e.updateFloat4("vIridescenceParams", this.intensity, this.indexOfRefraction, this.minimumThickness, this.maximumThickness)), t.texturesEnabled && (this._texture && Q.IridescenceTextureEnabled && e.setTexture("iridescenceSampler", this._texture), this._thicknessTexture && Q.IridescenceTextureEnabled && e.setTexture("iridescenceThicknessSampler", this._thicknessTexture));
 		}
 		hasTexture(e) {
 			return this._texture === e || this._thicknessTexture === e;
@@ -31176,7 +31094,7 @@ var xy = class extends oy {
 		bindForSubMesh(e, t) {
 			if (!this._isEnabled) return;
 			let n = this._material.isFrozen;
-			(!e.useUbo || !n || !e.isSync) && (this._texture && Q.AnisotropicTextureEnabled && (e.updateFloat2("vAnisotropyInfos", this._texture.coordinatesIndex, this._texture.level), o_(this._texture, e, "anisotropy")), e.updateFloat3("vAnisotropy", this.direction.x, this.direction.y, this.intensity)), t.texturesEnabled && this._texture && Q.AnisotropicTextureEnabled && e.setTexture("anisotropySampler", this._texture);
+			e.useUbo && n && e.isSync || (this._texture && Q.AnisotropicTextureEnabled && (e.updateFloat2("vAnisotropyInfos", this._texture.coordinatesIndex, this._texture.level), o_(this._texture, e, "anisotropy")), e.updateFloat3("vAnisotropy", this.direction.x, this.direction.y, this.intensity)), t.texturesEnabled && this._texture && Q.AnisotropicTextureEnabled && e.setTexture("anisotropySampler", this._texture);
 		}
 		hasTexture(e) {
 			return this._texture === e;
@@ -31365,7 +31283,7 @@ var Cy = class extends oy {
 		bindForSubMesh(e, t, n, r) {
 			if (!this._isEnabled) return;
 			let i = r.materialDefines, a = this._material.isFrozen;
-			(!e.useUbo || !a || !e.isSync) && ((this._texture || this._textureRoughness) && Q.SheenTextureEnabled && (e.updateFloat4("vSheenInfos", this._texture?.coordinatesIndex ?? 0, this._texture?.level ?? 0, this._textureRoughness?.coordinatesIndex ?? 0, this._textureRoughness?.level ?? 0), this._texture && o_(this._texture, e, "sheen"), this._textureRoughness && !i.SHEEN_USE_ROUGHNESS_FROM_MAINTEXTURE && o_(this._textureRoughness, e, "sheenRoughness")), e.updateFloat4("vSheenColor", this.color.r, this.color.g, this.color.b, this.intensity), this._roughness !== null && e.updateFloat("vSheenRoughness", this._roughness)), t.texturesEnabled && (this._texture && Q.SheenTextureEnabled && e.setTexture("sheenSampler", this._texture), this._textureRoughness && !i.SHEEN_USE_ROUGHNESS_FROM_MAINTEXTURE && Q.SheenTextureEnabled && e.setTexture("sheenRoughnessSampler", this._textureRoughness));
+			e.useUbo && a && e.isSync || ((this._texture || this._textureRoughness) && Q.SheenTextureEnabled && (e.updateFloat4("vSheenInfos", this._texture?.coordinatesIndex ?? 0, this._texture?.level ?? 0, this._textureRoughness?.coordinatesIndex ?? 0, this._textureRoughness?.level ?? 0), this._texture && o_(this._texture, e, "sheen"), this._textureRoughness && !i.SHEEN_USE_ROUGHNESS_FROM_MAINTEXTURE && o_(this._textureRoughness, e, "sheenRoughness")), e.updateFloat4("vSheenColor", this.color.r, this.color.g, this.color.b, this.intensity), this._roughness !== null && e.updateFloat("vSheenRoughness", this._roughness)), t.texturesEnabled && (this._texture && Q.SheenTextureEnabled && e.setTexture("sheenSampler", this._texture), this._textureRoughness && !i.SHEEN_USE_ROUGHNESS_FROM_MAINTEXTURE && Q.SheenTextureEnabled && e.setTexture("sheenRoughnessSampler", this._textureRoughness));
 		}
 		hasTexture(e) {
 			return this._texture === e || this._textureRoughness === e;
@@ -32318,7 +32236,7 @@ var Dy = class extends oy {
 		bindForSubMesh(e, t) {
 			if (!this._isEnabled) return;
 			let n = this._material.isFrozen;
-			(!e.useUbo || !n || !e.isSync) && this._texture && Q.DetailTextureEnabled && (e.updateFloat4("vDetailInfos", this._texture.coordinatesIndex, this.diffuseBlendLevel, this.bumpLevel, this.roughnessBlendLevel), o_(this._texture, e, "detail")), t.texturesEnabled && this._texture && Q.DetailTextureEnabled && e.setTexture("detailSampler", this._texture);
+			e.useUbo && n && e.isSync || !this._texture || !Q.DetailTextureEnabled || (e.updateFloat4("vDetailInfos", this._texture.coordinatesIndex, this.diffuseBlendLevel, this.bumpLevel, this.roughnessBlendLevel), o_(this._texture, e, "detail")), t.texturesEnabled && this._texture && Q.DetailTextureEnabled && e.setTexture("detailSampler", this._texture);
 		}
 		hasTexture(e) {
 			return this._texture === e;
@@ -32470,8 +32388,7 @@ function jy(e, t) {
 		e.setFloat4(r, t.offset, t.stride, t.type, +!!t.normalized);
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Misc/shaderImportLoader.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Misc/shaderImportLoader.js
 var My = class {
 	constructor(e, t) {
 		this._webGL = {
@@ -32505,8 +32422,7 @@ var My = class {
 		e.loaded = t, e.loadPromise = null;
 	}
 };
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/uv.defines.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/uv.defines.js
 function Ny(e) {
 	return class extends e {
 		constructor() {
@@ -32514,8 +32430,7 @@ function Ny(e) {
 		}
 	};
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/prepass.defines.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/prepass.defines.js
 function Py(e) {
 	return class extends e {
 		constructor() {
@@ -32523,8 +32438,7 @@ function Py(e) {
 		}
 	};
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/imageProcessing.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/imageProcessing.js
 Mi();
 function Fy(e) {
 	return class extends e {
@@ -32596,8 +32510,7 @@ function Fy(e) {
 		}
 	};
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Shaders/ShadersInclude/decalVertexDeclaration.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Shaders/ShadersInclude/decalVertexDeclaration.js
 var Iy, Ly, Ry, zy = t((() => {
 	y(), Iy = "decalVertexDeclaration", Ly = "#ifdef DECAL\nuniform vec4 vDecalInfos;uniform mat4 decalMatrix;\n#endif\n", v.IncludesShadersStore[Iy] || (v.IncludesShadersStore[Iy] = Ly), Ry = {
 		name: Iy,
@@ -35455,11 +35368,9 @@ var FP = (() => {
 function LP() {
 	IP || (IP = !0, Ll(), Nr("BABYLON.PBRMaterial", FP));
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Materials/PBR/pbrMaterial.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Materials/PBR/pbrMaterial.js
 LP();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Shaders/ShadersInclude/defaultVertexDeclaration.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Shaders/ShadersInclude/defaultVertexDeclaration.js
 var RP, zP, BP, VP = t((() => {
 	y(), zy(), RP = "defaultVertexDeclaration", zP = "uniform mat4 viewProjection;\n#ifdef MULTIVIEW\nmat4 viewProjectionR;\n#endif \nuniform mat4 view;\n#ifdef DIFFUSE\nuniform mat4 diffuseMatrix;uniform vec2 vDiffuseInfos;\n#endif\n#ifdef AMBIENT\nuniform mat4 ambientMatrix;uniform vec2 vAmbientInfos;\n#endif\n#ifdef OPACITY\nuniform mat4 opacityMatrix;uniform vec2 vOpacityInfos;\n#endif\n#ifdef EMISSIVE\nuniform vec2 vEmissiveInfos;uniform mat4 emissiveMatrix;\n#endif\n#ifdef LIGHTMAP\nuniform vec2 vLightmapInfos;uniform mat4 lightmapMatrix;\n#endif\n#if defined(SPECULAR) && defined(SPECULARTERM)\nuniform vec2 vSpecularInfos;uniform mat4 specularMatrix;\n#endif\n#ifdef BUMP\nuniform vec3 vBumpInfos;uniform mat4 bumpMatrix;\n#endif\n#ifdef REFLECTION\nuniform mat4 reflectionMatrix;\n#endif\n#ifdef POINTSIZE\nuniform float pointSize;\n#endif\n#ifdef DETAIL\nuniform vec4 vDetailInfos;uniform mat4 detailMatrix;\n#endif\nuniform vec4 cameraInfo;uniform vec4 vTextureRepetitionHexTilingParams;\n#include<decalVertexDeclaration>\n#define ADDITIONAL_VERTEX_DECLARATION\n", v.IncludesShadersStore[RP] || (v.IncludesShadersStore[RP] = zP), BP = {
 		name: RP,
@@ -36105,7 +36016,7 @@ var oI = {
 						}
 						this.reflectionFresnelParameters && this.reflectionFresnelParameters.isEnabled && (d.updateColor4("reflectionLeftColor", this.reflectionFresnelParameters.leftColor, this.reflectionFresnelParameters.power), d.updateColor4("reflectionRightColor", this.reflectionFresnelParameters.rightColor, this.reflectionFresnelParameters.bias)), this.refractionFresnelParameters && this.refractionFresnelParameters.isEnabled && (d.updateColor4("refractionLeftColor", this.refractionFresnelParameters.leftColor, this.refractionFresnelParameters.power), d.updateColor4("refractionRightColor", this.refractionFresnelParameters.rightColor, this.refractionFresnelParameters.bias)), this.emissiveFresnelParameters && this.emissiveFresnelParameters.isEnabled && (d.updateColor4("emissiveLeftColor", this.emissiveFresnelParameters.leftColor, this.emissiveFresnelParameters.power), d.updateColor4("emissiveRightColor", this.emissiveFresnelParameters.rightColor, this.emissiveFresnelParameters.bias));
 					}
-					if (a.ALPHATEST && d.updateFloat("alphaCutOff", this.alphaCutOff), i.texturesEnabled && (this._diffuseTexture && e.DiffuseTextureEnabled && (d.updateFloat2("vDiffuseInfos", this._diffuseTexture.coordinatesIndex, this._diffuseTexture.level), o_(this._diffuseTexture, d, "diffuse")), this._ambientTexture && e.AmbientTextureEnabled && (d.updateFloat2("vAmbientInfos", this._ambientTexture.coordinatesIndex, this._ambientTexture.level), o_(this._ambientTexture, d, "ambient")), this._opacityTexture && e.OpacityTextureEnabled && (d.updateFloat2("vOpacityInfos", this._opacityTexture.coordinatesIndex, this._opacityTexture.level), o_(this._opacityTexture, d, "opacity")), r_(i, a, d, ei.White(), this._reflectionTexture, !1, !1, !0, !1, !1, !1, this.roughness), (!this._reflectionTexture || !e.ReflectionTextureEnabled) && d.updateFloat2("vReflectionInfos", 0, this.roughness), this._emissiveTexture && e.EmissiveTextureEnabled && (d.updateFloat2("vEmissiveInfos", this._emissiveTexture.coordinatesIndex, this._emissiveTexture.level), o_(this._emissiveTexture, d, "emissive")), this._lightmapTexture && e.LightmapTextureEnabled && (d.updateFloat2("vLightmapInfos", this._lightmapTexture.coordinatesIndex, this._lightmapTexture.level), o_(this._lightmapTexture, d, "lightmap")), this._specularTexture && e.SpecularTextureEnabled && (d.updateFloat2("vSpecularInfos", this._specularTexture.coordinatesIndex, this._specularTexture.level), o_(this._specularTexture, d, "specular")), this._bumpTexture && i.getEngine().getCaps().standardDerivatives && e.BumpTextureEnabled && (d.updateFloat3("vBumpInfos", this._bumpTexture.coordinatesIndex, 1 / this._bumpTexture.level, this.parallaxScaleBias), o_(this._bumpTexture, d, "bump"), i._mirroredCameraPosition ? d.updateFloat2("vTangentSpaceParams", this._invertNormalMapX ? 1 : -1, this._invertNormalMapY ? 1 : -1) : d.updateFloat2("vTangentSpaceParams", this._invertNormalMapX ? -1 : 1, this._invertNormalMapY ? -1 : 1)), this._refractionTexture && e.RefractionTextureEnabled)) {
+					if (a.ALPHATEST && d.updateFloat("alphaCutOff", this.alphaCutOff), i.texturesEnabled && (this._diffuseTexture && e.DiffuseTextureEnabled && (d.updateFloat2("vDiffuseInfos", this._diffuseTexture.coordinatesIndex, this._diffuseTexture.level), o_(this._diffuseTexture, d, "diffuse")), this._ambientTexture && e.AmbientTextureEnabled && (d.updateFloat2("vAmbientInfos", this._ambientTexture.coordinatesIndex, this._ambientTexture.level), o_(this._ambientTexture, d, "ambient")), this._opacityTexture && e.OpacityTextureEnabled && (d.updateFloat2("vOpacityInfos", this._opacityTexture.coordinatesIndex, this._opacityTexture.level), o_(this._opacityTexture, d, "opacity")), r_(i, a, d, ei.White(), this._reflectionTexture, !1, !1, !0, !1, !1, !1, this.roughness), this._reflectionTexture && e.ReflectionTextureEnabled || d.updateFloat2("vReflectionInfos", 0, this.roughness), this._emissiveTexture && e.EmissiveTextureEnabled && (d.updateFloat2("vEmissiveInfos", this._emissiveTexture.coordinatesIndex, this._emissiveTexture.level), o_(this._emissiveTexture, d, "emissive")), this._lightmapTexture && e.LightmapTextureEnabled && (d.updateFloat2("vLightmapInfos", this._lightmapTexture.coordinatesIndex, this._lightmapTexture.level), o_(this._lightmapTexture, d, "lightmap")), this._specularTexture && e.SpecularTextureEnabled && (d.updateFloat2("vSpecularInfos", this._specularTexture.coordinatesIndex, this._specularTexture.level), o_(this._specularTexture, d, "specular")), this._bumpTexture && i.getEngine().getCaps().standardDerivatives && e.BumpTextureEnabled && (d.updateFloat3("vBumpInfos", this._bumpTexture.coordinatesIndex, 1 / this._bumpTexture.level, this.parallaxScaleBias), o_(this._bumpTexture, d, "bump"), i._mirroredCameraPosition ? d.updateFloat2("vTangentSpaceParams", this._invertNormalMapX ? 1 : -1, this._invertNormalMapY ? 1 : -1) : d.updateFloat2("vTangentSpaceParams", this._invertNormalMapX ? -1 : 1, this._invertNormalMapY ? -1 : 1)), this._refractionTexture && e.RefractionTextureEnabled)) {
 						let e = 1;
 						if (this._refractionTexture.isCube || (d.updateMatrix("refractionMatrix", this._refractionTexture.getReflectionTextureMatrix()), this._refractionTexture.depth && (e = this._refractionTexture.depth)), d.updateFloat4("vRefractionInfos", this._refractionTexture.level, this.indexOfRefraction, e, this.invertRefractionY ? -1 : 1), this._refractionTexture.boundingBoxSize) {
 							let e = this._refractionTexture;
@@ -37227,7 +37138,7 @@ var pI = class e extends $ {
 		n.invertToRef(r);
 		let i = B.Vector3[8];
 		if (L.TransformCoordinatesFromFloatsToRef(e, 0, t, r, i), e = i.x, t = i.z, e < this._minX || e >= this._maxX || t <= this._minZ || t > this._maxZ) return this.position.y;
-		(!this._heightQuads || this._heightQuads.length == 0) && (this._initHeightQuads(), this._computeHeightQuads());
+		this._heightQuads && this._heightQuads.length != 0 || (this._initHeightQuads(), this._computeHeightQuads());
 		let a = this._getFacetAt(e, t), o = -(a.x * e + a.z * t + a.w) / a.y;
 		return L.TransformCoordinatesFromFloatsToRef(0, o, 0, n, i), i.y;
 	}
@@ -37240,12 +37151,12 @@ var pI = class e extends $ {
 		r.invertToRef(i);
 		let a = B.Vector3[8];
 		if (L.TransformCoordinatesFromFloatsToRef(e, 0, t, i, a), e = a.x, t = a.z, e < this._minX || e >= this._maxX || t <= this._minZ || t > this._maxZ) return this;
-		(!this._heightQuads || this._heightQuads.length == 0) && (this._initHeightQuads(), this._computeHeightQuads());
+		this._heightQuads && this._heightQuads.length != 0 || (this._initHeightQuads(), this._computeHeightQuads());
 		let o = this._getFacetAt(e, t);
 		return L.TransformNormalFromFloatsToRef(o.x, o.y, o.z, r, n), this;
 	}
 	updateCoordinateHeights() {
-		return (!this._heightQuads || this._heightQuads.length == 0) && this._initHeightQuads(), this._computeHeightQuads(), this;
+		return this._heightQuads && this._heightQuads.length != 0 || this._initHeightQuads(), this._computeHeightQuads(), this;
 	}
 	_getFacetAt(e, t) {
 		let n = Math.floor((e + this._maxX) * this._subdivisionsX / this._width), r = Math.floor(-(t + this._maxZ) * this._subdivisionsY / this._height + this._subdivisionsY), i = this._heightQuads[r * this._subdivisionsX + n], a;
@@ -37828,7 +37739,7 @@ function DI(e, t = {}, n) {
 }
 var OI = !1;
 function kI() {
-	OI || (OI = !0, dg.CreateCylinder = EI, $.CreateCylinder = (e, t, n, r, i, a, o, s, c) => ((o === void 0 || !(o instanceof Z)) && (o !== void 0 && (c = s || $.DEFAULTSIDE, s = o), o = a, a = 1), DI(e, {
+	OI || (OI = !0, dg.CreateCylinder = EI, $.CreateCylinder = (e, t, n, r, i, a, o, s, c) => (o !== void 0 && o instanceof Z || (o !== void 0 && (c = s || $.DEFAULTSIDE, s = o), o = a, a = 1), DI(e, {
 		height: t,
 		diameterTop: n,
 		diameterBottom: r,
@@ -38461,8 +38372,7 @@ var FI = {
 	}
 };
 II.SnippetUrl = "https://snippet.babylonjs.com";
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/ShadersWGSL/color.vertex.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/ShadersWGSL/color.vertex.js
 var LI = /* @__PURE__ */ n({ colorVertexShaderWGSL: () => VI }), RI, zI, BI, VI, HI = t((() => {
 	y(), zD(), UD(), pO(), _O(), qD(), $O(), rk(), sk(), Dk(), jk(), zk(), RI = "colorVertexShader", zI = "attribute position: vec3f;\n#ifdef VERTEXCOLOR\nattribute color: vec4f;\n#endif\n#include<bonesDeclaration>\n#include<bakedVertexAnimationDeclaration>\n#include<clipPlaneVertexDeclaration>\n#include<fogVertexDeclaration>\n#ifdef FOG\nuniform view: mat4x4f;\n#endif\n#include<instancesDeclaration>\nuniform viewProjection: mat4x4f;\n#if defined(VERTEXCOLOR) || defined(INSTANCESCOLOR) && defined(INSTANCES)\nvarying vColor: vec4f;\n#endif\n#define CUSTOM_VERTEX_DEFINITIONS\n@vertex\nfn main(input : VertexInputs)->FragmentInputs {\n#define CUSTOM_VERTEX_MAIN_BEGIN\n#ifdef VERTEXCOLOR\nvar colorUpdated: vec4f=vertexInputs.color;\n#endif\n#include<instancesVertex>\n#include<bonesVertex>\n#include<bakedVertexAnimation>\nvar worldPos: vec4f=finalWorld* vec4f(vertexInputs.position,1.0);vertexOutputs.position=uniforms.viewProjection*worldPos;\n#include<clipPlaneVertex>\n#include<fogVertex>\n#include<vertexColorMixing>\n#define CUSTOM_VERTEX_MAIN_END\n}", v.ShadersStoreWGSL[RI] || (v.ShadersStoreWGSL[RI] = zI), BI = [
 		RD,
@@ -39288,7 +39198,7 @@ var SL = (() => {
 			return this.customProjectionMatrixBuilder ? this.customProjectionMatrixBuilder(t, n, e) : this._setDefaultShadowProjectionMatrix(e, t, n), this;
 		}
 		_syncParentEnabledState() {
-			super._syncParentEnabledState(), (!this.parent || !this.parent.getWorldMatrix) && (this.transformedPosition = null, this.transformedDirection = null);
+			super._syncParentEnabledState(), this.parent && this.parent.getWorldMatrix || (this.transformedPosition = null, this.transformedDirection = null);
 		}
 		getViewMatrix(e) {
 			let t = B.Vector3[0], n = this.position;
@@ -39554,11 +39464,9 @@ var CL = (() => {
 function TL() {
 	wL || (wL = !0, Uh.AddNodeConstructor("Light_Type_1", (e, t) => () => new CL(e, L.Zero(), t)), Nr("BABYLON.DirectionalLight", CL));
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Lights/directionalLight.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Lights/directionalLight.js
 TL();
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/ShadersWGSL/ShadersInclude/kernelBlurVaryingDeclaration.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/ShadersWGSL/ShadersInclude/kernelBlurVaryingDeclaration.js
 var EL, DL, OL, kL = t((() => {
 	y(), EL = "kernelBlurVaryingDeclaration", DL = "varying sampleCoord{X}: vec2f;", v.IncludesShadersStoreWGSL[EL] || (v.IncludesShadersStoreWGSL[EL] = DL), OL = {
 		name: EL,
@@ -39851,8 +39759,7 @@ var LR = (() => {
 function zR(e, t) {
 	RR[e] = t;
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.pure.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.pure.js
 pu();
 var BR = class {
 	constructor(e) {
@@ -39905,8 +39812,7 @@ function HR(e) {
 		t || (t = new BR(e), e._addComponent(t));
 	});
 }
-//#endregion
-//#region babylon-konveyor/node_modules/@babylonjs/core/ShadersWGSL/ShadersInclude/bayerDitherFunctions.js
+// .local/giyotin-twin-build/node_modules/@babylonjs/core/ShadersWGSL/ShadersInclude/bayerDitherFunctions.js
 var UR, WR, GR, KR = t((() => {
 	y(), UR = "bayerDitherFunctions", WR = "fn bayerDither2(_P: vec2f)->f32 {return ((2.0*_P.y+_P.x+1.0)%(4.0));}\nfn bayerDither4(_P: vec2f)->f32 {var P1: vec2f=((_P)%(2.0)); \nvar P2: vec2f=floor(0.5*((_P)%(4.0))); \nreturn 4.0*bayerDither2(P1)+bayerDither2(P2);}\nfn bayerDither8(_P: vec2f)->f32 {var P1: vec2f=((_P)%(2.0)); \nvar P2: vec2f=floor(0.5 *((_P)%(4.0))); \nvar P4: vec2f=floor(0.25*((_P)%(8.0))); \nreturn 4.0*(4.0*bayerDither2(P1)+bayerDither2(P2))+bayerDither2(P4);}\n", v.IncludesShadersStoreWGSL[UR] || (v.IncludesShadersStoreWGSL[UR] = WR), GR = {
 		name: UR,
@@ -40366,7 +40272,7 @@ var UB = class e {
 	}
 	_initializeBlurRTTAndPostProcesses() {
 		let e = this._scene.getEngine(), t = this._mapSize / this.blurScale;
-		(!this.useKernelBlur || this.blurScale !== 1) && (this._shadowMap2 = new Ps(this._light.name + "_shadowMap2", t, this._scene, !1, !0, this._textureType, void 0, void 0, !1), this._shadowMap2.wrapU = Ta.CLAMP_ADDRESSMODE, this._shadowMap2.wrapV = Ta.CLAMP_ADDRESSMODE, this._shadowMap2.updateSamplingMode(Ta.BILINEAR_SAMPLINGMODE)), this.useKernelBlur ? (this._kernelBlurXPostprocess = new LR(this._light.name + "KernelBlurX", new zr(1, 0), this.blurKernel, 1, null, Ta.BILINEAR_SAMPLINGMODE, e, !1, this._textureType), this._kernelBlurXPostprocess.width = t, this._kernelBlurXPostprocess.height = t, this._kernelBlurXPostprocess.externalTextureSamplerBinding = !0, this._kernelBlurXPostprocess.onApplyObservable.add((e) => {
+		this.useKernelBlur && this.blurScale === 1 || (this._shadowMap2 = new Ps(this._light.name + "_shadowMap2", t, this._scene, !1, !0, this._textureType, void 0, void 0, !1), this._shadowMap2.wrapU = Ta.CLAMP_ADDRESSMODE, this._shadowMap2.wrapV = Ta.CLAMP_ADDRESSMODE, this._shadowMap2.updateSamplingMode(Ta.BILINEAR_SAMPLINGMODE)), this.useKernelBlur ? (this._kernelBlurXPostprocess = new LR(this._light.name + "KernelBlurX", new zr(1, 0), this.blurKernel, 1, null, Ta.BILINEAR_SAMPLINGMODE, e, !1, this._textureType), this._kernelBlurXPostprocess.width = t, this._kernelBlurXPostprocess.height = t, this._kernelBlurXPostprocess.externalTextureSamplerBinding = !0, this._kernelBlurXPostprocess.onApplyObservable.add((e) => {
 			e.setTexture("textureSampler", this._shadowMap);
 		}), this._kernelBlurYPostprocess = new LR(this._light.name + "KernelBlurY", new zr(0, 1), this.blurKernel, 1, null, Ta.BILINEAR_SAMPLINGMODE, e, !1, this._textureType), this._kernelBlurXPostprocess.autoClear = !1, this._kernelBlurYPostprocess.autoClear = !1, this._textureType === 0 && (this._kernelBlurXPostprocess.packedFloat = !0, this._kernelBlurYPostprocess.packedFloat = !0), this._blurPostProcesses = [this._kernelBlurXPostprocess, this._kernelBlurYPostprocess]) : (this._boxBlurPostprocess = new Rs(this._light.name + "DepthBoxBlur", "depthBoxBlur", ["screenSize", "boxOffset"], [], 1, null, Ta.BILINEAR_SAMPLINGMODE, e, !1, "#define OFFSET " + this._blurBoxOffset, this._textureType, void 0, void 0, void 0, void 0, this._shaderLanguage), this._boxBlurPostprocess.externalTextureSamplerBinding = !0, this._boxBlurPostprocess.onApplyObservable.add((e) => {
 			e.setFloat2("screenSize", t, t), e.setTexture("textureSampler", this._shadowMap);
@@ -40534,7 +40440,7 @@ var UB = class e {
 			}
 			if (!a.isReady()) return !1;
 		}
-		return (this.useBlurExponentialShadowMap || this.useBlurCloseExponentialShadowMap) && (!this._blurPostProcesses || !this._blurPostProcesses.length) && this._initializeBlurRTTAndPostProcesses(), !(this._kernelBlurXPostprocess && !this._kernelBlurXPostprocess.isReady() || this._kernelBlurYPostprocess && !this._kernelBlurYPostprocess.isReady() || this._boxBlurPostprocess && !this._boxBlurPostprocess.isReady());
+		return (this.useBlurExponentialShadowMap || this.useBlurCloseExponentialShadowMap) && (this._blurPostProcesses && this._blurPostProcesses.length || this._initializeBlurRTTAndPostProcesses()), !(this._kernelBlurXPostprocess && !this._kernelBlurXPostprocess.isReady() || this._kernelBlurYPostprocess && !this._kernelBlurYPostprocess.isReady() || this._boxBlurPostprocess && !this._boxBlurPostprocess.isReady());
 	}
 	prepareDefines(t, n) {
 		let r = this._scene, i = this._light;
@@ -40632,8 +40538,7 @@ var UB = class e {
 UB.CLASSNAME = "ShadowGenerator", UB.ForceGLSL = !1, UB.FILTER_NONE = 0, UB.FILTER_EXPONENTIALSHADOWMAP = 1, UB.FILTER_POISSONSAMPLING = 2, UB.FILTER_BLUREXPONENTIALSHADOWMAP = 3, UB.FILTER_CLOSEEXPONENTIALSHADOWMAP = 4, UB.FILTER_BLURCLOSEEXPONENTIALSHADOWMAP = 5, UB.FILTER_PCF = 6, UB.FILTER_PCSS = 7, UB.QUALITY_HIGH = 0, UB.QUALITY_MEDIUM = 1, UB.QUALITY_LOW = 2, UB.DEFAULT_ALPHA_CUTOFF = .5, UB._SceneComponentInitialization = (e) => {
 	throw D("ShadowGeneratorSceneComponent");
 }, UB._CascadedShadowGeneratorParser = null;
-//#endregion
-//#region MES-Projeleri/08-Atolye-Kabul-b3d3ac6/MES/mes_web/digital_twin/config.js
+// mes_web/digital_twin/config.js
 var WB = Object.freeze({
 	capacity: 10,
 	conveyorMs: 15e3,
@@ -40657,25 +40562,32 @@ function KB(e, t = []) {
 	else break;
 	return n;
 }
-//#endregion
-//#region MES-Projeleri/08-Atolye-Kabul-b3d3ac6/MES/mes_web/digital_twin/scene.js
-var qB = {
+function qB(e, t, n, r) {
+	let i = t + 2e3;
+	if (e < i) return null;
+	let a = 3200, o = 8e3, s = i + Math.floor((e - i) / o) * o, c = s + a;
+	if (e >= c || c > n || r.some((e) => e.start < c && e.end > s)) return null;
+	let l = (e - s) / a;
+	return 1 - Math.abs(2 * l - 1);
+}
+// mes_web/digital_twin/scene.js
+var JB = {
 	red: 15022389,
 	yellow: 16635957,
 	blue: 2001125,
 	unknown: 8688548
-}, JB = {
+}, YB = {
 	red: 2.4,
 	blue: 3.5,
 	yellow: 4.6
-}, YB = (e) => ei.FromHexString(`#${e.toString(16).padStart(6, "0")}`);
-function XB(e, t = null, { shadows: n = !0 } = {}) {
+}, XB = (e) => ei.FromHexString(`#${e.toString(16).padStart(6, "0")}`);
+function ZB(e, t = null, { shadows: n = !0 } = {}) {
 	let r = new Z(e);
 	r.useRightHandedSystem = !0, r.clearColor = new ti(.914, .929, .949, 1);
 	let i = new $v("Kamera", 0, 0, 18, new L(0, 1, 2), r);
 	i.setPosition(new L(9, 7, 12)), i.fov = Math.PI / 4, i.minZ = .05, i.lowerRadiusLimit = 4, i.upperRadiusLimit = 40, i.upperBetaLimit = Math.PI / 2 - .03, i.wheelPrecision = 35, i.panningSensibility = 70, t && i.attachControl(t, !0);
 	let a = new yL("Ortam ışığı", new L(0, 1, 0), r);
-	a.intensity = .8, a.groundColor = YB(8095636);
+	a.intensity = .8, a.groundColor = XB(8095636);
 	let o = new CL("Ana ışık", new L(-6, -10, -8), r);
 	o.position.set(6, 10, 8), o.intensity = 1.5;
 	let s = n ? new UB(2048, o) : null;
@@ -40685,7 +40597,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		let i = `${e}/${t}/${n}`;
 		if (!c.has(i)) {
 			let a = new FP(`Malzeme ${i}`, r);
-			a.albedoColor = YB(e), a.metallic = t, a.roughness = n, c.set(i, a);
+			a.albedoColor = XB(e), a.metallic = t, a.roughness = n, c.set(i, a);
 		}
 		return c.get(i);
 	}
@@ -40735,7 +40647,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 	let _ = [];
 	for (let e = -10; e <= 10; e++) _.push([new L(e, -.009, -10), new L(e, -.009, 10)]), _.push([new L(-10, -.009, e), new L(10, -.009, e)]);
 	let v = pL("Zemin ızgarası", { lines: _ }, r);
-	v.color = YB(13357787), d("Konveyör bandı", [
+	v.color = XB(13357787), d("Konveyör bandı", [
 		10,
 		.16,
 		1
@@ -40786,7 +40698,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		1.47,
 		0
 	], [
-		qB.red,
+		JB.red,
 		16106818,
 		2652368
 	][e % 3], .05));
@@ -40826,9 +40738,9 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		1.53 + e * .34,
 		0
 	], [
-		qB.red,
-		qB.yellow,
-		qB.blue
+		JB.red,
+		JB.yellow,
+		JB.blue
 	][e], .1, b));
 	d("Alt kutu itici gövdesi", [
 		.7,
@@ -41084,6 +40996,45 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		.205,
 		.02
 	], 14235190, 0, A);
+	let ee = m("Giyotin düğme paneli", [
+		0,
+		.34,
+		.75
+	], A);
+	d("Düğme paneli gövdesi", [
+		1.02,
+		.38,
+		.18
+	], [
+		0,
+		0,
+		0
+	], 2107956, .35, ee);
+	let M = {
+		active: XB(1483594),
+		idle: XB(14427686),
+		unknown: XB(8885151)
+	}, te = new uI("Giyotin düğme ışığı", r);
+	te.disableLighting = !0;
+	for (let [e, t] of [-.27, .27].entries()) {
+		let n = f("Giyotin düğme çerçevesi", .147, .065, [
+			t,
+			0,
+			.1
+		], 3424073, ee), r = f(`Giyotin düğmesi ${e + 1}`, .118, .064, [
+			t,
+			0,
+			.139
+		], 8885151, ee);
+		n.rotation.x = r.rotation.x = Math.PI / 2, n.isPickable = r.isPickable = !1, r.material = te;
+	}
+	ee.setEnabled(!1);
+	function N(e) {
+		ee.setEnabled(e !== null), e !== null && (te.emissiveColor = M[e]);
+	}
+	function ne(e) {
+		j.position.y = 1.25 - (e ?? 0) * .98;
+	}
 	for (let e = 0; e < 2; e++) for (let t = 0; t < 3; t++) d("Ham karton kutu", [
 		.32,
 		.8,
@@ -41128,7 +41079,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		1.425,
 		4
 	], 1402304, 0);
-	let ee = m("Operatör", [
+	let P = m("Operatör", [
 		3.5,
 		0,
 		3.1
@@ -41141,7 +41092,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		0,
 		1,
 		0
-	], 2386080, 0, ee), d("Operatör başı", [
+	], 2386080, 0, P), d("Operatör başı", [
 		.28,
 		.3,
 		.28
@@ -41149,7 +41100,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		0,
 		1.6,
 		0
-	], 14262392, 0, ee), d("Operatör boynu", [
+	], 14262392, 0, P), d("Operatör boynu", [
 		.12,
 		.12,
 		.12
@@ -41157,7 +41108,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		0,
 		1.44,
 		0
-	], 14262392, 0, ee);
+	], 14262392, 0, P);
 	for (let e of [-1, 1]) d("Operatör kolu", [
 		.13,
 		.16,
@@ -41166,7 +41117,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		e * .24,
 		1.22,
 		.28
-	], 2386080, 0, ee), d("Operatör eli", [
+	], 2386080, 0, P), d("Operatör eli", [
 		.11,
 		.11,
 		.11
@@ -41174,7 +41125,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		e * .24,
 		1.22,
 		.43
-	], 14262392, 0, ee), d("Operatör bacağı", [
+	], 14262392, 0, P), d("Operatör bacağı", [
 		.18,
 		.7,
 		.2
@@ -41182,7 +41133,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		e * .14,
 		.35,
 		0
-	], 2504518, 0, ee), d("Operatör ayakkabısı", [
+	], 2504518, 0, P), d("Operatör ayakkabısı", [
 		.2,
 		.1,
 		.3
@@ -41190,16 +41141,16 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		e * .14,
 		.08,
 		.04
-	], 2236962, 0, ee);
-	let M = m("Palet kasaları", [
+	], 2236962, 0, P);
+	let re = m("Palet kasaları", [
 		-4.2,
 		0,
 		3.5
-	]), te = {
+	]), ie = {
 		red: [],
 		blue: [],
 		yellow: []
-	}, N = {}, ne = {}, P = {};
+	}, ae = {}, oe = {}, se = {};
 	[
 		"red",
 		"blue",
@@ -41209,8 +41160,8 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 			.4,
 			0,
 			n
-		], M);
-		N[e] = i, d("Kasa tabanı", [
+		], re);
+		ae[e] = i, d("Kasa tabanı", [
 			1.3,
 			.06,
 			.95
@@ -41245,15 +41196,15 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 				-.42 + t % 5 * .21,
 				.16 + Math.floor(t / 10) * .2,
 				-.13 + Math.floor(t % 10 / 5) * .26
-			], qB[e], .1, i);
-			n.setEnabled(t < 6), te[e].push(n);
+			], JB[e], .1, i);
+			n.setEnabled(t < 6), ie[e].push(n);
 		}
 		let a = m("Lazer sensörü", [
 			1.23,
 			.42,
 			n
-		], M);
-		ne[e] = a, a.rotation.y = Math.PI / 2, d("Lazer sensör gövdesi", [
+		], re);
+		oe[e] = a, a.rotation.y = Math.PI / 2, d("Lazer sensör gövdesi", [
 			.22,
 			.16,
 			.18
@@ -41280,18 +41231,18 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 			.58,
 			.42,
 			n
-		], 16719904, M);
-		P[e] = s, s.rotation.z = Math.PI / 2;
+		], 16719904, re);
+		se[e] = s, s.rotation.z = Math.PI / 2;
 		let c = new uI(`Lazer malzemesi ${t}`, r);
-		c.emissiveColor = YB(16719904), c.disableLighting = !0, c.alpha = .65, s.material = c;
+		c.emissiveColor = XB(16719904), c.disableLighting = !0, c.alpha = .65, s.material = c;
 	});
-	let re = -3.25;
+	let ce = -3.25;
 	for (let e of [-.54, .54]) d("Renk sensörü yan duvarı", [
 		.65,
 		.45,
 		.08
 	], [
-		re,
+		ce,
 		1.47,
 		e
 	], 5592405, .3);
@@ -41300,7 +41251,7 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		.45,
 		.3
 	], [
-		re + e,
+		ce + e,
 		1.47,
 		t
 	], 5592405, .3);
@@ -41309,13 +41260,13 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		.08,
 		1.08
 	], [
-		re,
+		ce,
 		1.735,
 		0
 	], 5592405, .3);
-	let ie = /* @__PURE__ */ new Map();
-	function ae(e, t = "unknown") {
-		ie.has(e) || ie.set(e, d(`Canlı ürün ${e}`, [
+	let le = /* @__PURE__ */ new Map();
+	function ue(e, t = "unknown") {
+		le.has(e) || le.set(e, d(`Canlı ürün ${e}`, [
 			.32,
 			.28,
 			.32
@@ -41323,50 +41274,50 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 			WB.hopperX,
 			1.47,
 			0
-		], qB[t] ?? qB.unknown, .05));
-		let n = ie.get(e);
-		return n.material = l(qB[t] ?? qB.unknown, .05), n;
+		], JB[t] ?? JB.unknown, .05));
+		let n = le.get(e);
+		return n.material = l(JB[t] ?? JB.unknown, .05), n;
 	}
-	let oe = r.meshes.filter((e) => e.name.startsWith("Renk sensörü")), se = oe.map((e) => e.position.x), ce = m("AnyLogic canlı robot"), le = Array.from({ length: 7 }, (e, t) => f(`AnyLogic robot kolu ${t + 1}`, .12, 1, [
+	let de = r.meshes.filter((e) => e.name.startsWith("Renk sensörü")), fe = de.map((e) => e.position.x), pe = m("AnyLogic canlı robot"), me = Array.from({ length: 7 }, (e, t) => f(`AnyLogic robot kolu ${t + 1}`, .12, 1, [
 		0,
 		0,
 		0
-	], t % 2 ? 3160387 : 15245606, ce)), ue = Array.from({ length: 7 }, (e, t) => p(`AnyLogic robot eklemi ${t + 1}`, .2, [
+	], t % 2 ? 3160387 : 15245606, pe)), he = Array.from({ length: 7 }, (e, t) => p(`AnyLogic robot eklemi ${t + 1}`, .2, [
 		0,
 		0,
 		0
-	], ce));
-	ce.setEnabled(!1);
-	function de(e, t) {
-		S.setEnabled(!1), ce.setEnabled(!0), oe.forEach((t, n) => {
-			t.position.x = se[n] + 5.55 - e.cameraProgress * 9.6 - re;
+	], pe));
+	pe.setEnabled(!1);
+	function ge(e, t) {
+		S.setEnabled(!1), pe.setEnabled(!0), de.forEach((t, n) => {
+			t.position.x = fe[n] + 5.55 - e.cameraProgress * 9.6 - ce;
 		});
-		for (let [n, r] of Object.entries(N)) {
+		for (let [n, r] of Object.entries(ae)) {
 			let i = t(e.drops[n], e);
-			r.position.set(i[0] - M.position.x, 0, i[2] - M.position.z), ne[n].position.set(r.position.x + .83, .42, r.position.z), P[n].position.set(r.position.x + .18, .42, r.position.z);
+			r.position.set(i[0] - re.position.x, 0, i[2] - re.position.z), oe[n].position.set(r.position.x + .83, .42, r.position.z), se[n].position.set(r.position.x + .18, .42, r.position.z);
 		}
 	}
-	function fe(e) {
+	function _e(e) {
 		e.forEach((t, n) => {
-			if (n < ue.length && ue[n].position.copyFromFloats(...t), n === 0) return;
-			let r = new L(...e[n - 1]), i = new L(...t), a = i.subtract(r), o = le[n - 1];
+			if (n < he.length && he[n].position.copyFromFloats(...t), n === 0) return;
+			let r = new L(...e[n - 1]), i = new L(...t), a = i.subtract(r), o = me[n - 1];
 			o.position.copyFrom(r.add(i).scale(.5)), o.scaling.y = Math.max(.001, a.length()), o.rotationQuaternion = Vr.FromUnitVectorsToRef(L.Up(), a.normalize(), new Vr());
 		});
 	}
-	function pe(e, t, n = WB.capacity) {
-		te[e]?.forEach((e, r) => e.setEnabled(r < Math.max(0, Math.min(n, t))));
+	function ve(e, t, n = WB.capacity) {
+		ie[e]?.forEach((e, r) => e.setEnabled(r < Math.max(0, Math.min(n, t))));
 	}
-	function me(e = !1) {
-		for (let e of ie.values()) e.dispose();
-		ie.clear(), S.setEnabled(!0), ce.setEnabled(!1), oe.forEach((e, t) => {
-			e.position.x = se[t];
-		}), Object.values(N).forEach((e, t) => e.position.set(.4, 0, (t - 1) * 1.1)), Object.values(ne).forEach((e, t) => e.position.set(1.23, .42, (t - 1) * 1.1)), Object.values(P).forEach((e, t) => e.position.set(.58, .42, (t - 1) * 1.1)), y.forEach((t) => t.setEnabled(e));
-		for (let t of Object.keys(te)) pe(t, e ? 6 : 0);
+	function ye(e = !1) {
+		for (let e of le.values()) e.dispose();
+		le.clear(), S.setEnabled(!0), pe.setEnabled(!1), de.forEach((e, t) => {
+			e.position.x = fe[t];
+		}), Object.values(ae).forEach((e, t) => e.position.set(.4, 0, (t - 1) * 1.1)), Object.values(oe).forEach((e, t) => e.position.set(1.23, .42, (t - 1) * 1.1)), Object.values(se).forEach((e, t) => e.position.set(.58, .42, (t - 1) * 1.1)), y.forEach((t) => t.setEnabled(e));
+		for (let t of Object.keys(ie)) ve(t, e ? 6 : 0);
 		S.position.set(-5.5, 0, 0), C.rotation.set(0, 0, 0), w.rotation.set(0, 0, 0), T.rotation.set(0, 0, 0), E.rotation.set(0, 0, 0), D.forEach((e, t) => {
 			e.position.z = (t === 0 ? -1 : 1) * .08;
 		}), j.position.y = 1.25, b.position.y = 0, x.position.x = 0;
 	}
-	function he(t) {
+	function be(t) {
 		let n = {
 			overview: [
 				9,
@@ -41387,9 +41338,22 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 				-10,
 				5,
 				8
+			],
+			giyotin: [
+				-.5,
+				2.1,
+				8.4
 			]
-		};
-		if (i.setTarget(new L(t === "robot" ? -4 : 0, 1, 2)), i.setPosition(new L(...n[t] || n.overview)), t === "overview") {
+		}, r = t === "giyotin" ? [
+			-.5,
+			.62,
+			4.2
+		] : [
+			t === "robot" ? -4 : 0,
+			1,
+			2
+		];
+		if (i.setTarget(new L(...r)), i.setPosition(new L(...n[t] || n.overview)), t === "overview") {
 			let t = e.getRenderWidth() / Math.max(1, e.getRenderHeight());
 			i.radius = Math.max(i.radius, 24 / Math.min(1, Math.max(.7, t)));
 		}
@@ -41407,25 +41371,26 @@ function XB(e, t = null, { shadows: n = !0 } = {}) {
 		blade: j,
 		hopper: b,
 		pusher: x,
-		product: ae,
-		dynamicProducts: ie,
-		setPalletCount: pe,
-		setLiveLayout: de,
-		setLiveRobot: fe,
-		reset: me,
-		view: he
+		product: ue,
+		dynamicProducts: le,
+		setPalletCount: ve,
+		setLiveLayout: ge,
+		setLiveRobot: _e,
+		setGiyotinLights: N,
+		setDemoGiyotinStroke: ne,
+		reset: ye,
+		view: be
 	};
 }
-//#endregion
-//#region MES-Projeleri/08-Atolye-Kabul-b3d3ac6/MES/mes_web/digital_twin/telemetry.js
-function ZB(e, t) {
+// mes_web/digital_twin/telemetry.js
+function QB(e, t) {
 	let n = Math.hypot(.48, 1.08), r = Math.hypot(.97, -.63), i = Math.acos(Math.max(-1, Math.min(1, (e * e + t * t - n * n - r * r) / (2 * n * r)))) * -1;
 	return {
 		shoulder: Math.atan2(t, e) - Math.atan2(r * Math.sin(i), n + r * Math.cos(i)) - Math.atan2(1.08, .48),
 		elbow: i - Math.atan2(-.63, .97) + Math.atan2(1.08, .48)
 	};
 }
-function QB(e) {
+function $B(e) {
 	return {
 		RED: "red",
 		KIRMIZI: "red",
@@ -41438,7 +41403,7 @@ function QB(e) {
 		SARİ: "yellow"
 	}[String(e ?? "").trim().toLocaleUpperCase("tr-TR")] || "unknown";
 }
-function $B(e, t = {}) {
+function eV(e, t = {}) {
 	if (typeof e == "object" && e) {
 		if (e.type === "line-sample") return {
 			kind: "line-sample",
@@ -41449,11 +41414,11 @@ function $B(e, t = {}) {
 			running: e.running,
 			reason: e.reason
 		};
-		if (typeof e.raw_payload == "string") return $B(e.raw_payload, {
+		if (typeof e.raw_payload == "string") return eV(e.raw_payload, {
 			...t,
 			...e
 		});
-		if (typeof e.raw_line == "string") return $B(e.raw_line, {
+		if (typeof e.raw_line == "string") return eV(e.raw_line, {
 			...t,
 			...e
 		});
@@ -41464,7 +41429,7 @@ function $B(e, t = {}) {
 		throw Error("Mesaj biçimi tanınmadı. MEGA kaydı veya runtime JSON gerekli.");
 	}
 	let n = String(e).trim();
-	if (n.startsWith("{")) return $B(JSON.parse(n), t);
+	if (n.startsWith("{")) return eV(JSON.parse(n), t);
 	let r = n.split("|");
 	if (r[0] !== "MEGA") throw Error("Bu topic için MEGA mesajı bekleniyor.");
 	let i = Object.fromEntries(r.slice(2).filter((e) => e.includes("=")).map((e) => {
@@ -41474,7 +41439,7 @@ function $B(e, t = {}) {
 	return i.EVENT === "PRODUCT_EXITED" && (a = "departure"), i.EVENT === "COLOR_READING_START" && (a = "camera"), r[1] === "TCS3200" && i.FINAL && (a = "measurement"), i.QUEUE === "ENQ" && (a = "queue"), i.EVENT === "ARM_POSITION_REACHED" && (a = "arrived"), i.PICKPLACE === "START" && (a = "pick"), i.PICKPLACE === "DROP_REACHED" && (a = "drop"), i.EVENT === "RELEASED" && (a = "released"), i.EVENT === "PICKPLACE_DONE" && (a = "done"), i.EVENT === "PICKPLACE_RETURN_DONE" && (a = "returned"), {
 		kind: a,
 		id: String(i.ITEM_ID || t.item_id || ""),
-		color: QB(i.FINAL || i.COLOR || t.color_code),
+		color: $B(i.FINAL || i.COLOR || t.color_code),
 		state: i.STATE,
 		travelMs: Number(i.TRAVEL_MS) || WB.conveyorMs,
 		cycleMs: i.SIMULATION === "1" ? Number(i.ROBOT_CYCLE_MS) || WB.robotCycleMs : void 0,
@@ -41482,7 +41447,7 @@ function $B(e, t = {}) {
 		fields: i
 	};
 }
-var eV = class {
+var tV = class {
 	constructor(e) {
 		this.factory = e, this.reset();
 	}
@@ -41524,7 +41489,7 @@ var eV = class {
 				n && !this.released.has(r) && this.apply({
 					kind: "queue",
 					id: r,
-					color: QB(n.final_color || n.color || n.sensor_color),
+					color: $B(n.final_color || n.color || n.sensor_color),
 					travelMs: n.travel_ms || 2e3
 				}, t);
 			}
@@ -41560,15 +41525,15 @@ var eV = class {
 					dropZ: -.12 + Math.floor(n % 6 / 3) * .27
 				};
 			}
-			this.activeId = n, r.phase = "held", r.mesh.parent = this.factory.tool, r.mesh.position.set(0, 0, 0), this.target.grip = .08, this.target.z = JB[r.color] ?? 3.5, this.target.shoulder = .15, this.target.elbow = -.25;
+			this.activeId = n, r.phase = "held", r.mesh.parent = this.factory.tool, r.mesh.position.set(0, 0, 0), this.target.grip = .08, this.target.z = YB[r.color] ?? 3.5, this.target.shoulder = .15, this.target.elbow = -.25;
 		}
-		e.kind === "drop" && r && (this.target.z = JB[r.color] ?? 3.5, this.target.shoulder = .3, this.target.elbow = -.55), (e.kind === "released" || e.kind === "done") && (n && r && !this.released.has(n) && (this.released.add(n), this.counts[r.color]++, this.factory.setPalletCount(r.color, this.counts[r.color]), this.remove(n)), this.target.grip = .16), e.kind === "returned" && (this.cycle = null, this.target = {
+		e.kind === "drop" && r && (this.target.z = YB[r.color] ?? 3.5, this.target.shoulder = .3, this.target.elbow = -.55), (e.kind === "released" || e.kind === "done") && (n && r && !this.released.has(n) && (this.released.add(n), this.counts[r.color]++, this.factory.setPalletCount(r.color, this.counts[r.color]), this.remove(n)), this.target.grip = .16), e.kind === "returned" && (this.cycle = null, this.target = {
 			z: 0,
 			base: 0,
 			shoulder: 0,
 			elbow: 0,
 			grip: .08
-		}, e.cycleMs && Object.assign(this.target, ZB(WB.pickupX + 5.5, 1.47 - .92)), this.activeId === n && (this.activeId = null)), this.state = {
+		}, e.cycleMs && Object.assign(this.target, QB(WB.pickupX + 5.5, 1.47 - .92)), this.activeId === n && (this.activeId = null)), this.state = {
 			departure: "Ürün hazneden çıktı",
 			camera: "Kamera renk okuyor · 3 sn",
 			measurement: "Renk algılandı",
@@ -41596,8 +41561,8 @@ var eV = class {
 				let t = Math.max(0, Math.min(1, e));
 				return t * t * (3 - 2 * t);
 			}, r = n((t - WB.pickupMs) / (WB.robotDropMs - WB.pickupMs)) * (1 - n((t - WB.robotReleaseMs) / (WB.robotCycleMs - WB.robotReleaseMs)));
-			i.robot.position.z = ((JB[this.cycle.color] ?? 3.5) + this.cycle.dropZ + .1) * r, i.base.rotation.y = 0;
-			let a = WB.pickupX + 5.5, o = ZB(a + (-3.8 + this.cycle.dropX + 5.5 - a) * r, 1.47 + (this.cycle.dropY - 1.47) * r + .3 * Math.sin(Math.PI * r) - .92);
+			i.robot.position.z = ((YB[this.cycle.color] ?? 3.5) + this.cycle.dropZ + .1) * r, i.base.rotation.y = 0;
+			let a = WB.pickupX + 5.5, o = QB(a + (-3.8 + this.cycle.dropX + 5.5 - a) * r, 1.47 + (this.cycle.dropY - 1.47) * r + .3 * Math.sin(Math.PI * r) - .92);
 			i.shoulder.rotation.z = o.shoulder, i.elbow.rotation.z = o.elbow;
 			let s = t >= WB.robotReleaseMs && t < WB.robotCycleMs - 500 ? .16 : .08;
 			i.fingers.forEach((e, t) => {
@@ -41607,7 +41572,7 @@ var eV = class {
 			e.position.z = r(e.position.z, (t === 0 ? -1 : 1) * this.target.grip);
 		});
 	}
-}, tV = class {
+}, nV = class {
 	constructor(e, t) {
 		this.events = [...e].sort((e, t) => e.at - t.at), this.controller = t, this.start = this.events[0]?.at || 0, this.duration = Math.max(1, (this.events.at(-1)?.at || this.start) - this.start), this.index = 0, this.position = 0, this.playing = !1;
 	}
@@ -41617,23 +41582,22 @@ var eV = class {
 	consume() {
 		for (; this.index < this.events.length && this.events[this.index].at - this.start <= this.position;) {
 			let e = this.events[this.index++];
-			this.controller.apply($B(e.payload, e), e.at - this.start);
+			this.controller.apply(eV(e.payload, e), e.at - this.start);
 		}
 	}
 	advance(e) {
 		this.playing && (this.position = Math.min(this.duration, this.position + e), this.consume(), this.position >= this.duration && (this.playing = !1));
 	}
 };
-//#endregion
-//#region MES-Projeleri/08-Atolye-Kabul-b3d3ac6/MES/mes_web/digital_twin/scenario.js
-function nV(e) {
+// mes_web/digital_twin/scenario.js
+function rV(e) {
 	let t = Array.isArray(e) ? e : e.products;
 	if (!Array.isArray(t) || !t.length) throw Error("products listesi boş olmamalı.");
 	if (t.length > 1e4) throw Error("En fazla 10000 ürün yüklenebilir.");
 	let n = e.start ? Date.parse(e.start) : Date.now();
 	if (!Number.isFinite(n)) throw Error("start geçerli bir tarih olmalı.");
 	let r = /* @__PURE__ */ new Set(), i = t.map((e, t) => {
-		let n = String(e.id ?? t + 1), i = Number(e.exitSeconds) * 1e3, a = QB(e.color);
+		let n = String(e.id ?? t + 1), i = Number(e.exitSeconds) * 1e3, a = $B(e.color);
 		if (!n || /[|\r\n]/.test(n) || r.has(n)) throw Error("Ürün kimlikleri benzersiz olmalı ve | içermemeli.");
 		if (!Number.isFinite(i) || i < 0) throw Error("Her üründe exitSeconds, sıfır veya daha büyük bir sayı olmalı.");
 		if (a === "unknown") throw Error("Renk kırmızı, mavi veya sarı olmalı.");
@@ -41690,7 +41654,7 @@ function nV(e) {
 	}
 	throw Error("Test kuyruğu süre sınırında tamamlanamadı.");
 }
-function rV(e) {
+function iV(e) {
 	if (!Array.isArray(e.samples) || !e.samples.length) throw Error("samples listesi bulunamadı.");
 	let t = e.samples.map((e) => ({
 		...e,
@@ -41721,7 +41685,7 @@ function rV(e) {
 		o = s.count;
 	}
 	if (a !== null) throw Error("Test kaydı durmuş durumda bitiyor; kuyruk için yeniden başlama zamanı gerekli.");
-	let f = nV({
+	let f = rV({
 		start: new Date(n).toISOString(),
 		products: i,
 		pauses: r
@@ -41742,8 +41706,6 @@ function rV(e) {
 		assumptions: "Sayaç artışları hazneye gelen ürün talebi kabul edildi; çıkışlar aralıklı verilir. Renkler temsili rastgele. 15 sn hedef: 12 sn hareket + 3 sn kamera beklemesi. Robot kavrarken bant 2 sn durur; diğer ürünlerin duruşları seyahati uzatabilir. Ara stokta ürünler arasında çakışmayı önleyen mesafe korunur; yer yoksa ürün haznede bekler. Kaynak hat duraklamaları korunur; son örnekten sonra kalan kuyruk tamamlanır. Kaynak doluluk üç renk kasasının doluluğu değildir."
 	};
 }
-//#endregion
-//#region MES-Projeleri/08-Atolye-Kabul-b3d3ac6/MES/mes_web/digital_twin/model.js
+// mes_web/digital_twin/model.js
 vu();
-//#endregion
-export { I as Engine, eV as FactoryController, mu as PointerEventTypes, tV as Replay, XB as createFactory, rV as createTelemetryScenario };
+export { I as Engine, tV as FactoryController, mu as PointerEventTypes, nV as Replay, ZB as createFactory, iV as createTelemetryScenario, qB as demoGiyotinStroke };

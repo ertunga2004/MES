@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MES Kontrol Paneli</title>
     <link rel="stylesheet" href="/static/styles.css?v=at-zeze-tablet-3" />
-    <link rel="stylesheet" href="/static/digital-twin.css?v=5" />
+    <link rel="stylesheet" href="/static/digital-twin.css?v=7" />
     <link rel="stylesheet" href="/static/plant-panels.css?v=1" />
     <link rel="stylesheet" href="/static/anylogic-panel.css?v=6" />
   </head>
@@ -437,7 +437,7 @@
                 <span class="panel-note" data-twin-line></span>
               </div>
               <div class="digital-twin-viewport">
-                <canvas id="digital-twin-canvas" tabindex="0" aria-label="Döndürülebilen 3B konveyör, robot, sensörler ve paketleme hattı" hidden></canvas>
+                <canvas id="digital-twin-canvas" tabindex="0" aria-label="Döndürülebilen 3B Giyotin, konveyör, robot, sensörler ve paketleme hattı" hidden></canvas>
                 <figure class="digital-twin-diagram" data-twin-diagram>
                   <figcaption>Konveyör</figcaption>
                   <ol>
@@ -452,6 +452,7 @@
                 <button class="tab-button" data-twin-view="front" type="button" aria-pressed="false">Ön</button>
                 <button class="tab-button" data-twin-view="top" type="button" aria-pressed="false">Üst</button>
                 <button class="tab-button" data-twin-view="robot" type="button" aria-pressed="false">Robot</button>
+                <button class="tab-button" data-twin-view="giyotin" type="button" aria-pressed="false">Giyotin</button>
               </div>
               <p class="panel-note digital-twin-note" data-twin-scene-status role="status">3B model yükleniyor…</p>
             </section>
@@ -463,6 +464,9 @@
                 <div><dt>Sıcaklık</dt><dd data-twin-value="temperature">—</dd></div>
                 <div><dt>Doluluk</dt><dd data-twin-value="fillLevel">—</dd></div>
                 <div><dt>Sayaç</dt><dd data-twin-value="count">—</dd></div>
+              </dl>
+              <dl class="digital-twin-metrics" data-twin-giyotin>
+                <div><dt>Giyotin</dt><dd role="status" aria-atomic="true" data-twin-giyotin-status>Kesim verisi bekleniyor</dd></div>
               </dl>
               <p class="panel-note digital-twin-note" data-twin-status data-twin-nonmodel role="status"></p>
 
@@ -574,6 +578,6 @@
       </main>
     </div>
 
-    <script type="module" src="/static/app.js?v=anylogic-12"></script>
+    <script type="module" src="/static/app.js?v=anylogic-16"></script>
   </body>
 </html>

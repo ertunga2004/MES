@@ -62,7 +62,7 @@ class AnyLogicMqttTests(TestCase):
         live = run / 'live'
         live.mkdir(parents=True)
         frame = {'schemaVersion': 1, 'type': 'anylogic-state', 'runId': run_id, 'seq': 4, 'simTime': 12,
-                 'scenario': 'T07', 'productionMode': 'TEST'}
+                 'scenario': 'T07', 'productionMode': 'TEST', 'giyotin': {'active': True}}
         (live / 'live-state.json').write_text(json.dumps(frame), encoding='utf-8')
         sidecar = session.directory / 'desktop.json'
         desktop = {'id': run_id, 'engineRunId': run_id, 'state': 'running', 'speed': 3.5}
@@ -70,6 +70,7 @@ class AnyLogicMqttTests(TestCase):
         self.assertEqual(session.status()['run']['origin'], 'desktop')
         self.assertEqual(session.status()['speed'], 3.5)
         self.assertEqual(session.frame()['frame']['seq'], 4)
+        self.assertIs(session.frame()['frame']['giyotin']['active'], True)
         options = {'run_id': run_id, 'mode': 'TEST', 'scenario': 'T07'}
         with self.assertRaises(SimulationError) as duplicate:
             session.command('start', **options)
@@ -91,3 +92,22 @@ class AnyLogicMqttTests(TestCase):
             self.assertEqual(session.command('stop', **options)['state'], 'stopped')
         self.assertEqual(session.frame()['run']['id'], run_id)
         self.assertEqual(session.frame()['frame']['seq'], 4)
+
+    def test_local_desktop_keeps_status_during_a_brief_file_replacement(self):
+        session = AnyLogicSession(self.workspace)
+        session.directory.mkdir(parents=True)
+        sidecar = session.directory / 'desktop.json'
+        run_id = uuid4().hex
+        sidecar.write_text(json.dumps({'id': run_id, 'state': 'running'}), encoding='utf-8')
+        written_at = sidecar.stat().st_mtime
+        self.assertEqual(session.status()['state'], 'running')
+
+        sidecar.unlink()
+        with patch('mes_web.anylogic_gateway.time', return_value=written_at + 0.5):
+            cached = session.status()
+            self.assertTrue(cached['engineConnected'])
+            self.assertEqual(cached['run']['id'], run_id)
+        with patch('mes_web.anylogic_gateway.time', return_value=written_at + 3.1):
+            expired = session.status()
+            self.assertFalse(expired['engineConnected'])
+            self.assertEqual(expired['state'], 'stopped')

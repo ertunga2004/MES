@@ -256,6 +256,12 @@ class StationWorkspace:
                 state['cutLog'].extend(self.giyotin.production_records())
             return JSONResponse({'role': identity['role'], **monitoring_snapshot(state)}, headers=HEADERS)
 
+        @router.get('/api/workspace/giyotin/cycle')
+        def giyotin_cycle(request: Request):
+            self.access.authorize(request, STAFF)
+            active = self.giyotin.cycle_active() if self.giyotin is not None else None
+            return JSONResponse({'active': active}, headers=HEADERS)
+
         @router.get('/api/workspace/anylogic')
         def anylogic_status(request: Request):
             role = self.access.authorize(request, STAFF)['role']

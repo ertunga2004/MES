@@ -843,7 +843,7 @@ function setActiveTab(tabName) {
   els.digitalTwinTab.classList.toggle("hidden", !showDigitalTwin);
   simulationMes.activate(state.activeTab);
   if (showDigitalTwin && !digitalTwinModule) {
-    import("/static/digital-twin.js?v=7").then(module => {
+    import("/static/digital-twin.js?v=11").then(module => {
       digitalTwinModule = module;
       simulationMes.attachTwin(module);
       if (state.snapshot) module.acceptDashboardSnapshot(state.snapshot);

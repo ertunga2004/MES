@@ -12,6 +12,7 @@ from pathlib import Path
 
 INSTALLATION = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'AnyLogic 8.9 Professional'
 EXPORT_NAME = 'Excel_Test_Konveyor_Simulation'
+DESKTOP_EXPORT = 'runtime-giyotin-display'
 WORKBOOK = 'AnyLogic_Test_Plani.xlsx'
 
 
@@ -61,6 +62,41 @@ test_kayit.accept("PAKET_KUYRUK;" + kutu.test_kutu_id + ";" + kutu.kutu_rengi + 
             raise ValueError(f'Paketleme ekleme noktası doğrulanamadı: {anchor}')
         model = model.replace(anchor, replacement, 1)
     return model
+
+
+def add_giyotin_display(model):
+    shapes = (
+        ('mes_giyotin_label', 'GİYOTİN', 30, 116, 15, 0x1F2937),
+        ('mes_giyotin_left', '●', 120, 108, 24, 0xDC2626),
+        ('mes_giyotin_right', '●', 157, 108, 24, 0xDC2626),
+        ('mes_giyotin_status', 'Kesim yok', 207, 116, 15, 0x1F2937),
+    )
+    presentation = ''.join(
+        f'<Text><Id>{1792331100000 + index}</Id><Name><![CDATA[{name}]]></Name>'
+        f'<X>{x}</X><Y>{y}</Y><Label><X>10</X><Y>0</Y></Label>'
+        '<PublicFlag>true</PublicFlag><PresentationFlag>true</PresentationFlag><ShowLabel>false</ShowLabel>'
+        '<DrawMode>SHAPE_DRAW_2D3D</DrawMode><EmbeddedIcon>false</EmbeddedIcon><Z>0</Z><Rotation>0.0</Rotation>'
+        f'<Color>{color - 0x1000000}</Color><Text><![CDATA[{label}]]></Text>'
+        f'<Font><Name>SansSerif</Name><Size>{size}</Size><Style>1</Style></Font><Alignment>LEFT</Alignment></Text>\n'
+        for index, (name, label, x, y, size, color) in enumerate(shapes)
+    )
+    before_summary = re.compile(r'<Text>\s*<Id>1792330000034</Id>')
+    model, matches = before_summary.subn(lambda match: presentation + match.group(), model)
+    if matches != 1:
+        raise ValueError('AnyLogic Giyotin gösterge konumu doğrulanamadı.')
+
+    tick = '    live_last_write=System.currentTimeMillis();'
+    controls = '''
+    boolean giyotinActive = bant_kesme.delaySize() > 0;
+    java.awt.Color giyotinColor = new java.awt.Color(giyotinActive ? 0x16A34A : 0xDC2626);
+    mes_giyotin_left.setColor(giyotinColor);
+    mes_giyotin_right.setColor(giyotinColor);
+    mes_giyotin_status.setText(giyotinActive ? "Çevrim sürüyor" : "Kesim yok");'''
+    products = r'        b.append(",\"products\":[");'
+    state = r'        b.append(",\"giyotin\":{\"active\":").append(giyotinActive).append("}");'
+    if model.count(tick) != 1 or model.count(products) != 1:
+        raise ValueError('AnyLogic Giyotin kare çıktısı doğrulanamadı.')
+    return model.replace(tick, tick + controls, 1).replace(products, state + '\n' + products, 1)
 
 
 def isolate_paths(model, defaults=None):
@@ -114,7 +150,7 @@ def main():
     shared = local / 'anylogic-mqtt'
     if args.desktop and args.output:
         parser.error('--output is for standalone exports')
-    output = args.output.resolve() if args.output else shared / 'runtime-box-flow' if args.desktop else local / 'anylogic-box-flow'
+    output = args.output.resolve() if args.output else shared / DESKTOP_EXPORT if args.desktop else local / 'anylogic-box-flow'
     if not output.is_relative_to(local) or output == local:
         raise ValueError('Yerel çıktı klasörü .local içinde olmalı.')
     if output.exists():
@@ -134,7 +170,8 @@ def main():
             path = desktop / name
             if not path.exists():
                 path.write_text(value, encoding='utf-8')
-    model = add_packing_station(isolate_paths(source.read_text(encoding='utf-8-sig'), (shared, model_dir) if args.desktop else None))
+    model = isolate_paths(source.read_text(encoding='utf-8-sig'), (shared, model_dir) if args.desktop else None)
+    model = add_giyotin_display(add_packing_station(model))
     model_dir.mkdir(parents=True)
     copy = model_dir / 'Excel_Test_Konveyor.alp'
     copy.write_text(model, encoding='utf-8', newline='\n')

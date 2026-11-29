@@ -164,6 +164,27 @@ export function createFactory(engine, canvas = null, { shadows = true } = {}) {
   for (let i = -3; i <= 3; i++) box('Karton oluk çizgisi', [0.012, 0.004, 0.44], [i * 0.23, 0.18, 0.32], 0x987044, 0, cutter, 1);
   box('Sarı bant şeridi', [1.9, 0.018, 0.12], [0, 0.19, -0.28], 0xe6b82e, 0.05, cutter);
   box('Kesim çizgisi', [0.025, 0.008, 0.65], [0, 0.205, 0.02], 0xd93636, 0, cutter);
+
+  const giyotinPanel = group('Giyotin düğme paneli', [0, 0.34, 0.75], cutter);
+  box('Düğme paneli gövdesi', [1.02, 0.38, 0.18], [0, 0, 0], 0x202a34, 0.35, giyotinPanel);
+  const buttonColors = { active: color3(0x16a34a), idle: color3(0xdc2626), unknown: color3(0x87939f) };
+  const buttonLight = new StandardMaterial('Giyotin düğme ışığı', scene);
+  buttonLight.disableLighting = true;
+  for (const [index, x] of [-0.27, 0.27].entries()) {
+    const bezel = cylinder('Giyotin düğme çerçevesi', 0.147, 0.065, [x, 0, 0.10], 0x343f49, giyotinPanel);
+    const lamp = cylinder(`Giyotin düğmesi ${index + 1}`, 0.118, 0.064, [x, 0, 0.139], 0x87939f, giyotinPanel);
+    bezel.rotation.x = lamp.rotation.x = Math.PI / 2;
+    bezel.isPickable = lamp.isPickable = false;
+    lamp.material = buttonLight;
+  }
+  giyotinPanel.setEnabled(false);
+  function setGiyotinLights(state) {
+    giyotinPanel.setEnabled(state !== null);
+    if (state !== null) buttonLight.emissiveColor = buttonColors[state];
+  }
+  function setDemoGiyotinStroke(stroke) {
+    blade.position.y = 1.25 - (stroke ?? 0) * 0.98;
+  }
   // Kaynaktaki iç içe döngü nedeniyle üst üste çizilen masa/operatör tekilleştirildi.
   for (let row = 0; row < 2; row++) for (let level = 0; level < 3; level++) box('Ham karton kutu', [0.32, 0.8, 0.32], [1 + row * 0.38, 0.14 + level * 0.28, 4], 0xb58a5a, 0);
   box('Bantlama masası', [1.8, 0.12, 1.2], [3.5, 0.85, 4], 0x777777, 0.1);
@@ -280,13 +301,14 @@ export function createFactory(engine, canvas = null, { shadows = true } = {}) {
     pusher.position.x = 0;
   }
   function view(name) {
-    const views = { overview: [9, 7, 12], front: [0, 6, 19], top: [0, 20, 2.01], robot: [-10, 5, 8] };
-    camera.setTarget(new Vector3(name === 'robot' ? -4 : 0, 1, 2));
+    const views = { overview: [9, 7, 12], front: [0, 6, 19], top: [0, 20, 2.01], robot: [-10, 5, 8], giyotin: [-0.5, 2.1, 8.4] };
+    const target = name === 'giyotin' ? [-0.5, 0.62, 4.2] : [name === 'robot' ? -4 : 0, 1, 2];
+    camera.setTarget(new Vector3(...target));
     camera.setPosition(new Vector3(...(views[name] || views.overview)));
     if (name === 'overview') {
       const aspect=engine.getRenderWidth()/Math.max(1,engine.getRenderHeight());
       camera.radius=Math.max(camera.radius,24/Math.min(1,Math.max(.7,aspect)));
     }
   }
-  return { scene, camera, robot, base, shoulder, elbow, wrist, tool, fingers, blade, hopper, pusher, product, dynamicProducts, setPalletCount, setLiveLayout, setLiveRobot, reset, view };
+  return { scene, camera, robot, base, shoulder, elbow, wrist, tool, fingers, blade, hopper, pusher, product, dynamicProducts, setPalletCount, setLiveLayout, setLiveRobot, setGiyotinLights, setDemoGiyotinStroke, reset, view };
 }

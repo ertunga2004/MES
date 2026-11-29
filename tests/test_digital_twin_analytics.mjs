@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyze, liveKpis, physicalLog } from "../mes_web/static/digital-twin/analytics.mjs";
+import { demoGiyotinStroke } from "../mes_web/digital_twin/config.js";
+
+test("demo Giyotin stays active from the start of a stroke until it returns home", () => {
+  const strokeAt = (time, pauses = [], end = 20000) => demoGiyotinStroke(time, 0, end, pauses);
+  assert.equal(strokeAt(1999), null);
+  assert.equal(strokeAt(2000), 0);
+  assert.equal(strokeAt(2800), 0.5);
+  assert.equal(strokeAt(3600), 1);
+  assert.equal(strokeAt(4400), 0.5);
+  assert.equal(strokeAt(5200), null);
+  assert.equal(strokeAt(10000), 0);
+  assert.equal(strokeAt(10000, [{start: 11400, end: 12000}]), null);
+  assert.equal(strokeAt(10000, [], 12000), null);
+});
 
 test("demo KPIs and equipment times use the selected source-clock interval", () => {
   const events = [

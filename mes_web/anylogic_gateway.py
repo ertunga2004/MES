@@ -16,6 +16,7 @@ from .anylogic_mqtt import COMMAND_LIFETIME, SimMqttConfig, SimMqttPeer, identif
 from .anylogic_runner import (
     AnyLogicRunner, FRAME_FIELDS, SCENARIOS, SimulationError, frame_metrics, frame_timestamp, read_json,
 )
+from .prepare_anylogic import DESKTOP_EXPORT
 
 
 log = logging.getLogger(__name__)
@@ -43,7 +44,9 @@ def acquire_lease(path):
 class AnyLogicSession:
     def __init__(self, workspace, directory=None, *, previous_state_path=None):
         self.directory = (directory or workspace / '.local' / 'anylogic-mqtt').resolve()
-        installations = (self.directory / 'runtime-box-flow', self.directory / 'runtime')
+        installations = tuple(self.directory / name for name in (
+            DESKTOP_EXPORT, 'runtime-giyotin-lights', 'runtime-box-flow', 'runtime',
+        ))
         installation = next((path for path in installations if (path / 'manifest.json').is_file()), None)
         self.runner = AnyLogicRunner(workspace, self.directory / 'state.json', installation=installation)
         self.previous_reports = (
@@ -54,6 +57,8 @@ class AnyLogicSession:
         self.lease = None
         self.last = None
         self.dismissed_desktop = None
+        self.desktop_status_at = 0
+        self.desktop_status = {}
         self.desktop_run = None
         self.desktop_frame = {}
         self.desktop_version = None
@@ -87,16 +92,20 @@ class AnyLogicSession:
 
     def _desktop_status(self):
         path = self.directory / 'desktop.json'
+        now = time()
         try:
-            if time() - path.stat().st_mtime > 3:
-                return {}
+            written_at = path.stat().st_mtime
         except OSError:
+            written_at = None
+        # An atomic replacement can briefly make the desktop file unreadable on Windows.
+        if written_at is not None and written_at != self.desktop_status_at and now - written_at <= 3:
+            status = read_json(path)
+            if identifier(status.get('id')):
+                self.desktop_status = status
+                self.desktop_status_at = written_at
+        if now - self.desktop_status_at > 3 or self.desktop_status.get('id') == self.dismissed_desktop:
             return {}
-        status = read_json(path)
-        run_id = status.get('id')
-        if not identifier(run_id) or run_id == self.dismissed_desktop:
-            return {}
-        return status
+        return self.desktop_status
 
     def _desktop_packet(self, status):
         run_id = status['id']

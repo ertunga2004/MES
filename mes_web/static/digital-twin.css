@@ -158,6 +158,11 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+[data-twin-giyotin] > div { grid-column: 1 / -1; }
+[data-twin-giyotin-status][data-state="active"] { color: var(--green); }
+[data-twin-giyotin-status][data-state="idle"] { color: var(--red); }
+[data-twin-giyotin-status][data-state="unknown"] { color: var(--text-soft); }
+
 .digital-twin-kpis > div {
   border-top: 3px solid var(--green);
 }

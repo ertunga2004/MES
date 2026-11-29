@@ -13,3 +13,19 @@ export function wallTime(activeMs, pauses = []) {
   }
   return wall;
 }
+
+export function demoGiyotinStroke(at, start, end, pauses) {
+  const firstCycleAt = start + 2000;
+  if (at < firstCycleAt) return null;
+
+  const cycleMs = 3200;
+  const intervalMs = 8000;
+  const cycleStart = firstCycleAt + Math.floor((at - firstCycleAt) / intervalMs) * intervalMs;
+  const cycleEnd = cycleStart + cycleMs;
+  if (at >= cycleEnd || cycleEnd > end || pauses.some(pause => pause.start < cycleEnd && pause.end > cycleStart)) {
+    return null;
+  }
+
+  const progress = (at - cycleStart) / cycleMs;
+  return 1 - Math.abs(2 * progress - 1);
+}

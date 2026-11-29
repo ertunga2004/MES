@@ -592,6 +592,13 @@ class GiyotinRuntime:
         self._halt("stopped")
         self.status_required = self.status_version + 1
 
+    def cycle_active(self):
+        with self.lock:
+            if self._transport() and self._fresh_status():
+                active = self.status.get("cycle_busy")
+                return active if isinstance(active, bool) else None
+            return None
+
     def board(self, shift):
         with self.lock:
             state = self.manager.read_state()

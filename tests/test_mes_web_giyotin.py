@@ -80,6 +80,24 @@ class GiyotinTests(unittest.TestCase):
         self.message("logs", {"event": kind, "event_id": event_id, "permit_id": number, "at_uptime_ms": 999})
         return event_id
 
+    def test_twin_lights_follow_fresh_cycle_telemetry_without_writing_commands(self):
+        self.assertIsNone(self.runtime.cycle_active())
+        self.link()
+        self.assertIs(self.runtime.cycle_active(), False)
+        self.message("status", {**IDLE, "permit_active": True, "nano_state": "READY"})
+        self.assertIs(self.runtime.cycle_active(), False)
+        for phase in ("DOWN", "UP"):
+            self.message("status", {**IDLE, "cycle_busy": True, "nano_state": "CYCLE_RUNNING", "phase": phase})
+            self.assertIs(self.runtime.cycle_active(), True)
+        self.message("status", IDLE)
+        self.assertIs(self.runtime.cycle_active(), False)
+        self.now += self.config.bridge_stale_after_sec + 1
+        self.message("heartbeat", {"protocol": 4, "session_id": self.session})
+        self.message("bridge_status", LINKS)
+        writes = list(self.sent)
+        self.assertIsNone(self.runtime.cycle_active())
+        self.assertEqual(self.sent, writes)
+
     def test_live_telemetry_and_matching_ack_gate_the_single_cycle(self):
         for topic, payload in (("heartbeat", {"session_id": self.session, "protocol": 4}),
                                ("bridge_status", LINKS), ("status", IDLE)):

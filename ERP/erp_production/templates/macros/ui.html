@@ -1,0 +1,16 @@
+{% macro status_badge(value, label=none) -%}
+  {%- set key = (value|string)|upper -%}
+  {%- set labels = {'ACTIVE':'Aktif','INACTIVE':'Pasif','DRAFT':'Taslak','PLANNED':'Planlandı','RELEASED':'Bırakıldı','IN_PROGRESS':'Üretimde','PAUSED':'Duraklatıldı','COMPLETED':'Tamamlandı','CLOSED':'Kapandı','CANCELLED':'İptal','PENDING':'Bekliyor','IN_FLIGHT':'İşleniyor','ACCEPTED':'Kabul edildi','FAILED':'Başarısız','REJECTED':'Reddedildi','APPLIED':'Uygulandı','MATCHED':'Eşleşti','SUFFICIENT':'Yeterli','SHORTAGE':'Eksik','OK':'Başarılı','SUCCESS':'Başarılı','UNKNOWN':'Belirsiz','TIMEOUT':'Zaman aşımı','PREVIEW':'Önizleme','RECONCILED':'Uzlaştırıldı'} -%}
+  {%- if key in ['ACTIVE', 'OK', 'SUCCESS', 'APPLIED', 'MATCHED', 'COMPLETED', 'CLOSED', 'SUFFICIENT', 'YETERLI', 'RECONCILED'] -%}
+    {%- set tone = 'status-ok' -%}
+  {%- elif key in ['PENDING', 'IN_FLIGHT', 'ACCEPTED', 'PAUSED', 'UNKNOWN', 'WARNING', 'WAITING'] -%}
+    {%- set tone = 'status-warn' -%}
+  {%- elif key in ['FAILED', 'REJECTED', 'ERROR', 'MISMATCH', 'CANCELLED', 'INACTIVE', 'SHORTAGE', 'EXPIRED'] -%}
+    {%- set tone = 'status-danger' -%}
+  {%- elif key in ['IN_PROGRESS', 'RELEASED', 'PLANNED', 'PREVIEW', 'RECONCILED'] -%}
+    {%- set tone = 'status-accent' -%}
+  {%- else -%}
+    {%- set tone = 'status-neutral' -%}
+  {%- endif -%}
+  <span class="badge {{ tone }}">{{ label if label is not none else labels.get(key, value) }}</span>
+{%- endmacro %}

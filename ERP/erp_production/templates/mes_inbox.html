@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import status_badge %}
+{% block title %}MES uyarıları · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Entegrasyon izleme</p><h1>MES olayları ve uyarılar</h1><p>Bilinmeyen üretim emirleri, sayaç uyuşmazlıkları ve çözümlenmemiş komutları inceleyin.</p></div></header>
+  <section class="page-section"><h2>İnceleme bekleyen olaylar</h2>
+  <div class="table-wrap"><table><thead><tr><th>Alınma zamanı</th><th>Event ID</th><th>MES iş kimliği</th><th>Tür</th><th>Sonuç</th><th>Açıklama</th><th>Üretim emri</th></tr></thead><tbody>
+    {% for entry in inbox_rows %}<tr><td class="mono">{{ entry.received_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</td><td><code>{{ entry.source_event_id }}</code></td><td>{{ entry.payload.mes_job_id or '—' }}</td><td>{{ entry.payload.event_type }}</td><td>{{ status_badge(entry.result) }}</td><td>{{ entry.error or '—' }}</td><td>{% if entry.work_order_id %}<a href="/work-orders/{{ entry.work_order_id }}">Aç</a>{% else %}Eşleşme yok{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7">İnceleme bekleyen olay yok.</td></tr>{% endfor %}
+  </tbody></table></div>
+  </section>
+  <section class="page-section"><h2>Başarısız MES komutları</h2>
+  <div class="table-wrap"><table><thead><tr><th>Zaman</th><th>Üretim emri</th><th>Komut</th><th>Sonuç</th><th>Hata</th><th>Detay</th></tr></thead><tbody>
+    {% for entry in failed_commands %}<tr><td class="mono">{{ entry.updated_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</td><td><a href="/work-orders/{{ entry.work_order_id }}">Üretim emrini aç</a></td><td>{{ entry.command }}</td><td>{{ status_badge(entry.result or 'UNKNOWN', entry.result or 'Belirsiz') }}</td><td>{{ entry.last_error or '—' }}</td><td><code>{{ entry.request_id }}</code></td></tr>
+    {% else %}<tr><td colspan="6">Başarısız MES komutu yok.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Stok · ERP Üretim{% endblock %}
+{% block content %}
+{% from "macros/ui.html" import status_badge %}
+<section class="page-content">
+  <header class="page-heading">
+    <div><p class="eyebrow">Envanter</p><h1>Stok ve hareketler</h1><p>Stok bakiyelerini görüntüleyin ve gerekçeli hareket kaydedin.</p></div>
+  </header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section">
+  <div class="section-heading"><h2>Stok hareketi ekle</h2></div>
+  {% if active_items %}
+  <form method="post" action="/stock/movements">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field"><label for="item_id">Ürün</label><select id="item_id" name="item_id" required>{% for item in active_items %}<option value="{{ item.id }}">{{ item.code }} · {{ item.name }} ({{ item.stock_balance.on_hand|round|int }} {{ item.uom }})</option>{% endfor %}</select></div>
+      <div class="field"><label for="move_type">İşlem türü</label><select id="move_type" name="move_type"><option value="RECEIPT">Stok girişi</option><option value="ISSUE">Stok çıkışı</option><option value="ADJUSTMENT">Stok düzeltmesi</option></select></div>
+      <div class="field"><label for="quantity">Miktar</label><input id="quantity" name="quantity" type="number" step="0.0001" required></div>
+      <div class="field"><label for="reason">Gerekçe</label><input id="reason" name="reason" list="stock-reason-options" maxlength="500" placeholder="Seçin veya yazın" autocomplete="off"><datalist id="stock-reason-options">
+        <option value="Mal kabulü"></option><option value="Üretim için malzeme çıkışı"></option><option value="Üretimden mamul girişi"></option><option value="Sayım fazlası"></option><option value="Sayım eksiği"></option><option value="Hasarlı ürün"></option><option value="Fire / hurda"></option><option value="Müşteri iadesi"></option><option value="Tedarikçi iadesi"></option><option value="Diğer"></option>
+      </datalist></div>
+      <button type="submit">Hareket kaydet</button>
+    </div>
+  </form>
+  {% else %}<p class="empty-state">Stok hareketi için önce aktif bir ürün ekleyin.</p>{% endif %}
+  </section>
+
+  <section class="page-section">
+  <div class="section-heading"><h2>Stok bakiyeleri</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Kod</th><th>Ürün</th><th>Birim</th><th class="numeric">Bakiye</th><th>Tür</th></tr></thead><tbody>
+    {% for item in items %}<tr><td class="mono">{{ item.code }}</td><td>{{ item.name }}</td><td>{{ item.uom }}</td><td class="numeric">{{ item.stock_balance.on_hand|round|int }}</td><td>{{ {'raw':'Hammadde','semi':'Yarı mamul','finished':'Mamul'}[item.item_type] }}</td></tr>
+    {% else %}<tr><td colspan="5">Henüz ürün yok.</td></tr>{% endfor %}
+  </tbody></table></div>
+  </section>
+
+  <section class="page-section">
+  <div class="section-heading"><h2>Son 100 stok hareketi</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Zaman (UTC)</th><th>Ürün</th><th>Tür</th><th class="numeric">Miktar</th><th>Gerekçe</th></tr></thead><tbody>
+    {% for movement in movements %}<tr><td class="mono">{{ movement.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td><td>{{ movement.item.code }} · {{ movement.item.name }}</td><td>{{ {'RECEIPT':'Stok girişi','ISSUE':'Stok çıkışı','ADJUSTMENT':'Stok düzeltmesi','SCRAP':'Üretim ıskartası'}[movement.move_type] }}</td><td class="numeric">{{ movement.qty|round|int }} {{ movement.item.uom }}</td><td>{{ movement.reason or '—' }}</td></tr>
+    {% else %}<tr><td colspan="5">Henüz hareket yok.</td></tr>{% endfor %}
+  </tbody></table></div>
+  </section>
+</section>
+{% endblock %}

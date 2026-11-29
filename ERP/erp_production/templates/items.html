@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import status_badge %}
+{% block title %}Stok kartları · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content">
+  {% set standard_units = ['adet', 'kg', 'g', 'ton', 'm', 'cm', 'mm', 'm²', 'm³', 'L', 'ml', 'paket', 'kutu', 'set', 'rulo'] %}
+  {% set unit_labels = {'adet':'Adet','kg':'Kilogram','g':'Gram','ton':'Ton','m':'Metre','cm':'Santimetre','mm':'Milimetre','m²':'Metrekare (m²)','m³':'Metreküp (m³)','L':'Litre','ml':'Mililitre','paket':'Paket','kutu':'Kutu','set':'Set','rulo':'Rulo'} %}
+  <header class="page-heading"><div><p class="eyebrow">Ana veri</p><h1>Stok kartları</h1><p>Stok kartlarını, ürün türlerini ve birim bilgilerini yönetin.</p></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <section class="page-section">
+  <h2>Yeni stok kartı</h2>
+  <form method="post" action="/items">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field"><label for="code">Stok kartı kodu</label><input id="code" name="code" maxlength="64" required></div>
+      <div class="field"><label for="name">Stok kartı adı</label><input id="name" name="name" maxlength="160" required></div>
+      <div class="field"><label for="uom">Birim</label><select id="uom" name="uom" required><option value="" disabled selected>Birim seçin</option>{% for unit in standard_units %}<option value="{{ unit }}">{{ unit_labels[unit] }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="item_type">Tür</label><select id="item_type" name="item_type"><option value="raw">Hammadde</option><option value="semi">Yarı mamul</option><option value="finished">Mamul</option></select></div>
+      <button type="submit">Stok kartı ekle</button>
+    </div>
+  </form>
+
+  </section>
+  <section class="page-section">
+  <h2>Stok kartı listesi ve düzenleme</h2>
+  <p class="muted item-delete-note">Stok hareketi veya BOM bağlantısı olan ürün silinemez; bu ürünleri pasife alabilirsiniz.</p>
+  <div class="table-wrap"><table class="items-table">
+    <colgroup><col><col><col><col><col><col><col></colgroup>
+    <thead><tr><th scope="col">Kod</th><th scope="col">Ad</th><th scope="col">Birim</th><th scope="col">Tür</th><th scope="col" class="numeric">Stok</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td><input form="update-item-{{ item.id }}" aria-label="{{ item.code }} stok kartı kodu" name="code" value="{{ item.code }}" maxlength="64" required></td>
+        <td><input form="update-item-{{ item.id }}" aria-label="{{ item.code }} stok kartı adı" name="name" value="{{ item.name }}" maxlength="160" required></td>
+        <td><select form="update-item-{{ item.id }}" aria-label="{{ item.code }} birimi" name="uom" required>
+          {% if item.uom not in standard_units %}<option value="{{ item.uom }}" selected>{{ item.uom }} · mevcut</option>{% endif %}
+          {% for unit in standard_units %}<option value="{{ unit }}" {% if item.uom == unit %}selected{% endif %}>{{ unit_labels[unit] }}</option>{% endfor %}
+        </select></td>
+        <td><select form="update-item-{{ item.id }}" aria-label="{{ item.code }} ürün türü" name="item_type">
+          <option value="raw" {% if item.item_type == 'raw' %}selected{% endif %}>Hammadde</option>
+          <option value="semi" {% if item.item_type == 'semi' %}selected{% endif %}>Yarı mamul</option>
+          <option value="finished" {% if item.item_type == 'finished' %}selected{% endif %}>Mamul</option>
+        </select></td>
+        <td><strong class="item-stock">{{ item.stock_balance.on_hand|round|int }} {{ item.uom }}</strong></td>
+        <td><div class="item-active">
+          {{ status_badge('ACTIVE' if item.active else 'INACTIVE', 'Aktif' if item.active else 'Pasif') }}
+          <label><input form="update-item-{{ item.id }}" type="checkbox" name="active" value="true" {% if item.active %}checked{% endif %}> Aktif</label>
+        </div></td>
+        <td><div class="item-actions">
+          <form id="update-item-{{ item.id }}" method="post" action="/items/{{ item.id }}/update">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          </form>
+          <button class="secondary" form="update-item-{{ item.id }}" type="submit">Kaydet</button>
+          <form method="post" action="/items/{{ item.id }}/delete">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="danger" type="submit">Sil</button>
+          </form>
+        </div></td>
+      </tr>
+    {% else %}<tr><td colspan="7">Henüz stok kartı yok.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+</div>
+{% endblock %}

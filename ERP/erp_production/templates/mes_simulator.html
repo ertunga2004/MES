@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import status_badge %}
+{% block title %}Test MES simülatörü · ERP Üretim{% endblock %}
+{% block topbar %}<a href="/">Başlangıç</a>{% endblock %}
+{% block content %}
+<div class="page-content">
+  <header class="page-heading"><div><p class="eyebrow">Yalnız test ortamı</p><h1>Test MES simülatörü</h1><p>Event ve komut akışını geliştirici ortamında simüle edin. Bu araç fiziksel makine veya çevrim izni vermez.</p></div></header>
+  {% if output %}<pre class="page-output">{{ output }}</pre>{% endif %}
+  <section class="page-section"><h2>MES event gönder</h2>
+  <form method="post" action="/dev/mes-simulator/send-event">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field"><label for="event_type">Event türü</label><select id="event_type" name="event_type"><option>PROGRESS</option><option>TARGET_REACHED</option><option>STATION_STATE</option><option>ERROR</option></select></div>
+      <div class="field"><label for="work_order_id">Üretim emri (STATION_STATE için boş kalabilir)</label><select id="work_order_id" name="work_order_id"><option value="">Üretim emri yok</option>{% for order in orders %}<option value="{{ order.id }}">{{ order.wo_no }} · {{ order.mes_job_id }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="completed_qty_total">Toplam sayaç</label><input id="completed_qty_total" name="completed_qty_total" type="number" min="0" value="1"></div>
+      <div class="field"><label for="station_state">İstasyon</label><select id="station_state" name="station_state"><option>online</option><option>offline</option></select></div>
+      <div class="field"><label for="error_code">Hata kodu</label><input id="error_code" name="error_code" value="CYCLE_UNCERTAIN"></div>
+      <div class="field"><label for="error_message">Hata açıklaması</label><input id="error_message" name="error_message" value="Çevrim sonucu operatör doğrulaması bekliyor."></div>
+    </div>
+    <label><input type="checkbox" name="duplicate" value="true"> Aynı event'i tekrar gönder</label>
+    <label><input type="checkbox" name="stale" value="true"> Bir adet düşük stale sayaç event'i ekle</label>
+    <div class="toolbar"><button type="submit">İmzala ve gönder</button></div>
+  </form>
+  </section>
+  <section class="page-section"><h2>Bir sonraki komut yanıtı</h2>
+  <form method="post" action="/dev/mes-simulator/command-result">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid"><div class="field"><label for="result">Mock sonucu</label><select id="result" name="result"><option>APPLIED</option><option>REJECTED</option><option>ACCEPTED</option><option>TIMEOUT</option></select></div>
+      <div class="field"><label for="code">Ret kodu</label><input id="code" name="code" value="WORK_CENTER_UNKNOWN"></div>
+      <div class="field"><label for="message">Ret açıklaması</label><input id="message" name="message" value="İstasyon MES'te tanımlı değil."></div>
+      <button type="submit" class="secondary">Yanıtı kuyruğa al</button></div>
+  </form>
+  </section>
+  <section class="page-section"><h2>Komut geçmişi</h2>
+  <div class="table-wrap"><table><thead><tr><th>Üretim emri</th><th>Komut</th><th>Sonuç</th><th>Durum</th><th class="numeric">Denemeler</th><th>Request ID</th></tr></thead><tbody>
+    {% for entry in commands %}<tr><td>{{ entry.work_order.wo_no if entry.work_order else entry.work_order_id }}</td><td>{{ entry.command }}</td><td>{{ entry.result or '—' }}</td><td>{{ status_badge(entry.status) }}</td><td class="numeric">{{ entry.attempts }}</td><td><code>{{ entry.request_id }}</code></td></tr>{% else %}<tr><td colspan="6">Henüz komut yok.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+</div>
+{% endblock %}

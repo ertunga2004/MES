@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}BOM · ERP Üretim{% endblock %}
+{% block content %}
+<div class="page-content bom-page">
+  <header class="page-heading"><div><p class="eyebrow">Ana veri</p><h1>Ürün ağaçları (BOM)</h1><p>Stok kartlarını mamulün altında bileşen olarak yönetin.</p></div></header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="page-section">
+    <h2>Yeni ürün ağacı</h2>
+    {% if products and components %}
+    <form method="post" action="/boms" class="bom-create-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field"><label for="new-product">Mamul</label><select id="new-product" name="product_item_id" required>{% for item in products %}<option value="{{ item.id }}">{{ item.code }} · {{ item.name }} ({{ item.uom }})</option>{% endfor %}</select></div>
+        <div class="field"><label for="new-version">Sürüm</label><input id="new-version" name="version" type="number" min="1" value="1" required></div>
+        <label class="bom-active-check"><input type="checkbox" name="active" value="true" checked> Oluştururken etkinleştir</label>
+      </div>
+      <div class="bom-add-row">
+        <strong>İlk bileşen</strong>
+        <div class="field"><label for="new-component-search">Stok kartı</label><input id="new-component-search" class="component-search" list="component-options" autocomplete="off" placeholder="Kod veya ad ara" required><input class="component-id" type="hidden" name="component_item_id"></div>
+        <div class="field"><label for="new-quantity">Adet / birim</label><input id="new-quantity" name="qty_per_unit" type="number" min="0.0001" step="0.0001" required></div>
+        <span class="component-uom muted" aria-live="polite">Birim stok kartından gelir</span>
+        <button type="submit">BOM oluştur</button>
+      </div>
+    </form>
+    {% else %}<p class="alert alert-warning">BOM oluşturmak için aktif mamul ve aktif hammadde/yarı mamul stok kartı gerekir.</p>{% endif %}
+  </section>
+
+  <section class="page-section">
+    <div class="section-heading"><h2>Ürün ağaçları</h2><span class="muted">{{ boms|length }} BOM</span></div>
+    {% for view in bom_views %}
+      {% set bom = view.bom %}
+      <article class="bom-tree" id="bom-{{ bom.id }}" aria-label="{{ bom.product.code }} ürün ağacı">
+        <div class="tree-root">
+          <span class="tree-root-mark" aria-hidden="true">●</span>
+          <span><strong class="mono">{{ bom.product.code }}</strong><span class="tree-name">{{ bom.product.name }}</span></span>
+          <span class="tree-uom">{{ bom.product.uom }}</span>
+          <span class="tree-version">Sürüm {{ bom.version }} · {{ 'Aktif' if bom.active else 'Pasif' }}</span>
+          <form method="post" action="/boms/{{ bom.id }}/active" class="tree-status-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="active" value="{{ 'false' if bom.active else 'true' }}">
+            <button class="link-button" type="submit">{{ 'Pasife al' if bom.active else 'Etkinleştir' }}</button>
+          </form>
+        </div>
+        <div class="tree-children">
+          {% if bom.lines %}
+            {% for group in view.groups %}
+              {% if group.name %}<h3 class="tree-operation">{{ group.name }}</h3>{% endif %}
+              <ul class="component-tree">
+                {% for line in group.lines %}
+                  {% set balance = balances.get(line.component.id, 0) %}
+                  <li class="component-row">
+                    <span class="component-branch" aria-hidden="true"></span>
+                    <div class="component-description">
+                      <span class="mono component-code">{{ line.component.code }}</span>
+                      <span class="component-name">{{ line.component.name }}</span>
+                      <span class="badge status-neutral">{{ 'Hammadde' if line.component.item_type == 'raw' else 'Yarı mamul' if line.component.item_type == 'semi' else 'Mamul' }}</span>
+                      {% if line.component.item_type == 'semi' %}
+                        {% set child_bom = namespace(id=none) %}
+                        {% for candidate in boms %}{% if candidate.product_item_id == line.component.id and candidate.active %}{% set child_bom.id = candidate.id %}{% endif %}{% endfor %}
+                        {% if child_bom.id %}<a class="sub-bom-link" href="/boms#bom-{{ child_bom.id }}">Alt BOM'u gör</a>{% endif %}
+                      {% endif %}
+                    </div>
+                    <div class="component-stock">{{ line.qty_per_unit }} {{ line.component.uom }} / mamul · stok {{ balance }}{% if balance < line.qty_per_unit %}<span class="stock-warning">Stok yetersiz (1 mamul için)</span>{% endif %}</div>
+                    <form method="post" action="/boms/{{ bom.id }}/lines/{{ line.id }}" class="component-edit-form">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <label class="sr-only" for="qty-{{ line.id }}">{{ line.component.name }} adedi</label>
+                      <input id="qty-{{ line.id }}" name="qty_per_unit" type="number" min="0.0001" step="0.0001" value="{{ line.qty_per_unit }}" required>
+                      {% if view.steps %}
+                        <label class="sr-only" for="op-{{ line.id }}">Tüketim operasyonu</label>
+                        <select id="op-{{ line.id }}" name="operation_seq"><option value="">İlk operasyon</option>{% for step in view.steps %}<option value="{{ step.seq }}" {% if line.operation_seq == step.seq %}selected{% endif %}>{{ step.seq }} · {{ step.station.name }}</option>{% endfor %}{% if line.operation_seq and line.operation_seq not in view.steps|map(attribute='seq') %}<option value="{{ line.operation_seq }}" selected>{{ line.operation_seq }} · mevcut operasyon</option>{% endif %}</select>
+                      {% else %}<input type="hidden" name="operation_seq" value="{{ line.operation_seq or '' }}">{% endif %}
+                      <button class="link-button" type="submit">Kaydet</button>
+                    </form>
+                    <div class="component-actions">
+                      <form method="post" action="/boms/{{ bom.id }}/lines/{{ line.id }}/move"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="direction" value="-1"><button class="link-button" type="submit" aria-label="{{ line.component.name }} satırını yukarı taşı">↑</button></form>
+                      <form method="post" action="/boms/{{ bom.id }}/lines/{{ line.id }}/move"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="direction" value="1"><button class="link-button" type="submit" aria-label="{{ line.component.name }} satırını aşağı taşı">↓</button></form>
+                      <form method="post" action="/boms/{{ bom.id }}/lines/{{ line.id }}/delete" onsubmit="return confirm('Bu bileşen satırı silinsin mi?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button danger-link" type="submit">Sil</button></form>
+                    </div>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endfor %}
+          {% else %}<p class="empty-state tree-empty">Bu ürün ağacında bileşen yok.</p>{% endif %}
+          {% if components %}
+          <form method="post" action="/boms/{{ bom.id }}/lines" class="bom-add-row tree-add-row">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <strong>Bileşen ekle</strong>
+            <div class="field"><label class="sr-only" for="component-search-{{ bom.id }}">Stok kartı ara</label><input id="component-search-{{ bom.id }}" class="component-search" list="component-options" autocomplete="off" placeholder="Kod veya ad ara" required><input class="component-id" type="hidden" name="component_item_id"></div>
+            <div class="field"><label class="sr-only" for="quantity-{{ bom.id }}">Adet</label><input id="quantity-{{ bom.id }}" name="qty_per_unit" type="number" min="0.0001" step="0.0001" placeholder="Adet" required></div>
+            {% if view.steps %}<select name="operation_seq" aria-label="Tüketim operasyonu"><option value="">İlk operasyon</option>{% for step in view.steps %}<option value="{{ step.seq }}">{{ step.seq }} · {{ step.station.name }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="operation_seq" value="">{% endif %}
+            <span class="component-uom muted">Birim stok kartından gelir</span><button type="submit">Ekle</button>
+          </form>
+          {% endif %}
+        </div>
+      </article>
+    {% else %}<p class="empty-state">Henüz BOM yok.</p>{% endfor %}
+  </section>
+  <datalist id="component-options">{% for item in components %}<option value="{{ item.code }} · {{ item.name }}" data-id="{{ item.id }}" data-uom="{{ item.uom }}"></option>{% endfor %}</datalist>
+</div>
+<script>
+  document.querySelectorAll('.bom-create-form, .tree-add-row').forEach((form) => {
+    const search = form.querySelector('.component-search');
+    const hidden = form.querySelector('.component-id');
+    const uom = form.querySelector('.component-uom');
+    const options = [...document.querySelectorAll('#component-options option')];
+    const sync = () => {
+      const option = options.find((item) => item.value === search.value);
+      hidden.value = option?.dataset.id || '';
+      if (uom) uom.textContent = option ? `Birim: ${option.dataset.uom}` : 'Birim stok kartından gelir';
+      search.setCustomValidity(option ? '' : 'Listeden bir stok kartı seçin.');
+    };
+    search.addEventListener('input', sync);
+    search.addEventListener('change', sync);
+    form.addEventListener('submit', (event) => { sync(); if (!form.reportValidity()) event.preventDefault(); });
+  });
+</script>
+{% endblock %}

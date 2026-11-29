@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Başlangıç · ERP Üretim{% endblock %}
+{% block topbar %}
+<form method="post" action="/logout" class="logout-form">
+  <input type="hidden" name="csrf_token" value="{{ request.session.get('csrf_token', '') }}">
+  <button class="link-button topbar-button" type="submit">Çıkış</button>
+</form>
+{% endblock %}
+{% block content %}
+<div class="page-content home-page">
+  <header class="page-heading">
+    <div><p class="eyebrow">Yerel ERP · {{ environment|upper }}</p><h1>Üretim yönetimi</h1><p class="home-intro">Stok kartlarını, reçeteleri, stok hareketlerini ve üretim emirlerini tek yerden yönetin.</p></div>
+  </header>
+  <dl class="summary-list">
+    <div><dt>Veritabanı</dt><dd>SQLite · yerel dosya</dd></div>
+    <div><dt>İstasyonlar</dt><dd>{{ active_stations|length }} aktif istasyon</dd></div>
+  </dl>
+  <section class="page-section">
+    <div class="section-heading"><h2>Modüller</h2></div>
+    <div class="home-toolbar">
+      <a class="button-link" href="/items">Stok kartları</a>
+      <a class="button-link secondary" href="/boms">BOM</a>
+      <a class="button-link secondary" href="/stock">Stok ve hareketler</a>
+      <a class="button-link secondary" href="/work-orders">Üretim emirleri</a>
+      <a class="button-link secondary" href="/routes">Ürün rotaları</a>
+      <a class="button-link secondary" href="/stations">İstasyonlar</a>
+      <a class="button-link secondary" href="/mes-inbox">MES uyarıları</a>
+      <a class="button-link secondary" href="/imports">Excel aktarım</a>
+      {% if environment == 'test' %}<a class="button-link secondary" href="/dev/mes-simulator">Test MES simülatörü</a>{% endif %}
+    </div>
+  </section>
+  <section class="page-section">
+    <div class="section-heading station-heading"><div><h2>Üretim istasyonları</h2><a href="/stations">İstasyonları yönet</a></div>
+      <form method="get" action="/" class="home-station-filter">
+        <label for="station_id">İstasyon seç</label>
+        <select id="station_id" name="station_id">
+          <option value="">Tüm istasyonlar</option>
+          {% for station in active_stations %}<option value="{{ station.id }}" {% if selected_station_id == station.id|string %}selected{% endif %}>{{ station.code }} · {{ station.name }}</option>{% endfor %}
+        </select>
+        <button class="secondary" type="submit">Göster</button>
+      </form>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>İstasyon</th><th>MES durumu</th><th>Aktif üretim emri</th><th>Operasyon</th><th>İlerleme</th></tr></thead><tbody class="station-table-body">
+      {% for station in stations %}<tr data-station-id="{{ station.station.id }}"><td>{{ station.station.name }} <span class="muted">({{ station.station.code }})</span></td>
+        <td>{{ {'online':'Çevrimiçi','offline':'Çevrimdışı','unknown':'Durum bilinmiyor'}.get(station.state, station.state) }}</td>
+        <td>{% if station.order %}<a href="/work-orders/{{ station.order.id }}">{{ station.order.wo_no }}</a>{% else %}—{% endif %}</td>
+        <td>{% if station.operation %}{{ station.operation.seq }}. adım · {{ station.operation.status }}{% else %}—{% endif %}</td>
+        <td>{% if station.operation %}{{ station.operation.completed_qty|round|int }} / {{ station.operation.target_qty|round|int }}{% else %}—{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5">İstasyon tanımlı değil.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <script>
+    (() => {
+      const form = document.querySelector(".home-station-filter");
+      const select = document.getElementById("station_id");
+      const rows = [...document.querySelectorAll(".station-table-body tr[data-station-id]")];
+      if (!form || !select || !rows.length) return;
+      const queryStation = new URLSearchParams(window.location.search).get("station_id");
+      if (!select.value && queryStation && [...select.options].some((option) => option.value === queryStation)) {
+        select.value = queryStation;
+      }
+      const filterRows = () => {
+        const stationId = select.value;
+        rows.forEach((row) => { row.hidden = Boolean(stationId && row.dataset.stationId !== stationId); });
+        const url = new URL(window.location.href);
+        if (stationId) url.searchParams.set("station_id", stationId);
+        else url.searchParams.delete("station_id");
+        window.history.replaceState({}, "", url);
+      };
+      form.addEventListener("submit", (event) => { event.preventDefault(); filterRows(); });
+      filterRows();
+    })();
+  </script>
+  <section class="page-section">
+    <div class="section-heading"><h2>Açık üretim emirleri</h2><a href="/work-orders">Tüm üretim emirleri</a></div>
+    <div class="table-wrap"><table><thead><tr><th>Üretim emri</th><th>Ürün</th><th>Durum</th><th>Tamamlanan</th><th>Hedef</th></tr></thead><tbody>
+      {% for order in active_orders %}<tr><td><a href="/work-orders/{{ order.id }}">{{ order.wo_no }}</a></td><td>{{ order.product.code }} · {{ order.product.name }}</td><td>{{ order.status }}</td><td>{{ order.completed_qty }}</td><td>{{ order.target_qty }}</td></tr>
+      {% else %}<tr><td colspan="5">Açık üretim emri yok.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <p class="muted">Sunucu adresi: <code>http://127.0.0.1:8000</code></p>
+</div>
+{% endblock %}
+

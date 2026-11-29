@@ -42,6 +42,16 @@ def frame_metrics(live):
     return metrics
 
 
+def frame_timestamp(live):
+    emitted_at = live.get('emittedAt')
+    if type(emitted_at) not in (int, float):
+        return None
+    try:
+        return datetime.fromtimestamp(emitted_at / 1000, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
 class AnyLogicRunner:
     def __init__(self, workspace, state_path, *, installation=None):
         prepared = workspace / '.local' / 'anylogic-box-flow'
@@ -144,6 +154,7 @@ class AnyLogicRunner:
             self.last_report = active['id']
         return {'available': True, 'state': response['state'], 'run': active, 'speed': self.engine_speed,
                 'modelTime': live.get('simTime', response.get('modelTime')),
+                'lastDataAt': frame_timestamp(live),
                 'target': response.get('target') or None, 'verdict': response.get('verdict'), 'metrics': metrics,
                 'has_report': has_report}
 

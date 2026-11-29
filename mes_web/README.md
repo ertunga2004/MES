@@ -340,14 +340,26 @@ Vision varsayılan olarak kapalıdır. Sistem Durumu bu oturumun son 80 olayın�
 
 AnyLogic sekmesi `Excel_Test_Konveyor` modelinin yerel dışa aktarımıyla çalışır. Excel testi T01–T14 arasındaki kutu dizisini ve kamera sürelerini kullanır. Sentetik sürekli akış seçildiğinde model, Excel’den aldığı renk ve kamera sürelerine göre örnek giriş üretir. Güncel dışa aktarımda renk deposuna gelen kutu, tek paketleme istasyonunun kuyruğuna girer. Excel testi tüm kutular paketlenince tamamlanır. CSV raporunda `PAKET_KUYRUK` ve `PAKETLENDI` olayları bulunur. Her koşunun giriş ayarları, model kimliği ve CSV olay raporu yerel çalışma durumu klasöründeki `anylogic-runs` altında saklanır.
 
-Kurulu **AnyLogic 8.9 Professional** ve referans modelle yerel dışa aktarım hazırlamak için proje kökünde `python -B -m mes_web.prepare_anylogic <Excel_Test_Konveyor.alp>` çalıştırın. `AnyLogic_Test_Plani.xlsx` referans modelle aynı klasörde bulunur. Hazırlayıcı `.local/anylogic-box-flow` altında kopya ve Java köprüsü oluşturur. Paketleme servis süresi saha ölçümü gelene kadar 6 model saniyesi varsayılır. Örneğin `MES_ANYLOGIC_PACKING_SECONDS=18` ile aynı Excel senaryosunu farklı paketleme süresiyle çalıştırabilirsiniz. Oynatma hızı ayrı bir ayardır. [AnyLogic Java dışa aktarım belgesi](https://anylogic.help/anylogic/running/export-java-application.html)
+Kurulu **AnyLogic 8.9 Professional** ve referans modelle yerel dışa aktarım hazırlayın. `AnyLogic_Test_Plani.xlsx` referans modelle aynı klasörde bulunur. Paketleme servis süresi saha ölçümü gelene kadar 6 model saniyesi varsayılır. Örneğin `MES_ANYLOGIC_PACKING_SECONDS=18` ile aynı Excel senaryosunu farklı paketleme süresiyle çalıştırabilirsiniz. Oynatma hızı ayrı bir ayardır. [AnyLogic Java dışa aktarım belgesi](https://anylogic.help/anylogic/running/export-java-application.html)
 
-#### Masaüstü AnyLogic ve MQTT
+#### Aynı bilgisayarda masaüstü AnyLogic ve MES
 
-Referans modelin ve Excel planının bulunduğu klasörden **MQTT kopyasını** hazırlayın. Hazırlayıcı orijinal dosyayı okur ve MQTT kopyasını ayrı bir derleme çalışma alanında dışa aktarır.
+Referans modelin yolunu vererek entegre kopyayı ve MES'in çalıştıracağı Java dışa aktarımını birlikte hazırlayın.
 
 ```powershell
-python -B -m mes_web.prepare_anylogic 'C:/model/Excel_Test_Konveyor.alp' --mqtt
+python -B -m mes_web.prepare_anylogic 'C:/model/Excel_Test_Konveyor.alp' --desktop
+python -B .local/start-preview.py
+```
+
+**Masaüstünden başlatma.** AnyLogic Professional'da **File → Open model** ile `.local/anylogic-mqtt/runtime-box-flow/model/Excel_Test_Konveyor.alp` dosyasını açın. **Projects → Simulation → Run (F5)** ile başlatın. Aynı adlı referans model açıksa çalışmalarınızı kaydettikten sonra o modeli kapatın veya kopyayı ayrı bir çalışma alanıyla açın. AnyLogic'in komut satırında `-data <ayrı-çalışma-alanı> <kopyanın-tam-yolu>` kullanabilirsiniz. Masaüstü varsayılanları `.local/anylogic-mqtt/desktop/uretim_modu.txt` ve `senaryo.txt` dosyalarındadır. Başlangıçta **SUREKLI** ve **T07** kullanılır.
+
+**MES'ten izleme ve kontrol.** MES açık masaüstü koşusunu algılar ve veri kaynağını AnyLogic'e geçirir. **AnyLogic** sekmesi ve **Dijital İkiz** aynı koşuyu gösterir. MES üzerinden o koşuyu duraklatabilir, sürdürebilir, durdurabilir ve hızını değiştirebilirsiniz. AnyLogic'te değişen hız MES'e de yansır. Açık koşu yoksa MES'teki **Başlat**, aynı modelin yerel Java dışa aktarımını seçilen mod, senaryo ve hızla çalıştırır. **Durdur** son görüntüyü korur. **Sıfırla** ekranı yeni koşuya hazırlar. CSV raporları `.local/anylogic-mqtt/anylogic-runs` altında bulunur.
+
+#### İsteğe bağlı simülasyon MQTT bağlantısı
+
+Yerel önizlemede masaüstü eşitlemesi doğrudan çalışır. MQTT üzerinden bağlanması gereken kurulumlarda önce broker bağımlılığını yükleyin.
+
+```powershell
 python -B -m pip install --target .local/mqtt-broker -r mes_web/requirements-anylogic-mqtt.txt
 ```
 
@@ -355,11 +367,7 @@ Her komutu proje kökünde ayrı terminalde çalıştırın. İlk ikisi açıkke
 
 1. Broker için `$env:PYTHONPATH = (Resolve-Path .local/mqtt-broker).Path` ve ardından `python -B -m mes_web.anylogic_broker` çalıştırın. Aynı bilgisayarda bir MQTT broker'ınız varsa onun yerel portunu kullanabilirsiniz.
 2. Çalıştırıcı için `python -B -m mes_web.anylogic_gateway` çalıştırın.
-3. Normal MES kurulumunda PowerShell'de `$env:MES_ANYLOGIC_MQTT_ENABLED = '1'` ayarını yapıp `python -B -m mes_web` çalıştırın. Bu bilgisayardaki izole önizleme için `python -B .local/start-preview.py --port 18880 --anylogic-mqtt` kullanılabilir. MQTT ayarı kapalıyken AnyLogic'in mevcut yerel çalıştırıcısı kullanılır.
-
-**Masaüstünden başlatma.** AnyLogic Professional'da **File → Open model** ile `.local/anylogic-mqtt/runtime/model/Excel_Test_Konveyor.alp` dosyasını açın. **Projects → Simulation → Run (F5)** ile başlatın. Aynı adlı referans model açıksa kendi çalışmalarınızı kaydettikten sonra o modeli kapatın veya kopyayı ayrı bir çalışma alanıyla açın. Örneğin AnyLogic'in komut satırında `-data <ayrı-çalışma-alanı> <kopyanın-tam-yolu>` kullanabilirsiniz. Masaüstü kopyası ek Java kodu eklemenizi gerektirmez. Masaüstü varsayılanları `.local/anylogic-mqtt/desktop/uretim_modu.txt` ve `senaryo.txt` dosyalarındadır. Başlangıçta **SUREKLI** ve **T07** kullanılır.
-
-**MES'ten izleme ve kontrol.** **MES veri kaynağı → AnyLogic simülasyonu → Dijital İkiz** yolunda başlatma, duraklatma, devam, durdurma ve sıfırlama düğmeleri vardır. Başlatma, **AnyLogic** sekmesindeki mod, senaryo ve hız seçimini kullanır. Masaüstünde açık bir MQTT koşusu varsa MES onu izler ve komutları aynı koşuya iletir. Motor kapalıysa MES, aynı modelin yerel Java dışa aktarımını başlatır. **Durdur** son görüntüyü korur. **Sıfırla** açık koşuyu kapatıp ekranı yeni koşuya hazırlar. CSV raporları `.local/anylogic-mqtt/anylogic-runs` altında bulunur.
+3. Normal MES kurulumunda PowerShell'de `$env:MES_ANYLOGIC_MQTT_ENABLED = '1'` ayarını yapıp `python -B -m mes_web` çalıştırın. Bu bilgisayardaki izole önizleme için `python -B .local/start-preview.py --port 18880 --anylogic-mqtt` kullanılabilir.
 
 | Ayar | Yerel varsayılan |
 | --- | --- |

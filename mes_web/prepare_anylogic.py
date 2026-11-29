@@ -102,7 +102,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model', type=Path, help='Read-only reference Excel_Test_Konveyor.alp')
     parser.add_argument('--installation', type=Path, default=INSTALLATION)
-    parser.add_argument('--mqtt', action='store_true', help='Prepare the MQTT-integrated desktop model and export')
+    parser.add_argument('--desktop', '--mqtt', dest='desktop', action='store_true',
+                        help='Prepare a desktop model and an export that share the MES session')
     parser.add_argument('--output', type=Path, help='Standalone export folder under .local')
     args = parser.parse_args()
     source = args.model.resolve(strict=True)
@@ -111,9 +112,9 @@ def main():
     if not local.is_relative_to(project):
         raise ValueError('Yerel model klasörü proje kökünün içinde olmalı.')
     shared = local / 'anylogic-mqtt'
-    if args.mqtt and args.output:
+    if args.desktop and args.output:
         parser.error('--output is for standalone exports')
-    output = args.output.resolve() if args.output else shared / 'runtime' if args.mqtt else local / 'anylogic-box-flow'
+    output = args.output.resolve() if args.output else shared / 'runtime-box-flow' if args.desktop else local / 'anylogic-box-flow'
     if not output.is_relative_to(local) or output == local:
         raise ValueError('Yerel çıktı klasörü .local içinde olmalı.')
     if output.exists():
@@ -126,14 +127,14 @@ def main():
         if not path.is_file():
             raise FileNotFoundError(path)
     model_dir = output / 'model'
-    if args.mqtt:
+    if args.desktop:
         desktop = shared / 'desktop'
         desktop.mkdir(parents=True, exist_ok=True)
         for name, value in (('senaryo.txt', 'T07'), ('uretim_modu.txt', 'SUREKLI')):
             path = desktop / name
             if not path.exists():
                 path.write_text(value, encoding='utf-8')
-    model = add_packing_station(isolate_paths(source.read_text(encoding='utf-8-sig'), (shared, model_dir) if args.mqtt else None))
+    model = add_packing_station(isolate_paths(source.read_text(encoding='utf-8-sig'), (shared, model_dir) if args.desktop else None))
     model_dir.mkdir(parents=True)
     copy = model_dir / 'Excel_Test_Konveyor.alp'
     copy.write_text(model, encoding='utf-8', newline='\n')

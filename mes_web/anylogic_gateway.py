@@ -1,4 +1,4 @@
-"""Local AnyLogic gateway. MQTT is the only path from the MES to the gateway."""
+"""Coordinate the workbook model on the same machine, with an optional MQTT gateway."""
 
 import argparse
 import json
@@ -8,12 +8,14 @@ import signal
 from collections import OrderedDict
 from pathlib import Path
 from queue import Empty, Full, Queue
-from threading import Event
+from threading import Event, RLock
 from time import monotonic, sleep, time
 from uuid import UUID, uuid4
 
 from .anylogic_mqtt import COMMAND_LIFETIME, SimMqttConfig, SimMqttPeer, identifier
-from .anylogic_runner import AnyLogicRunner, FRAME_FIELDS, SCENARIOS, SimulationError, frame_metrics, read_json
+from .anylogic_runner import (
+    AnyLogicRunner, FRAME_FIELDS, SCENARIOS, SimulationError, frame_metrics, frame_timestamp, read_json,
+)
 
 
 log = logging.getLogger(__name__)
@@ -38,17 +40,17 @@ def acquire_lease(path):
     return file
 
 
-class AnyLogicGateway:
-    def __init__(self, workspace):
-        self.config = SimMqttConfig.from_env(workspace)
-        self.directory = self.config.directory
-        self.directory.mkdir(parents=True, exist_ok=True)
-        self.runner = AnyLogicRunner(workspace, self.directory / 'state.json', installation=self.directory / 'runtime')
-        self.commands = Queue(maxsize=16)
-        self.peer = SimMqttPeer(self.config, ('command',), self._enqueue)
-        self.id = uuid4().hex
-        self.sequence = 0
-        self.acks = OrderedDict()
+class AnyLogicSession:
+    def __init__(self, workspace, directory=None, *, previous_state_path=None):
+        self.directory = (directory or workspace / '.local' / 'anylogic-mqtt').resolve()
+        installations = (self.directory / 'runtime-box-flow', self.directory / 'runtime')
+        installation = next((path for path in installations if (path / 'manifest.json').is_file()), None)
+        self.runner = AnyLogicRunner(workspace, self.directory / 'state.json', installation=installation)
+        self.previous_reports = (
+            AnyLogicRunner(workspace, previous_state_path)
+            if previous_state_path is not None and previous_state_path.resolve().parent != self.directory else None
+        )
+        self.lock = RLock()
         self.lease = None
         self.last = None
         self.dismissed_desktop = None
@@ -56,16 +58,32 @@ class AnyLogicGateway:
         self.desktop_frame = {}
         self.desktop_version = None
 
-    def _enqueue(self, _topic, packet):
-        if packet.get('bridgeId') != self.id or not identifier(packet.get('requestId')):
-            return
-        try:
-            self.commands.put_nowait(packet)
-        except Full:
-            self._ack(packet['requestId'], ok=False, code=503, detail='AnyLogic komut kuyruğu dolu.')
+    def status(self):
+        with self.lock:
+            status, _ = self.packet()
+            return {**status, 'transport': 'local'}
 
-    def _ack(self, request_id, **result):
-        self.peer.publish('ack', {'bridgeId': self.id, 'requestId': request_id, **result})
+    def frame(self):
+        with self.lock:
+            status, frame = self.packet()
+            return {key: status.get(key) for key in ('run', 'state', 'speed', 'detail', 'engineConnected', 'lastDataAt')} | {
+                'transport': 'local', 'frame': frame,
+            }
+
+    def command(self, action, *, run_id, mode, scenario, speed=None):
+        with self.lock:
+            state = self._apply({'action': action, 'runId': run_id, 'mode': mode, 'scenario': scenario,
+                                 'speed': speed, 'requestId': uuid4().hex, 'issuedAt': time()})
+            return {**state, 'transport': 'local'}
+
+    def report(self, run_id):
+        report = self.runner.report(run_id)
+        return self.previous_reports.report(run_id) if report is None and self.previous_reports else report
+
+    def close(self):
+        with self.lock:
+            self.runner.close()
+            self._release()
 
     def _desktop_status(self):
         path = self.directory / 'desktop.json'
@@ -109,6 +127,7 @@ class AnyLogicGateway:
             run['scenario'] = '—'
         state = status.get('state')
         snapshot = {'run': run, 'state': state, 'speed': status.get('speed'), 'modelTime': live.get('simTime'),
+                    'lastDataAt': frame_timestamp(live),
                     'target': status.get('target'), 'verdict': status.get('verdict'), 'metrics': frame_metrics(live),
                     'available': True, 'engineConnected': state not in {'stopped', 'error'},
                     'has_report': self.runner.report(UUID(run_id)) is not None}
@@ -116,7 +135,10 @@ class AnyLogicGateway:
         return snapshot, frame or None
 
     def _ready(self):
-        return {**self.runner.status(), 'engineConnected': False}, None
+        status = self.runner.status()
+        if not status.get('lastReport') and self.previous_reports:
+            status['lastReport'] = self.previous_reports.status().get('lastReport')
+        return {**status, 'engineConnected': False}, None
 
     def _release(self):
         if self.lease is not None:
@@ -131,7 +153,7 @@ class AnyLogicGateway:
                 previous, frame = self.last or (state, None)
                 self.last = {**previous, 'state': 'stopped', 'engineConnected': False, 'detail': state.get('detail')}, frame
                 return self.last
-            state['run'] = {**state['run'], 'origin': 'mes'}
+            state['run'] = {**self.runner.active, 'origin': 'mes'}
             self.last = {**state, 'engineConnected': True}, self.runner.frame(include_events=True)['frame']
             return self.last
         desktop = self._desktop_status()
@@ -150,7 +172,7 @@ class AnyLogicGateway:
         speed = command.get('speed')
         issued = command.get('issuedAt')
         if type(issued) not in (int, float) or not -3 <= time() - issued <= COMMAND_LIFETIME:
-            raise SimulationError('MQTT komutunun süresi doldu.', 408)
+            raise SimulationError('AnyLogic komutunun süresi doldu.', 408)
         if not isinstance(action, str) or action not in ACTIONS or mode not in ('TEST', 'SUREKLI') or scenario not in SCENARIOS:
             raise SimulationError('Geçersiz AnyLogic komutu.', 422)
         if (speed is not None and (type(speed) is not int or speed not in (1, 2, 5, 10))) or (action == 'speed' and speed is None):
@@ -194,6 +216,7 @@ class AnyLogicGateway:
         if action == 'start':
             if current['engineConnected']:
                 raise SimulationError('AnyLogic koşusu zaten açık. Aynı koşuyu kullanın.', 409)
+            self.directory.mkdir(parents=True, exist_ok=True)
             self.lease = acquire_lease(self.directory / 'engine.lock')
             if not self.lease:
                 raise SimulationError('AnyLogic masaüstü veya MES koşusu zaten başlıyor.', 409)
@@ -203,7 +226,10 @@ class AnyLogicGateway:
             try:
                 self.runner.command(action, run_id=None, mode=mode, scenario=scenario, speed=speed)
             except Exception:
-                self._release()
+                try:
+                    self.runner.close()
+                finally:
+                    self._release()
                 raise
         elif not run or run['id'] != command.get('runId'):
             raise SimulationError('Koşu değişti. Ekranı güncelleyin.', 409)
@@ -221,6 +247,28 @@ class AnyLogicGateway:
         else:
             raise SimulationError('Komut için bağlı bir AnyLogic koşusu gerekli.', 409)
         return self.packet()[0]
+
+
+class AnyLogicGateway(AnyLogicSession):
+    def __init__(self, workspace):
+        self.config = SimMqttConfig.from_env(workspace)
+        super().__init__(workspace, self.config.directory)
+        self.commands = Queue(maxsize=16)
+        self.peer = SimMqttPeer(self.config, ('command',), self._enqueue)
+        self.id = uuid4().hex
+        self.sequence = 0
+        self.acks = OrderedDict()
+
+    def _enqueue(self, _topic, packet):
+        if packet.get('bridgeId') != self.id or not identifier(packet.get('requestId')):
+            return
+        try:
+            self.commands.put_nowait(packet)
+        except Full:
+            self._ack(packet['requestId'], ok=False, code=503, detail='AnyLogic komut kuyruğu dolu.')
+
+    def _ack(self, request_id, **result):
+        self.peer.publish('ack', {'bridgeId': self.id, 'requestId': request_id, **result})
 
     def _handle(self, command):
         request_id = command['requestId']
@@ -245,6 +293,7 @@ class AnyLogicGateway:
             self.peer.publish('telemetry', {'bridgeId': self.id, 'seq': self.sequence, 'status': status, 'frame': frame})
 
     def run(self, stopped):
+        self.directory.mkdir(parents=True, exist_ok=True)
         exclusive = acquire_lease(self.directory / 'gateway.lock')
         if not exclusive:
             raise RuntimeError('Bu çalışma alanında AnyLogic MQTT köprüsü zaten açık.')
@@ -257,8 +306,7 @@ class AnyLogicGateway:
                     self._publish()
         finally:
             self.peer.close()
-            self.runner.close()
-            self._release()
+            self.close()
             exclusive.close()
 
 

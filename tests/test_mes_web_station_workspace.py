@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
 from mes_web import app as app_module
+from mes_web.anylogic_gateway import AnyLogicSession
 from mes_web.anylogic_runner import AnyLogicRunner
 from mes_web.config import AppConfig
 from mes_web.excel_runtime import ExcelRuntimeSink
@@ -42,6 +43,8 @@ class StationWorkspaceTests(unittest.TestCase):
         self.addCleanup(config.stop)
         self.manager = OeeRuntimeStateManager(app_module.config.oee_runtime_state_path)
         self.enterContext(patch.object(app_module, 'oee_state_manager', self.manager))
+        self.enterContext(patch('mes_web.station_workspace.AnyLogicSession', side_effect=lambda workspace, **kwargs:
+                                AnyLogicSession(workspace, directory=Path(self.folder.name) / 'anylogic', **kwargs)))
         self.app = app_module.create_app()
         self.admin = self.actor('admin')
 

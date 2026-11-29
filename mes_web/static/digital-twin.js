@@ -324,8 +324,8 @@ async function mountModel() {
       sceneStatus.textContent = "Sahne AnyLogic modelini bekliyor.";
       if (anyLogicPacket) this.applyAnyLogic(anyLogicPacket);
     },
-    applyAnyLogic({ run, frame, detail }) {
-      if (detail) {
+    applyAnyLogic({ run, frame, detail, engineConnected }) {
+      if (detail && !engineConnected) {
         simulationDisconnected = true;
         sceneStatus.textContent = "AnyLogic bağlantısı kesildi. Son alınan kare gösteriliyor.";
         return;

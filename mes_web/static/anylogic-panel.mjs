@@ -61,29 +61,20 @@ export function bindAnyLogic(panel, onStart) {
   const speedButtons = [...panel.querySelectorAll('[data-sim-speed]')];
   const speedNote = query('#anylogic-speed-note');
   const speedDetail = query('#anylogic-speed-detail');
-  const speedPreview = query('#anylogic-speed-preview');
   const feedback = query('#anylogic-feedback');
   const report = query('#anylogic-report');
   const verdict = query('#anylogic-verdict');
   const buttons = [...panel.querySelectorAll('[data-sim-action]')];
   scenario.innerHTML = cases.map(([id, name]) => `<option value="${id}">${id} · ${name}</option>`).join('');
   scenario.value = 'T07';
-  let visible = false;
   let loading = false;
   let commandPending = false;
   let revision = 0;
   let lastReport;
+  let observedRun;
   let selectedSpeed = 1;
   let snapshot = {};
-  const onMainPreview = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '18780';
-
-  if (onMainPreview) {
-    const url = new URL(location.href);
-    url.port = '18880';
-    url.searchParams.set('tab', 'anylogic');
-    url.searchParams.set('source', 'anylogic');
-    speedPreview.href = url;
-  }
+  const presets = new Set(speedButtons.map(button => Number(button.dataset.simSpeed)));
 
   function liveRun(state) {
     return state.state === 'running' || state.state === 'paused';
@@ -91,7 +82,11 @@ export function bindAnyLogic(panel, onStart) {
 
   function acceptState(state) {
     snapshot = state;
-    if (liveRun(state) && state.speed != null) selectedSpeed = state.speed;
+    if (liveRun(state) && presets.has(state.speed)) selectedSpeed = state.speed;
+    if (state.run?.id && (liveRun(state) || state.state === 'completed') && state.run.id !== observedRun) {
+      observedRun = state.run.id;
+      onStart();
+    }
   }
 
   function controls() {
@@ -105,16 +100,15 @@ export function bindAnyLogic(panel, onStart) {
     const hasSpeed = Object.hasOwn(snapshot, 'speed') && (!liveRun(snapshot) || snapshot.speed != null);
     const speedAvailable = snapshot.available && snapshot.can_control && hasSpeed;
     for (const button of speedButtons) {
-      button.disabled = !speedAvailable;
+      button.disabled = !speedAvailable || commandPending;
       button.setAttribute('aria-disabled', String(!speedAvailable || commandPending));
-      button.setAttribute('aria-pressed', String(Number(button.dataset.simSpeed) === selectedSpeed));
+      button.setAttribute('aria-pressed', String(Number(button.dataset.simSpeed) === (liveRun(snapshot) ? snapshot.speed : selectedSpeed)));
     }
     const speedUnavailable = snapshot.available && !hasSpeed;
     const nextRunSpeed = snapshot.state === 'completed' && hasSpeed && snapshot.can_control;
     speedNote.hidden = !speedUnavailable && !nextRunSpeed;
     speedDetail.textContent = speedUnavailable ? 'Bu önizlemede hız ayarı kullanılamıyor.' :
       nextRunSpeed ? 'Seçtiğin hız bir sonraki koşuda uygulanır.' : '';
-    speedPreview.hidden = !speedUnavailable || !onMainPreview;
     for (const button of buttons) {
       const action = button.dataset.simAction;
       const allowed = { start: !run || snapshot.state === 'stopped', pause: snapshot.state === 'running',
@@ -136,11 +130,13 @@ export function bindAnyLogic(panel, onStart) {
     const counts = metrics.counters || {};
     const inventory = metrics.inventory || {};
     const simulated = run?.mode === 'SUREKLI';
-    const runSpeed = snapshot.speed == null ? '' : ` · ${snapshot.speed}×`;
-    query('#anylogic-run').textContent = run ? `${simulated ? 'Sentetik akış' : `Excel testi ${run.scenario}`} · ${run.id.slice(0, 8)}${runSpeed}` : 'Koşu bekleniyor';
+    const runSpeed = snapshot.speed == null ? '' : ` · ${amount(snapshot.speed)}×`;
+    const source = run?.origin === 'desktop' ? 'AnyLogic masaüstü' : 'MES';
+    query('#anylogic-run').textContent = run ? `${source} · ${simulated ? 'Sentetik akış' : `Excel testi ${run.scenario}`} · ${run.id.slice(0, 8)}${runSpeed}` : 'Koşu bekleniyor';
     query('#anylogic-kpis').innerHTML = [card('Model saati', seconds(snapshot.modelTime)), card('Giren kutu', amount(counts.entered)),
       card('Depolanan kutu', amount(counts.completed)), card('Ara depo', amount(counts.buffer)), card('Konveyör / robot bölgesi', amount(counts.onConveyor)),
-      simulated ? card('Sevk edilen kutu', amount(counts.shipped)) : card('Testte beklenen kutu', amount(snapshot.target))].join('');
+      Number.isFinite(counts.packed) ? card('Paketlenen kutu', amount(counts.packed))
+        : simulated ? card('Sevk edilen kutu', amount(counts.shipped)) : card('Testte beklenen kutu', amount(snapshot.target))].join('');
     verdict.hidden = !snapshot.verdict;
     verdict.dataset.tone = snapshot.verdict?.startsWith('TAMAMLANDI') ? 'ok' : 'error';
     verdict.textContent = snapshot.verdict ? `Model sonucu · ${snapshot.verdict}` : '';
@@ -166,7 +162,7 @@ export function bindAnyLogic(panel, onStart) {
   }
 
   async function refresh() {
-    if (!visible || loading || commandPending) return;
+    if (loading || commandPending) return;
     loading = true;
     const before = revision;
     try {
@@ -198,10 +194,11 @@ export function bindAnyLogic(panel, onStart) {
     controls();
     message(action === 'speed' ? 'Hız değiştiriliyor…' : 'Motor yanıtı bekleniyor…');
     try {
-      const state = await request(`${api}/command`, { action, run_id: snapshot.run?.id || null, ...selection(), speed });
+      const state = await request(`${api}/command`, {
+        action, run_id: snapshot.run?.id || null, ...selection(),
+        speed: action === 'start' || action === 'speed' ? speed : null,
+      });
       acceptState(state);
-      if (action === 'speed' && state.speed != null) selectedSpeed = state.speed;
-      if (action === 'start') onStart();
       message(action === 'speed' ? `Simülasyon hızı ${snapshot.speed}×.` : '');
       previousError = false;
     } catch (error) {
@@ -216,7 +213,7 @@ export function bindAnyLogic(panel, onStart) {
     if (speedButton && !speedButton.disabled && !commandPending) {
       const speed = Number(speedButton.dataset.simSpeed);
       if (liveRun(snapshot)) {
-        if (speed !== selectedSpeed) void send('speed', speed);
+        if (speed !== snapshot.speed) void send('speed', speed);
       } else {
         selectedSpeed = speed;
         controls();
@@ -224,12 +221,12 @@ export function bindAnyLogic(panel, onStart) {
       return;
     }
     const button = event.target.closest('button[data-sim-action]');
-    if (button) void send(button.dataset.simAction);
+    if (button && !button.disabled) void send(button.dataset.simAction);
   });
   setInterval(() => { if (!document.hidden) void refresh(); }, 1200);
   function selection() {
     return { mode: mode.value || 'TEST', scenario: scenario.value || 'T07', speed: selectedSpeed };
   }
   render();
-  return { selection, activate(active) { visible = active; if (visible) void refresh(); } };
+  return { selection, activate(active) { if (active) void refresh(); } };
 }

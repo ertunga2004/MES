@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
@@ -5,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
 
-from mes_web.anylogic_gateway import AnyLogicGateway
+from mes_web.anylogic_gateway import AnyLogicGateway, AnyLogicSession
 from mes_web.anylogic_mqtt import AnyLogicMqttClient
 from mes_web.anylogic_runner import SimulationError
 
@@ -53,3 +54,40 @@ class AnyLogicMqttTests(TestCase):
         with self.assertRaises(SimulationError) as invalid:
             gateway._validate({**command, 'issuedAt': time(), 'speed': True})
         self.assertEqual(invalid.exception.status, 422)
+
+    def test_local_mes_observes_and_controls_the_same_desktop_run(self):
+        session = AnyLogicSession(self.workspace)
+        run_id = uuid4().hex
+        run = session.runner.runs / run_id
+        live = run / 'live'
+        live.mkdir(parents=True)
+        frame = {'schemaVersion': 1, 'type': 'anylogic-state', 'runId': run_id, 'seq': 4, 'simTime': 12,
+                 'scenario': 'T07', 'productionMode': 'TEST'}
+        (live / 'live-state.json').write_text(json.dumps(frame), encoding='utf-8')
+        sidecar = session.directory / 'desktop.json'
+        desktop = {'id': run_id, 'engineRunId': run_id, 'state': 'running', 'speed': 3.5}
+        sidecar.write_text(json.dumps(desktop), encoding='utf-8')
+        self.assertEqual(session.status()['run']['origin'], 'desktop')
+        self.assertEqual(session.status()['speed'], 3.5)
+        self.assertEqual(session.frame()['frame']['seq'], 4)
+        options = {'run_id': run_id, 'mode': 'TEST', 'scenario': 'T07'}
+        with self.assertRaises(SimulationError) as duplicate:
+            session.command('start', **options)
+        self.assertEqual(duplicate.exception.status, 409)
+
+        def acknowledge(_delay):
+            request_id, action, speed, _ = (run / 'command.txt').read_text(encoding='utf-8').splitlines()
+            desktop.update(requestId=request_id, ok=True)
+            if action == 'speed':
+                desktop['speed'] = int(speed)
+            else:
+                desktop['state'] = {'pause': 'paused', 'resume': 'running', 'stop': 'stopped'}[action]
+            sidecar.write_text(json.dumps(desktop), encoding='utf-8')
+
+        with patch('mes_web.anylogic_gateway.sleep', side_effect=acknowledge):
+            self.assertEqual(session.command('speed', speed=5, **options)['speed'], 5)
+            self.assertEqual(session.command('pause', **options)['state'], 'paused')
+            self.assertEqual(session.command('resume', **options)['state'], 'running')
+            self.assertEqual(session.command('stop', **options)['state'], 'stopped')
+        self.assertEqual(session.frame()['run']['id'], run_id)
+        self.assertEqual(session.frame()['frame']['seq'], 4)

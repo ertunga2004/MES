@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from .anylogic_gateway import AnyLogicSession
 from .anylogic_mqtt import AnyLogicMqttClient, mqtt_anylogic_enabled
-from .anylogic_runner import AnyLogicRunner, SimulationError
+from .anylogic_runner import SimulationError
 from .giyotin_runtime import GiyotinError, GiyotinRuntime
 from .kiosk_designer import Section, Step, _clean_design, Design
 from .station_access import DESIGNERS, STAFF, STATIONS, STATION_PORTS, WorkspaceAccess, WorkspaceBoundary, listener_station, workspace_url
@@ -125,7 +126,7 @@ class StationWorkspace:
         )
         self.anylogic = runner = (
             AnyLogicMqttClient(config.root_dir) if mqtt_anylogic_enabled()
-            else AnyLogicRunner(config.root_dir, config.oee_runtime_state_path)
+            else AnyLogicSession(config.root_dir, previous_state_path=config.oee_runtime_state_path)
         )
         app.state.anylogic = runner
         app.add_middleware(WorkspaceBoundary, access=self.access)

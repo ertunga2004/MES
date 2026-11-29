@@ -146,9 +146,9 @@ export function bindSimulationMes({ moduleId, selectTab, simulationSelection }) 
     const received = Date.parse(lastDataAt);
     const connected = value => value == null ? '—' : value ? 'Bağlı' : 'Bağlı değil';
     const values = [
-      ['AnyLogic', transport === 'mqtt' ? connected(engineConnected) : run ? 'Bağlı' : '—'],
+      ['AnyLogic', connected(engineConnected)],
       ['MQTT', connected(mqttConnected)],
-      ['Köprü', transport === 'mqtt' ? connected(bridgeConnected) : 'Yerel Java'],
+      ['Köprü', transport === 'mqtt' ? connected(bridgeConnected) : 'Yerel bağlantı'],
       ['Veri kaynağı', run?.origin === 'desktop' ? 'AnyLogic masaüstü' : 'AnyLogic simülasyonu'],
       ['Model saati', unit(snapshot.modelTime, 'sn')],
       ['Son veri', Number.isFinite(received) ? telemetryClock.format(received) : '—'],
@@ -169,8 +169,10 @@ export function bindSimulationMes({ moduleId, selectTab, simulationSelection }) 
     twinFeedback.textContent = 'AnyLogic yanıtı bekleniyor…';
     renderTwinControl();
     try {
-      snapshot = await request(`${api}/command`, { action: button.dataset.twinSimAction,
-        run_id: snapshot.run?.id || null, ...simulationSelection() });
+      const action = button.dataset.twinSimAction;
+      const selection = simulationSelection();
+      snapshot = await request(`${api}/command`, { ...selection, action,
+        run_id: snapshot.run?.id || null, speed: action === 'start' ? selection.speed : null });
       const [label] = stateLabels[snapshot.state] || ['Komut onaylandı'];
       twinFeedback.textContent = label;
     } catch (error) {

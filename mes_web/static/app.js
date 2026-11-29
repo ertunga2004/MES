@@ -1,6 +1,6 @@
 import { bindPlantPanels } from './plant-panels.mjs?v=1';
-import { bindAnyLogic } from './anylogic-panel.mjs?v=5';
-import { bindSimulationMes } from './simulation-mes.mjs?v=8';
+import { bindAnyLogic } from './anylogic-panel.mjs?v=6';
+import { bindSimulationMes } from './simulation-mes.mjs?v=9';
 import { esc } from './atolye-onizleme-core.js?v=5';
 
 const DEFAULT_MODULE_ID = "konveyor_main";
@@ -843,7 +843,7 @@ function setActiveTab(tabName) {
   els.digitalTwinTab.classList.toggle("hidden", !showDigitalTwin);
   simulationMes.activate(state.activeTab);
   if (showDigitalTwin && !digitalTwinModule) {
-    import("/static/digital-twin.js?v=6").then(module => {
+    import("/static/digital-twin.js?v=7").then(module => {
       digitalTwinModule = module;
       simulationMes.attachTwin(module);
       if (state.snapshot) module.acceptDashboardSnapshot(state.snapshot);

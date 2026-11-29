@@ -10,7 +10,6 @@
 .anylogic-speed-options .tab-button { min-width: 44px; min-height: 44px; padding: 6px 9px; }
 .anylogic-speed-options [aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--bg-bottom); font-weight: 700; }
 .anylogic-speed-options button[aria-disabled="true"], .anylogic-speed-options button:disabled { opacity: .58; cursor: default; }
-#anylogic-speed-preview { color: var(--yellow); }
 .anylogic-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .anylogic-actions button, #anylogic-report { min-height: 44px; }
 #anylogic-report { display: inline-flex; align-items: center; text-decoration: none; }

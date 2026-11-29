@@ -1093,12 +1093,13 @@ def create_app() -> FastAPI:
             filters = filter_query(request.query_params)
         except ValueError as exc:
             raise HTTPException(422, 'Tarih, saat ve sonuç filtrelerini kontrol edin.') from exc
-        try:
-            # Verify access before starting the download response.
-            with store.journal.connection() as conn:
-                conn.execute('SELECT 1 FROM camera_records LIMIT 1').fetchone()
-        except (sqlite3.Error, OSError) as exc:
-            raise HTTPException(503, 'Kamera kayıt deposuna ulaşılamıyor.') from exc
+        if store.journal.path is not None:
+            try:
+                # Verify access before starting the download response.
+                with store.journal.connection() as conn:
+                    conn.execute('SELECT 1 FROM camera_records LIMIT 1').fetchone()
+            except (sqlite3.Error, OSError) as exc:
+                raise HTTPException(503, 'Kamera kayıt deposuna ulaşılamıyor.') from exc
         return StreamingResponse(store.journal.camera_csv(filters), media_type='text/csv',
                                  headers={'Content-Disposition': 'attachment; filename="kamera-kayitlari.csv"', 'Cache-Control': 'no-store'})
 

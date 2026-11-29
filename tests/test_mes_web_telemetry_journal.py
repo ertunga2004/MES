@@ -17,7 +17,7 @@ from mes_web.config import AppConfig
 from mes_web.mqtt_runtime import MqttIngestClient
 from mes_web.plant_projection import runtime_projection
 from mes_web.store import DashboardStore
-from mes_web.telemetry_journal import LOCAL_TIME, TelemetryJournal
+from mes_web.telemetry_journal import CSV_HEADER, LOCAL_TIME, TelemetryJournal
 
 
 class TelemetryJournalTests(unittest.TestCase):
@@ -91,6 +91,11 @@ class TelemetryJournalTests(unittest.TestCase):
             self.assertEqual(snapshot['database'], 'disabled')
             self.assertIn('MQTT broker', {row['device'] for row in snapshot['events']})
             self.assertEqual(client.get(self.camera).json()['items'], [])
+            export = client.get(f'{self.camera}/export')
+            self.assertEqual(export.status_code, 200, export.text)
+            entries = list(csv.reader(io.StringIO(export.content.decode('utf-8-sig')), delimiter=';'))
+            self.assertEqual(entries, [list(CSV_HEADER)])
+            self.assertEqual(client.get(f'{self.camera}/export', params={'date_from': 'bad-date'}).status_code, 422)
         self.assertFalse(config.telemetry_journal_path.exists())
 
     def test_only_verified_camera_items_link_to_matching_production_window(self):

@@ -90,7 +90,7 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(tablet.get('/static/atolye-tablets.mjs').status_code, 200)
         self.assertEqual(tablet.get('/operations/bantlama').status_code, 200)
         for path in ('/', '/?tab=monitoring', '/?tab=operations/giyotin', '/atolye-onizleme',
-                     '/api/modules/konveyor_main/dashboard', '/api/workspace/tablet/kaplama', '/mes-oturum'):
+                     '/api/modules/konveyor_main/dashboard', '/api/workspace/tablet/paketleme', '/mes-oturum'):
             self.assertEqual(tablet.get(path, follow_redirects=False).status_code, 403, path)
         self.action(tablet, 'paketleme', 'shift-start', 403, operator='Test')
         self.action(tablet, 'bantlama', 'start', 409, box='KUTU-TEST', color='blue')
@@ -159,6 +159,8 @@ class StationWorkspaceTests(unittest.TestCase):
     def test_station_ports_open_only_their_assigned_station(self):
         root = self.admin.get('/')
         self.assertNotIn('tablet-workspace-link', root.text)
+        self.assertNotIn('href="/operations/', root.text)
+        self.assertNotIn('tab=operations/', root.text)
         for station, port in STATION_PORTS.items():
             address = f'https://mes.example:{port}'
             view = self.admin.get(address + '/', follow_redirects=False)
@@ -206,7 +208,6 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.admin.get('/paketleme').status_code, 200)
         self.action(self.admin, 'bantlama', 'shift-start', operator='Gerçek Operatör')
         self.action(self.admin, 'bantlama', 'start', 409, color='blue', box='KUTU-1')
-        self.action(self.admin, 'kaplama', 'shift-start', 409, operator='Kimyasal deneme')
 
         route = [dict(station_code=station, station_order_id=f'LOCAL-{station}', target_qty=2 if station == 'giyotin' else 1,
                       unit='adet') for station in tools[:2]]
@@ -220,6 +221,38 @@ class StationWorkspaceTests(unittest.TestCase):
         board = self.actor('admin').get(station_url.format('bantlama')).json()
         self.assertEqual(board['shift']['operator'], 'Gerçek Operatör')
         self.assertFalse((Path(self.folder.name) / 'stations.sqlite').exists())
+
+    def test_removed_station_is_unavailable_and_its_old_records_are_preserved(self):
+        history = {
+            'templates': {'kaplama': {'revision': 1}},
+            'coating': {'records': [{'batch': 'ARCHIVED'}]},
+        }
+        self.manager.edit_station_workspace(lambda state: state.update(stationWorkspace=history))
+        self.assertNotIn('kaplama', self.admin.get('/api/workspace/templates').json())
+        self.action(self.admin, 'malzeme', 'shift-start', operator='Depo')
+        saved = self.manager.read_state()['stationWorkspace']
+        self.assertEqual(saved['templates'], history['templates'])
+        self.assertEqual(saved['coating'], history['coating'])
+        self.assertNotIn(18784, STATION_PORTS.values())
+
+        for demo in (False, True):
+            if demo:
+                self.use_demo()
+            for path in ('/operations/kaplama', '/?tab=operations/kaplama', '/api/workspace/tablet/kaplama'):
+                self.assertEqual(self.admin.get(path).status_code, 404, path)
+            self.action(self.admin, 'kaplama', 'coat', 404)
+            self.assertEqual(self.admin.post('/api/workspace/pair-codes/kaplama', json={}).status_code, 404)
+            self.assertNotIn('kaplama', self.admin.get('/api/workspace/monitoring').json()['stations'])
+            self.assertIn('bantlama', self.admin.get('/api/workspace/monitoring').json()['stations'])
+
+    def test_import_rejects_removed_station_in_new_routes(self):
+        order = {'order_id': 'ERP-INVALID', 'quantity': 1, 'unit': 'adet', 'product_color': 'blue',
+                 'station_orders': [{'station_code': 'kaplama', 'station_order_id': 'ERP-KAP',
+                                     'target_qty': 1, 'unit': 'adet'}]}
+        response = self.admin.post('/api/modules/konveyor_main/work-orders/import', json={'orders': [order]})
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.json()['detail'], 'STATION_ORDER_USE_BANTLAMA')
+        self.assertNotIn('ERP-INVALID', self.manager.read_state()['workOrders']['ordersById'])
 
     def test_sample_chain_and_observer_uses_other_browser_updates(self):
         self.use_demo()
@@ -265,7 +298,7 @@ class StationWorkspaceTests(unittest.TestCase):
         self.action(kalite, 'kalite', 'classify', outcome='good', **review)
         self.action(paketleme, 'paketleme', 'pack', **fields)
         monitor = self.actor('sef').get('/api/workspace/monitoring').json()
-        self.assertEqual(len(monitor['stations']), 8)
+        self.assertEqual(set(monitor['stations']), set(STATION_PORTS))
         self.assertEqual(monitor['stations']['paketleme']['packed']['blue'], 11)
         self.assertEqual(monitor['stations']['tekniker']['faults'][0]['kind'], 'help')
         self.assertIsNone(monitor['stations']['bantlama']['shift'])
@@ -619,31 +652,28 @@ class StationWorkspaceTests(unittest.TestCase):
     def test_template_publication_is_shared_and_persists_across_apps(self):
         self.use_demo()
         engineer = self.actor('muhendis')
-        template = {'title': 'Kaplama deneme listesi', 'cards': [{'kind': 'steps'}],
+        template = {'title': 'Kalite kontrol listesi', 'cards': [{'kind': 'steps'}],
                     'steps': [{'label': 'Örnek kontrol', 'kind': 'check', 'required': True}]}
-        draft = engineer.put('/api/workspace/templates/kaplama', json={'revision': 0, 'design': template})
+        draft = engineer.put('/api/workspace/templates/kalite', json={'revision': 0, 'design': template})
         self.assertEqual(draft.status_code, 200, draft.text)
-        self.assertEqual(engineer.put('/api/workspace/templates/kaplama', json={'revision': 0, 'design': template}).status_code, 409)
-        tablet, _ = self.pair('kaplama')
-        self.assertIsNone(tablet.get('/api/workspace/tablet/kaplama').json()['template'])
-        published = engineer.post('/api/workspace/templates/kaplama/publish', json={'revision': 1})
+        self.assertEqual(engineer.put('/api/workspace/templates/kalite', json={'revision': 0, 'design': template}).status_code, 409)
+        tablet, _ = self.pair('kalite')
+        self.assertIsNone(tablet.get('/api/workspace/tablet/kalite').json()['template'])
+        published = engineer.post('/api/workspace/templates/kalite/publish', json={'revision': 1})
         self.assertEqual(published.status_code, 200, published.text)
-        self.action(tablet, 'kaplama', 'shift-start', operator='Örnek Operatör')
-        self.action(tablet, 'kaplama', 'template-record', 422, version='1')
-        self.action(tablet, 'kaplama', 'template-record', version='1', **{'step-0':'on'})
-        self.action(tablet, 'kaplama', 'coat', batch='KPL-TEST', tank='T-01', chemical='LOT-TEST', concentration=1,
-                    thickness=2, drying=3, quantity=2, outcome='good')
+        self.action(tablet, 'kalite', 'shift-start', operator='Örnek Operatör')
+        self.action(tablet, 'kalite', 'template-record', 422, version='1')
+        self.action(tablet, 'kalite', 'template-record', version='1', **{'step-0':'on'})
         self.app = app_module.create_app()
-        copy = self.actor('sef').get('/api/workspace/monitoring').json()['stations']['kaplama']
-        self.assertEqual(copy['template']['design']['title'], 'Kaplama deneme listesi')
+        copy = self.actor('sef').get('/api/workspace/monitoring').json()['stations']['kalite']
+        self.assertEqual(copy['template']['design']['title'], 'Kalite kontrol listesi')
         self.assertEqual(copy['templateRecord']['values'], [True])
-        self.assertEqual(copy['coating']['total'], 14)
 
     def test_bantlama_stepper_is_a_fixed_card_with_no_custom_steps_required(self):
         card = {'kind': 'stepper', 'title': 'İş Adımları', 'size': 'full', 'source': 'fixed'}
         template = {'title': 'Bantlama', 'cards': [card]}
         draft = {'revision': 0, 'design': template}
-        self.assertEqual(self.admin.put('/api/workspace/templates/kaplama', json=draft).status_code, 422)
+        self.assertEqual(self.admin.put('/api/workspace/templates/kalite', json=draft).status_code, 422)
         self.assertEqual(self.admin.put('/api/workspace/templates/bantlama', json=draft).status_code, 200)
         published = self.admin.post('/api/workspace/templates/bantlama/publish', json={'revision': 1})
         self.assertEqual(published.status_code, 200, published.text)

@@ -202,14 +202,12 @@ class StationWorkspace:
                 on_packing_closure(order_key)
                 return JSONResponse({'message': 'ERP aktarım dosyası hazır.', 'board': self.board(self.workflow.read(), station)},
                                     headers=HEADERS)
-            if not self.workflow.demo:
-                require(station != 'kaplama', 'Kutuya bant uygulamak için Bantlama istasyonunu kullanın.')
-                if station in TABLET_ACTIONS and (
-                    payload.action in TABLET_ACTIONS[station] or payload.action in {'giyotin-start', 'template-record'}
-                ):
-                    runtime = self.oee_manager.read_state()
-                    if not self.production_board(runtime, station):
-                        raise HTTPException(409, unavailable_order(runtime, station)['message'])
+            if not self.workflow.demo and station in TABLET_ACTIONS and (
+                payload.action in TABLET_ACTIONS[station] or payload.action in {'giyotin-start', 'template-record'}
+            ):
+                runtime = self.oee_manager.read_state()
+                if not self.production_board(runtime, station):
+                    raise HTTPException(409, unavailable_order(runtime, station)['message'])
             if station == 'giyotin' and self.giyotin is not None:
                 message, state = self.giyotin_action(payload, identity)
             else:
@@ -288,7 +286,8 @@ class StationWorkspace:
         @router.get('/api/workspace/templates')
         def templates(request: Request):
             self.access.authorize(request, DESIGNERS)
-            return JSONResponse(self.workflow.read()['templates'], headers=HEADERS)
+            templates = self.workflow.read()['templates']
+            return JSONResponse({station: row for station, row in templates.items() if station in STATIONS}, headers=HEADERS)
 
         @router.put('/api/workspace/templates/{station}', dependencies=[Depends(json_write)])
         def save_template(station: str, payload: TemplateChange, request: Request):
@@ -356,8 +355,6 @@ class StationWorkspace:
             board.update(order_board)
             if not order_board and not self.workflow.demo:
                 board['orderUnavailable'] = unavailable_order(runtime, station)
-        if station == 'kaplama' and not self.workflow.demo:
-            board['orderUnavailable'] = {'code': 'demo_only', 'message': 'Kutuya bant uygulamak için Bantlama istasyonunu açın.'}
         if station == 'malzeme':
             runtime = self.oee_manager.read_state() if runtime is None else runtime
             board['materialOrder'] = material_order(runtime) if self.production_board(runtime, 'bantlama') else None

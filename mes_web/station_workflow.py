@@ -23,7 +23,6 @@ TAPING_STEP_COUNT = 5
 STATION_DATA = {
     'bantlama': ('cut', 'used', 'activeBox', 'boxes', 'wip'),
     'giyotin': ('cut', 'used', 'cutLog'),
-    'kaplama': ('coating',),
     'konveyor': ('boxes', 'conveyorCheck'),
     'paketleme': ('boxes', 'packed', 'carton'),
     'tekniker': ('faults',),
@@ -56,7 +55,6 @@ def initial_state():
         'activeBox': None, 'shifts': {}, 'templates': {}, 'templateRecords': {},
         'carton': {'stage': 'open', 'reason': ''},
         'cutLog': [{'color': 'blue', 'count': 12, 'lot': 'BNT-M-026', 'result': 'good'}],
-        'coating': {'total': 12, 'target': 50, 'records': []},
         'conveyorCheck': None,
         'wip': [{'name': 'Giriş bekleme alanı', 'occupied': 1, 'capacity': 5}, {'name': 'Çıkış bekleme alanı', 'occupied': 0, 'capacity': 3}],
         'qualityLog': [],
@@ -75,7 +73,7 @@ def empty_workspace():
         'packed': dict.fromkeys(COLORS, 0), 'boxes': [], 'activeBox': None,
         'shifts': {}, 'shiftHistory': {}, 'templates': {}, 'templateRecords': {},
         'carton': {'stage': 'open', 'reason': ''}, 'cutLog': [],
-        'coating': {'total': 0, 'target': 0, 'records': []}, 'conveyorCheck': None,
+        'conveyorCheck': None,
         'wip': [], 'qualityLog': [], 'faults': [], 'materials': dict.fromkeys(COLORS, 0),
         'requests': [], 'dispatches': [],
     }
@@ -172,25 +170,6 @@ def cutting(state, action, fields):
     record['shiftStartedAt'] = state['shifts']['giyotin']['startedAt']
     state['cutLog'].insert(0, record)
     return 'Kesim kontrolü kaydedildi.'
-
-
-def coating(state, action, fields):
-    batch = text(fields, 'batch', 'Kaplama partisini', 60)
-    tank = text(fields, 'tank', 'Tank kodunu', 60)
-    chemical = text(fields, 'chemical', 'Kimyasal lotunu', 60)
-    concentration = number(fields, 'concentration', 'konsantrasyon ölçümü', zero=True)
-    thickness = number(fields, 'thickness', 'kalınlık ölçümü', zero=True)
-    drying = number(fields, 'drying', 'kurutma süresi', zero=True)
-    quantity = number(fields, 'quantity', 'parça adedi', integer=True)
-    outcome = choice(fields, 'outcome', {'good', 'scrap'}, 'Görsel kontrol sonucunu')
-    summary = state['coating']
-    require(not any(row['batch'] == batch for row in summary['records']), 'Bu kaplama partisi kaydedilmiş.')
-    if outcome == 'good':
-        require(summary['total'] + quantity <= summary['target'], 'Kaplama hedefi aşılıyor.')
-        summary['total'] += quantity
-    summary['records'].insert(0, dict(batch=batch, chemical=chemical, tank=tank, concentration=concentration,
-                                      thickness=thickness, drying=drying, quantity=quantity, outcome=outcome))
-    return 'Kaplama kontrolü kaydedildi.'
 
 
 def taping_steps(box):
@@ -373,7 +352,7 @@ def materials(state, action, fields):
 
 
 ACTIONS = {
-    'giyotin': (cutting, {'cut'}), 'kaplama': (coating, {'coat'}),
+    'giyotin': (cutting, {'cut'}),
     'bantlama': (taping, {'start', 'step', 'pause', 'resume', 'finish'}),
     'konveyor': (conveyor, {'check', 'match', 'exit'}), 'paketleme': (packing, {'pack', 'park', 'resume', 'seal'}),
     'tekniker': (technician, {'accept', 'reply', 'resolve'}), 'kalite': (quality, {'classify'}),

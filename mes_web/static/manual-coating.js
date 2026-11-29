@@ -90,23 +90,23 @@ function render() {
   count.textContent = progress?.unit_supported ? `${shownQty} / ${target} ${unit}` : "–";
   meter.max = target || 1;
   meter.value = shownQty;
-  quantityLabel.textContent = isCutting ? "Kesilen bant parçası" : cutting ? "Kaplanan kutu adedi" : "Kaplanan parça adedi";
+  quantityLabel.textContent = isCutting ? "Kesilen bant parçası" : cutting ? "Bantlanan kutu adedi" : "Bantlanan parça adedi";
 
   if (progress && !progress.unit_supported) statusText.textContent = "Bu istasyon yalnızca adet birimli iş emirlerini kaydeder.";
   else if (cutting?.legacy_blocked) statusText.textContent = "Bu işte eski akış kayıtları var. Doğrudan aktarım için yeni bir iş emri aç.";
   else if (isCutting && cutting?.order_open) {
-    const ready = `Kaplamaya hazır: ${cutting.available_boxes} kutu.`;
+    const ready = `Bantlamaya hazır: ${cutting.available_boxes} kutu.`;
     statusText.textContent = limit > 0 ? `${limit} bant parçası daha kesilecek. ${ready}` : `Kesim hedefi tamamlandı. ${ready}`;
   } else if (!isCutting && progress?.complete) {
-    statusText.textContent = progress.awaiting_handoff ? "Kaplama hedefi tamamlandı. Hat teslimi bekleniyor." : "Kaplama hedefi tamamlandı.";
+    statusText.textContent = progress.awaiting_handoff ? "Bantlama hedefi tamamlandı. Hat teslimi bekleniyor." : "Bantlama hedefi tamamlandı.";
   } else if (!isCutting && cutting && progress.can_record) {
-    statusText.textContent = `${limit} kutu için bant hazır. Kaplamaya başlayabilirsin.`;
+    statusText.textContent = `${limit} kutu için bant hazır. Bantlamaya başlayabilirsin.`;
   } else if (!isCutting && cutting?.order_open) {
     statusText.textContent = cutting.unpaired_tapes === 1
       ? "Bir bant hazır. Bir kutu için bir bant daha bekleniyor."
       : "Bir kutu için iki kesilmiş bant bekleniyor.";
-  } else if (progress?.can_record) statusText.textContent = `${limit} parça daha kaplanacak.`;
-  else statusText.textContent = isCutting ? "Yeni kesim kaydı beklemede." : "Yeni kaplama kaydı beklemede.";
+  } else if (progress?.can_record) statusText.textContent = `${limit} parça daha bantlanacak.`;
+  else statusText.textContent = isCutting ? "Yeni kesim kaydı beklemede." : "Yeni bantlama kaydı beklemede.";
 
   operator.readOnly = quantity.readOnly = Boolean(pending) || busy;
   quantityField.hidden = !(pending || limit > 0);
@@ -114,7 +114,7 @@ function render() {
   if (pending || quantityField.hidden) quantity.removeAttribute("max");
   else quantity.max = limit;
   save.disabled = busy || !(pending || limit > 0);
-  save.textContent = busy ? "Kaydediliyor…" : pending ? "Aynı kaydı yeniden dene" : isCutting ? "Kesimi kaydet" : "Kaplamayı kaydet";
+  save.textContent = busy ? "Kaydediliyor…" : pending ? "Aynı kaydı yeniden dene" : isCutting ? "Kesimi kaydet" : "Bantlamayı kaydet";
   renderHandoff();
 }
 
@@ -185,7 +185,7 @@ form.addEventListener("submit", async event => {
       progress = data.progress;
       clearPending();
       quantity.value = "";
-      notice.textContent = data.duplicate ? "Bu işlem daha önce kaydedildi." : isCutting ? "Kesim kaydedildi." : "Kaplama kaydedildi.";
+      notice.textContent = data.duplicate ? "Bu işlem daha önce kaydedildi." : isCutting ? "Kesim kaydedildi." : "Bantlama kaydedildi.";
     } else if (response.status < 500) {
       clearPending();
       progress = null;

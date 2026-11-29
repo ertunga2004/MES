@@ -145,7 +145,7 @@ export function bindAnyLogic(panel, onStart) {
     verdict.dataset.tone = snapshot.verdict?.startsWith('TAMAMLANDI') ? 'ok' : 'error';
     verdict.textContent = snapshot.verdict ? `Model sonucu · ${snapshot.verdict}` : '';
     query('#anylogic-flow').innerHTML = [stage('Kesme', `${amount(metrics.stations?.cutting)} kutu`),
-      stage('Kaplama', `${amount(metrics.stations?.coating)} kutu`), stage('Ara depo', `${amount(counts.buffer)} kutu`),
+      stage('Bantlama', `${amount(metrics.stations?.coating)} kutu`), stage('Ara depo', `${amount(counts.buffer)} kutu`),
       stage('Konveyör / kamera', metrics.camera?.busy ? `Okuyor · ${metrics.camera.productId || 'Kutu'}` : running(metrics.conveyor?.running)),
       stage('Robot kol', metrics.robot?.state === 'IDLE' ? 'Boşta' : metrics.robot?.state?.replaceAll('_', ' ') || '—'),
       stage('Renk depoları', `${amount(counts.completed)} depolanan`)].join('');

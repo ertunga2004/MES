@@ -13,7 +13,7 @@ Bu belge **problemi ve beklenen sonuçları** açıklar. Yazılım mimarisi, fiz
 ## Mevcut ve hedeflenen üretim akışı
 
 1. **Yeni İstasyon 1 – Giyotin/kesim:** Bant malzemelerinin istenen ebatlarda kesilmesi.
-2. **Yeni İstasyon 2 – Manuel kaplama:** Kesilmiş bantların, renksiz kutuların bulunduğu tezgâhta operatör tarafından kutulara uygulanması.
+2. **Yeni İstasyon 2 – Bantlama:** Kesilmiş bantların, renksiz kutuların bulunduğu tezgâhta operatör tarafından kutulara uygulanması.
 3. **Mevcut hat:** Kaplanmış ürünün konveyörden geçerek mevcut **renk sensörü → robot kol/ayırma → paketleme** aşamalarını izlemesi.
 
 Yeni istasyonlar mevcut hattın yerine geçmez, **onu besler**. Mevcut sistemin çalışan işlevlerinin korunması hedeflenir.
@@ -35,7 +35,7 @@ Simülasyondan gelen veri **gerçek ölçüm** olarak gösterilmemeli; simülasy
 - Temel commit: `562e13bd46bacc4c4e1f8420a01c915dc20e6d37` (16 Mayıs 2026; SQL ve Docker geçişleri öncesi).
 - MES'in aktif omurgası: `mes_web/` (FastAPI, web arayüzleri, MQTT/WebSocket, OEE, Excel tabanlı kayıt).
 - İlgili mevcut donanım/yazılım: `CPP/`, `Giyotin_kontrol/`, `raspberry/` ve kök README.
-- Kaplama paneli başlangıç çalışması: https://github.com/zeynepp36/kaplama-operator-paneli
+- Bantlama panelinin ilk çalışması https://github.com/zeynepp36/kaplama-operator-paneli
 - Daha önce hazırlanmış Babylon.js çalışmalarının **bulunduğu yer ve mevcut durum** ekip tarafından doğrulanacaktır; bu temel commit'te bulunduğu varsayılmamalıdır.
 
 Bu kaynaklar zorunlu mimari veya değiştirilemez kod değildir. Ekip yeniden kullanma, uyarlama veya gerekçeli değiştirme kararı verebilir.

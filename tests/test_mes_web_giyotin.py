@@ -235,14 +235,22 @@ class GiyotinTests(unittest.TestCase):
                 {"station_code": "kaplama", "station_order_id": "ATOLYE-1-KAP", "target_qty": 1, "unit": "adet"},
             ],
         }
-        self.manager.import_work_orders([order], replace_existing=False)
+        self.manager.import_work_orders([{**order, "station_orders": order["station_orders"][:1]}], replace_existing=False)
+        # Reproduce an order saved before "bantlama" became the canonical station code.
+        state = self.manager.read_state()
+        state["workOrders"]["ordersById"]["ATOLYE-1"]["stationOrders"]["kaplama"] = {
+            "station_order_id": "ATOLYE-1-KAP", "target_qty": 1, "unit": "adet",
+        }
+        self.manager.write_state(state)
         self.manager.rollback_active_work_order()
         self.manager.start_work_order("ATOLYE-1")
         self.manager.import_work_orders([order], replace_existing=False)
         state = self.manager.read_state()
         self.assertEqual(state["workOrders"]["orderSequence"].count("ATOLYE-1"), 1)
         with self.assertRaisesRegex(ValueError, "STATION_ORDER_ID_CONFLICT"):
-            self.manager.import_work_orders([{**order, "order_id": "ATOLYE-2"}], replace_existing=False)
+            self.manager.import_work_orders(
+                [{**order, "order_id": "ATOLYE-2", "station_orders": order["station_orders"][:1]}], replace_existing=False
+            )
         workbook_path = self.manager.path.parent / "acceptance.xlsx"
         self.enterContext(patch.dict(os.environ, {"MES_WEB_EXCEL_WORKBOOK_PATH": str(workbook_path)}))
         config = AppConfig(excel_flush_interval_sec=0.01)

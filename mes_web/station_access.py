@@ -18,11 +18,11 @@ from starlette.responses import JSONResponse, RedirectResponse
 
 STATIONS = {
     'bantlama': 'Bantlama', 'paketleme': 'Paketleme', 'giyotin': 'Giyotin',
-    'kaplama': 'Kimyasal kaplama', 'konveyor': 'Konveyör', 'tekniker': 'Tekniker',
+    'konveyor': 'Konveyör', 'tekniker': 'Tekniker',
     'kalite': 'Kalite', 'malzeme': 'Malzeme',
 }
 STATION_PORTS = {
-    'bantlama': 18781, 'paketleme': 18782, 'giyotin': 18783, 'kaplama': 18784,
+    'bantlama': 18781, 'paketleme': 18782, 'giyotin': 18783,
     'konveyor': 18785, 'tekniker': 18786, 'kalite': 18787, 'malzeme': 18788,
 }
 PORT_STATIONS = {port: station for station, port in STATION_PORTS.items()}
@@ -98,9 +98,11 @@ class WorkspaceAccess:
                 body, signature = raw.split('.', 1)
                 if hmac.compare_digest(hmac.digest(self.secret, body.encode(), 'sha256'), decode(signature)):
                     claims = json.loads(decode(body))
-                    if claims['exp'] > time.time():
+                    if claims['exp'] > time.time() and (
+                        claims['role'] != 'tablet' or claims.get('bound_station_id') in STATIONS
+                    ):
                         return claims
-                # An expired tablet cookie must fail closed even on the preview host.
+                # Expired cookies and tablets paired to a removed station fail closed on the preview host too.
                 return {'role': 'invalid', 'bound_station_id': ''}
             except (ValueError, KeyError, TypeError):
                 return {'role': 'invalid', 'bound_station_id': ''}

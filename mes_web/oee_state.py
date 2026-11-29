@@ -1112,12 +1112,12 @@ def _prepare_work_order_import_row(raw: Any) -> tuple[Any, list[dict[str, Any]]]
     return prepared, warnings
 
 
-def _import_station_orders(rows: Any, order: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _import_station_orders(rows: Any, order: dict[str, Any], existing_route: dict[str, Any]) -> dict[str, dict[str, Any]]:
     if not isinstance(rows, list) or not rows:
         raise ValueError("STATION_ORDERS_INVALID")
     result: dict[str, dict[str, Any]] = {}
     seen_ids: set[str] = set()
-    expected = dict.fromkeys(("kaplama", "bantlama", "konveyor", "paketleme"), order["quantity"])
+    expected = dict.fromkeys(("bantlama", "konveyor", "paketleme"), order["quantity"])
     expected["giyotin"] = order["quantity"] * TAPES_PER_BOX
     for row in rows:
         if not isinstance(row, dict):
@@ -1134,7 +1134,10 @@ def _import_station_orders(rows: Any, order: dict[str, Any]) -> dict[str, dict[s
             raise ValueError("STATION_ORDERS_INVALID")
         if code in expected and (target != expected[code] or unit.casefold() != "adet"):
             raise ValueError("STATION_ORDER_TARGET_MISMATCH")
-        result[code] = {"station_order_id": station_order_id, "target_qty": target, "unit": unit}
+        station_order = {"station_order_id": station_order_id, "target_qty": target, "unit": unit}
+        if code == "kaplama" and station_order != existing_route.get(code):
+            raise ValueError("STATION_ORDER_USE_BANTLAMA")
+        result[code] = station_order
         seen_ids.add(station_order_id)
     return result
 
@@ -3972,7 +3975,7 @@ class OeeRuntimeStateManager:
             )
             station_orders = existing.get("stationOrders", {}) if existing else {}
             if "station_orders" in prepared_order:
-                imported_station_orders = _import_station_orders(prepared_order["station_orders"], merged)
+                imported_station_orders = _import_station_orders(prepared_order["station_orders"], merged, station_orders)
                 if station_orders and imported_station_orders != station_orders:
                     raise ValueError("STATION_ORDER_ROUTE_CONFLICT")
                 if existing and existing["status"] != "queued" and imported_station_orders != station_orders:

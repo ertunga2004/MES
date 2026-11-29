@@ -209,22 +209,6 @@ function protocolCutting(device) {
   </div>`;
 }
 
-function coating(state) {
-  const data = state.coating;
-  const rows = data.records.slice(0, 12).map(row => `<div class="tablet-row"><div><strong>${esc(row.batch)}</strong><span>Tank ${esc(row.tank)} · Kimyasal lotu ${esc(row.chemical)}</span></div><span>${row.quantity} adet · ${row.drying} dk</span>${pill(row.outcome === 'good' ? 'Uygun' : 'Red')}</div>`).join('');
-  return `${workRef(state)}<div class="content-grid tablet-grid">
-    ${panel('Kaplama ve kurutma kontrolü', actionForm('coat', `<div class="tablet-fields">
-      ${field('Kaplama partisi', 'batch')}${field('Tank kodu', 'tank')}${field('Kimyasal lotu', 'chemical')}
-      ${field('Ölçülen konsantrasyon', 'concentration', 'number', 'min="0" step="any"')}
-      ${field('Ölçülen kalınlık', 'thickness', 'number', 'min="0" step="any"')}
-      ${field('Kurutma süresi (dk)', 'drying', 'number', 'min="0" step="any"')}
-      ${field('Parça adedi', 'quantity', 'number', 'min="1" step="1"')}
-      <label>Görsel kontrol<select name="outcome" required>${options(goodOrReject)}</select></label>
-      </div>`, 'Kaplama kontrolünü kaydet', { primary: true }))}
-    ${panel('Kaplama ilerlemesi', `${stats([['Uygun parça', `${data.total} / ${data.target}`]])}<progress class="tablet-progress" aria-label="Kaplama ilerlemesi" max="${data.target}" value="${data.total}"></progress>${rows ? `<div class="tablet-list">${rows}</div>` : blank('Henüz parti kaydı yok.')}`)}
-  </div>`;
-}
-
 function measurementOptions(measurements) {
   return options(measurements.map(row => [JSON.stringify([row.item_id, row.measure_id]),
     `${row.measure_id} · Parça ${row.item_id} · ${COLORS[row.color]}`]), 'Ölçüm seçin');
@@ -349,7 +333,6 @@ const areas = {
   bantlama: { title: 'Bantlama', subtitle: 'Kutu hazırlığı, bantlama adımları ve konveyöre teslim', render: taping },
   paketleme: { title: 'Paketleme', subtitle: 'Doğrulanmış kutular, renk hedefleri ve müşteri kolisi', render: packing },
   giyotin: { title: 'Giyotin', subtitle: 'Elle kesim kaydı · Cihaz verisi henüz bağlanmadı', render: cutting },
-  kaplama: { title: 'Kimyasal kaplama', subtitle: 'Deneme ekranı', render: coating },
   konveyor: { title: 'Konveyör Operatörü', subtitle: 'Teslim edilen kutuyu hat ölçümüyle eşleştir ve çıkışı doğrula', render: conveyor },
   tekniker: { title: 'Tekniker', subtitle: 'İstasyon arızalarını kabul et, yanıtla ve tamamla', render: technician },
   kalite: { title: 'Kalite Kontrol', subtitle: 'Çıkışı doğrulanmış kutuların kalite sınıfları ve düzeltmeler', render: quality },
@@ -386,7 +369,6 @@ function publishedTemplate(state, view) {
     result: result || 'Sonuç bekleniyor', actions: 'İşlemler vardiya açıkken kullanılabilir.',
     downtime: state.faults ? `${state.faults.filter(item => item.status !== 'resolved').length} açık bildirim` : '',
     progress: state.protocol4 ? (state.protocol4.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` : '') :
-      state.coating ? `${state.coating.total} / ${state.coating.target} parça` :
       state.packed ? `${packedTotal(state)} / ${state.orders[0].qty} kutu` : `İş emri hedefi ${state.orders[0].qty} adet`,
     extra: design.sections.map(item => `${item.title} · ${item.body}`).join('\n'),
   };
@@ -418,16 +400,15 @@ function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
   const view = { station, readOnly, completed };
   const unavailable = state.orderUnavailable;
-  const inactive = unavailable?.code === 'demo_only';
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
     <header class="tablet-station-heading"><h2 id="tablet-station-title">${area.title}</h2><p class="subtitle">${state.protocol4 ? 'İş emri ve Nano çevrim kontrolü' : area.subtitle}</p></header>
-    ${inactive ? '' : `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>`}
+    <fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>
     ${unavailable ? panel('İstasyon durumu', `<p role="status">${esc(unavailable.message)}</p>`) : ''}
     ${state.protocol4 && !unavailable ? `<p class="tablet-giyotin-status" data-giyotin-status role="status" aria-atomic="true">${giyotinModes[state.protocol4.mode]}</p>
       <fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
-    ${inactive ? '' : `<fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
+    <fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
       ${state.protocol4 || unavailable || state.erpDelivery ? '' : area.render(state, view)}${unavailable ? '' : publishedTemplate(state, view)}${assistance()}
-    </fieldset>`}
+    </fieldset>
     ${state.erpDelivery ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
   </section>`;
 }

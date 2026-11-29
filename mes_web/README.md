@@ -24,21 +24,21 @@
 
 Kiosk ve teknisyen ekranlari browser tabanlidir. MQTT kullanmaz; `mes_web` ile REST + WebSocket uzerinden konusur.
 
-### Manuel kaplama
+### Eski manuel bantlama ekranı
 
-Sunucu bilgisayarında `http://127.0.0.1:8080/kaplama` adresini aç. Mevcut MES'te adet birimli bir iş emrini etkinleştir. Operatör kendi adını ve kaplanan parça sayısını girip kaydeder. Etkin iş emri 10 adet ise 5 parçalık kayıt kaplama ilerlemesini **5 / 10** olarak gösterir. Yönetici ekranındaki aktif iş emri kartında aynı ilerleme salt okunur gösterilir.
+Eski iş emirleri için sunucu bilgisayarında `http://127.0.0.1:8080/kaplama` adresi fiziksel bantlama kaydını açar. Operatör kendi adını ve bantlanan parça sayısını kaydeder. Yönetici ekranındaki aktif iş emri kartında aynı ilerleme salt okunur gösterilir. Yeni üretim rotası `/bantlama` tabletini kullanır.
 
-Kaplama kayıtları mevcut çalışma durumu dosyasında iş emri, operatör adı, miktar, zaman ve istek kimliğiyle saklanır. Aynı isteğin tekrarı yeni kayıt üretmez. Kaplama kaydı konveyör komutu göndermez ve hattın üretim miktarını ya da OEE sonucunu artırmaz. Bu ilk sürümün kaplama işlemleri sunucu bilgisayarında kullanılabilir. İstasyon tabletinin eşleştirilmesi ayrıca bağlanacaktır.
+Bantlama kayıtları mevcut çalışma durumu dosyasında iş emri, operatör adı, miktar, zaman ve istek kimliğiyle saklanır. Aynı isteğin tekrarı yeni kayıt üretmez. Bu ekran yerel iş emri kaydı yapar.
 
-### Elle Giyotin kaydı ve doğrudan kaplama
+### Elle Giyotin kaydı ve doğrudan bantlama
 
-Bu elle kayıt akışı Protocol 4 devre dışıyken kullanılabilir. Aktif tek istasyonlu kaplama işini bitirdikten sonra sunucuyu `MES_WEB_CUTTING_WORKFLOW_ENABLED=1` ile başlat. PowerShell'de başlatma öncesinde `$env:MES_WEB_CUTTING_WORKFLOW_ENABLED = "1"` kullan. Ayar kapalıyken tek istasyonlu kaplama akışı kullanılabilir.
+Bu elle kayıt akışı Protocol 4 devre dışıyken kullanılabilir. Aktif tek istasyonlu bantlama işini bitirdikten sonra sunucuyu `MES_WEB_CUTTING_WORKFLOW_ENABLED=1` ile başlat. PowerShell'de başlatma öncesinde `$env:MES_WEB_CUTTING_WORKFLOW_ENABLED = "1"` kullan. Ayar kapalıyken tek istasyonlu bantlama akışı kullanılabilir.
 
 1. MES'te kutu adedi üzerinden bir iş emrini etkinleştir. Sunucu bilgisayarında `http://127.0.0.1:8080/giyotin` adresinden kesilen bant parçası sayısını kaydet. 10 kutuluk emir, 20 bant parçası hedefi gösterir.
-2. `http://127.0.0.1:8080/kaplama` ekranında ilk iki bant hazır olduğunda bir kutu için kaplama kaydı açılır. Her yeni bant çifti bir kutuya yeter. Tek kalan bant parçası, bir sonraki kesimi bekler.
-3. Kaplanan kutu sayısını kaydet. Her kutu iki hazır bant parçası kullanır. Yönetici ekranının **İş Emirleri** sekmesi kesilen bant, kaplamaya hazır kutu ve kaplanan kutu miktarlarını ayrı gösterir.
+2. `http://127.0.0.1:8080/kaplama` ekranında ilk iki bant hazır olduğunda bir kutu için bantlama kaydı açılır. Her yeni bant çifti bir kutuya yeter. Tek kalan bant parçası, bir sonraki kesimi bekler.
+3. Bantlanan kutu sayısını kaydet. Her kutu iki hazır bant parçası kullanır. Yönetici ekranının **İş Emirleri** sekmesi kesilen bant, bantlamaya hazır kutu ve bantlanan kutu miktarlarını ayrı gösterir.
 
-Bu akış iki istasyonu yan yana kabul eder. Bant kesildiğinde kaplamaya hazır sayılır. Ayrı parti teslimi, bekleme alanı ve taşıma süresi bu sürümde kullanılmaz. İlk kesim kaydından sonra iş emrinin hedef adedi ve birimi sabitlenir. Başka bir akışla kayıt alınmış emirleri karıştırmamak için doğrudan aktarıma yeni bir iş emriyle başla. Kesim ve kaplama konveyör üretimine veya OEE'ye eklenmez. Aynı isteğin tekrarı yeni kayıt üretmez.
+Bu akış iki istasyonu yan yana kabul eder. Bant kesildiğinde bantlamaya hazır sayılır. İlk kesim kaydından sonra iş emrinin hedef adedi ve birimi sabitlenir. Doğrudan aktarıma yeni bir iş emriyle başla. Bu ekran kesim ve bantlama kayıtlarını iş emrinde tutar. Aynı isteğin tekrarı yeni kayıt üretmez.
 
 ### Kiosk Tasarla
 
@@ -50,11 +50,11 @@ Sunucu bilgisayarında MES ana ekranındaki **Kiosk Tasarla** bağlantısını a
 
 Tasarım ve operatör işlemleri bu sürümde sunucu bilgisayarında yapılır. Yayınlanan kiosk, yapılandırılabilir bir operatör ekranıdır. Yeni kiosk yayınlamak üretim rotası, makine bağlantısı veya OEE hesabı oluşturmaz. İstasyon kayıtları mevcut MES iş emrine bağlı saklanır. Konveyör komutu, konveyör üretim adedi ve OEE sonucu bu kayıtlardan etkilenmez.
 
-Yayınlar ve açık işler mevcut MES durum dosyasına yazılır. Sunucu aynı durum dosyasıyla (`MES_WEB_OEE_RUNTIME_STATE_PATH`) açıldığında operatör, iş emri, başlangıç zamanı ve kullanılan kiosk sürümü korunur. Operatörün henüz tamamlamadığı adım girişleri aynı tarayıcı sekmesinde saklanır. Mevcut Giyotin ve Manuel Kaplama ekranları iki bant parçası bir kutu kuralıyla ayrı olarak çalışmaya devam eder.
+Yayınlar ve açık işler mevcut MES durum dosyasına yazılır. Sunucu aynı durum dosyasıyla (`MES_WEB_OEE_RUNTIME_STATE_PATH`) açıldığında operatör, iş emri, başlangıç zamanı ve kullanılan kiosk sürümü korunur. Operatörün henüz tamamlamadığı adım girişleri aynı tarayıcı sekmesinde saklanır.
 
-### Kaplamadan konveyöre teslim denemesi
+### Bantlamadan konveyöre teslim denemesi
 
-Sunucuyu `MES_WEB_CONVEYOR_HANDOFF_ENABLED=1` ile başlat. Açık bir hat vardiyası, aktif iş emri ve kaplanmış en az bir kutuyla `/kaplama` ekranını aç.
+Sunucuyu `MES_WEB_CONVEYOR_HANDOFF_ENABLED=1` ile başlat. Açık bir hat vardiyası, aktif iş emri ve bantlanmış en az bir kutuyla eski `/kaplama` ekranını aç.
 
 1. **Konveyöre teslim et** düğmesi bir kutu için kayıt açar. Bu işlem makine komutu göndermez.
 2. Yalnız o kutuyu hatta ver. Hat yeni `QUEUE=ENQ` olayı gönderdiğinde, kutu ve ölçüm kimliğiyle operatör doğrulaması açılır. Bu kısıt, ilk denemede o anda hatta başka kutu verilmemesini gerektirir.
@@ -312,14 +312,13 @@ python -m unittest discover -s tests -p "test_mes_web_*.py"
 | `/mes-oturum` | Personel girişi. |
 | `/tablet-eslestir` | Tek kullanımlık kodla tabletin istasyona bağlanması. |
 
-Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresinden açılır. `MES_WEB_PORT=18780` ile `python -m mes_web` dokuz adresi tek uygulama olarak başlatır. Başka bir ana panel portu kullanılıyorsa istasyon portlarını `MES_WEB_STATION_PORTS_ENABLED=1` ile açabilirsiniz.
+Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresinden açılır. `MES_WEB_PORT=18780` ile `python -m mes_web` ana paneli ve aşağıdaki tabletleri tek uygulama olarak başlatır. Başka bir ana panel portu kullanılıyorsa istasyon portlarını `MES_WEB_STATION_PORTS_ENABLED=1` ile açabilirsiniz.
 
 | Port | İstasyon |
 |---|---|
 | `18781` | Bantlama |
 | `18782` | Paketleme |
 | `18783` | Giyotin |
-| `18784` | Kimyasal kaplama denemesi |
 | `18785` | Konveyör |
 | `18786` | Tekniker |
 | `18787` | Kalite |
@@ -331,7 +330,7 @@ Dağıtımda HTTPS kullanılır. `admin` için `MES_WEB_WORKSPACE_ADMIN_PASSWORD
 
 Üretim rotası `giyotin`, `bantlama`, `konveyor` ve `paketleme` kodlarını kullanır. Emir yoksa veya rota eksikse üretim işlemleri kapalıdır. Tabletler ve izleme ekranı ortak MES kayıtlarını okur. Malzeme operatörü boş kutu girişini aktif emre depo fiş numarasıyla kaydeder. Bantlama bir boş kutu ve uygun renkte iki doğrulanmış kesim tüketir.
 
-Üretim vardiyaları ve kiosk bilgileri `MES_WEB_OEE_RUNTIME_STATE_PATH` içindeki ortak durum dosyasına yazılır. Eski `MES_WEB_WORKSPACE_STATE_PATH` dosyası varsa vardiya ve şablon bilgileri ilk açılışta bu dosyadan okunur. Örnek akış ve kimyasal kaplama denemesi için izole bir ortamda `MES_WEB_WORKSPACE_DEMO_DATA=1` kullanılır.
+Üretim vardiyaları ve kiosk bilgileri `MES_WEB_OEE_RUNTIME_STATE_PATH` içindeki ortak durum dosyasına yazılır. Eski `MES_WEB_WORKSPACE_STATE_PATH` dosyası varsa vardiya ve şablon bilgileri ilk açılışta bu dosyadan okunur. Örnek akış için izole bir ortamda `MES_WEB_WORKSPACE_DEMO_DATA=1` kullanılır.
 
 ### Sistem Durumu ve Kamera Kayıtları
 

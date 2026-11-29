@@ -1412,7 +1412,7 @@ function renderWorkOrders(snapshot) {
         ${workOrders.manual_coating?.unit_supported ? `
           <p class="work-order-row-meta">
             ${cutting ? `<span>Giyotin ${formatNumber(cutting.cut_tapes)} / ${formatNumber(cutting.target_tapes)} bant parçası</span>
-              <span>Kaplamaya hazır ${formatNumber(cutting.available_boxes)} kutu</span>` : ""}
+              <span>Bantlamaya hazır ${formatNumber(cutting.available_boxes)} kutu</span>` : ""}
             <span>Bantlama ${formatNumber(workOrders.manual_coating.completed_qty)} / ${formatNumber(workOrders.manual_coating.target_qty)}${cutting ? " kutu" : ""}</span>
             ${workOrders.manual_coating.awaiting_handoff ? "<span>Hat teslimi bekleniyor</span>" : ""}
           </p>

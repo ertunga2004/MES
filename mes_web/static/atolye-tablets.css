@@ -9,6 +9,7 @@
   color-scheme: dark;
 }
 .station-page [hidden] { display: none !important; }
+.station-page[data-mode="tablet-view"] #tablet-container button:not(.conveyor-buttons button) { display: none; }
 .station-loading { padding: var(--station-inset); color: var(--muted); }
 
 .station-page .station-topbar {
@@ -75,6 +76,7 @@
 
 .tablet-station { padding: 20px var(--station-inset); }
 .station-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.station-shift-compact { width: min(100%, 27rem); margin-inline-start: auto; }
 .station-work { margin-top: 14px; }
 .station-controls[disabled] :is(.tablet-form input, .tablet-form textarea, .tablet-form select, .tablet-button):not([disabled]) {
   opacity: 1;

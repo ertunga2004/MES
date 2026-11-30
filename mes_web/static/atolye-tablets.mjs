@@ -1,4 +1,5 @@
 import { esc, duration, renderStepper } from './atolye-onizleme-core.js?v=6';
+import { conveyorControls, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=1';
 import { SAMPLE_MONITOR_DATA } from './atolye-onizleme-data.js';
 import {
   COLORS, OUTCOMES, BANTLAMA_STEPS, FAULT_STATUS, completedTapingSteps, restoreTapingProgress,
@@ -218,6 +219,12 @@ function measurementOptions(measurements) {
     `${row.measure_id} · Parça ${row.item_id} · ${COLORS[row.color]}`]), 'Ölçüm seçin');
 }
 
+function conveyorPanel(control, canCommand, orderKey) {
+  return panel('Konveyör kontrolü', conveyorControls(control, { canCommand, orderKey }), true);
+}
+
+const isConveyorCommand = action => action === 'conveyor-start' || action === 'conveyor-stop';
+
 function conveyor(state) {
   const handoff = state.boxes.filter(box => box.stage === 'handoff');
   const transit = state.boxes.filter(box => box.stage === 'transit');
@@ -350,6 +357,8 @@ function publishedTemplate(state, view) {
   const template = state.template;
   if (!template) return '';
   const { design, version } = template;
+  const features = design.features || {};
+  const order = state.orders[0];
   const values = state.templateRecord?.version === version ? state.templateRecord.values : [];
   const fields = design.steps.map((step, index) => {
     const name = `step-${index}`;
@@ -369,31 +378,46 @@ function publishedTemplate(state, view) {
     material: 'Malzeme', progress: 'İlerleme', extra: 'Ek bilgi', before: 'İşe başlamadan önce', after: 'İş bitiminde' };
   const detail = {
     instructions: design.instructions, before: design.before, after: design.after,
-    order: state.protocol4 ? (state.protocol4.order?.id ?? 'Aktif iş emri bekleniyor') : orderLabel(state.orders[0]), status: state.shift?.operator ?? 'Vardiya kapalı',
+    order: state.protocol4?.order?.id ?? (order ? orderLabel(order) : 'Aktif iş emri bekleniyor'),
+    status: state.shift?.operator ?? 'Vardiya kapalı',
     wip: state.wip?.map(area => `${area.name} ${area.occupied} / ${area.capacity}`).join(' · '),
     material: state.materials && colorEntries.map(([id, name]) => `${name} ${state.materials[id]}`).join(' · '),
-    timer: design.features.timer ? (state.shift ? `Vardiya başlangıcı ${new Date(state.shift.startedAt).toLocaleTimeString('tr-TR')}` : 'Vardiya kapalı') : '',
+    timer: features.timer ? (state.shift ? `Vardiya başlangıcı ${new Date(state.shift.startedAt).toLocaleTimeString('tr-TR')}` : 'Vardiya kapalı') : '',
     result: result || 'Sonuç bekleniyor', actions: 'İşlemler vardiya açıkken kullanılabilir.',
     downtime: state.faults ? `${state.faults.filter(item => item.status !== 'resolved').length} açık bildirim` : '',
-    progress: state.protocol4 ? (state.protocol4.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` : '') :
-      state.packed ? `${packedTotal(state)} / ${state.orders[0].qty} kutu` : `İş emri hedefi ${state.orders[0].qty} adet`,
-    extra: design.sections.map(item => `${item.title} · ${item.body}`).join('\n'),
+    progress: state.protocol4?.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` :
+      order ? (state.packed ? `${packedTotal(state)} / ${order.qty} kutu` : `İş emri hedefi ${order.qty} adet`) : '',
   };
-  const cards = design.cards.filter(card => card.visible);
+  const cards = design.cards.filter(card => card.visible
+    && (!['timer', 'progress', 'result'].includes(card.kind) || features[card.kind]));
+  const completedConveyor = view.station === 'konveyor'
+    ? state.boxes.filter(box => ['exited', 'packed'].includes(box.stage)).length : 0;
+  const cardContent = card => {
+    if (card.kind === 'extra') {
+      return design.sections.map(item => `<p><strong>${esc(item.title)}</strong><br>${esc(item.body)}</p>`).join('');
+    }
+    if (card.kind === 'progress' && card.source === 'fixed' && features.progress) {
+      const count = state.protocol4?.order?.completed ?? (state.packed ? packedTotal(state) : completedConveyor);
+      const { target, unit } = features.progress;
+      return `<p>${esc(`${count} / ${target} ${unit}`)}</p>`;
+    }
+    return detail[card.kind] ? `<p>${esc(detail[card.kind])}</p>` : '';
+  };
   const hasSteps = cards.some(card => card.kind === 'steps');
   const stepper = view.station === 'bantlama' && cards.some(card => card.kind === 'stepper')
     ? `<div data-bantlama-stepper>${tapingStepper(state, view)}</div>` : '';
   return `<section class="panel station-template"><div class="panel-head"><h3>${esc(design.title)}</h3>${pill(`Şablon sürümü ${version}`)}</div>
     ${design.instructions && !cards.some(card => card.kind === 'instructions') ? `<p>${esc(design.instructions)}</p>` : ''}
     <div class="station-template-grid layout-${design.layout}">${cards.map(card => `<section class="tablet-record size-${card.size}"><h4>${esc(card.title || defaults[card.kind] || card.kind)}</h4>
-      ${card.body ? `<p>${esc(card.body)}</p>` : ''}${card.kind === 'steps' ? checkForm : card.kind === 'stepper' ? stepper : detail[card.kind] ? `<p>${esc(detail[card.kind])}</p>` : ''}</section>`).join('')}
+      ${card.body ? `<p>${esc(card.body)}</p>` : ''}${card.kind === 'steps' ? checkForm : card.kind === 'stepper' ? stepper : cardContent(card)}</section>`).join('')}
     ${hasSteps || (stepper && !fields && !results) ? '' : `<section class="tablet-record size-full"><h4>Kontrol listesi</h4>${checkForm}</section>`}</div></section>`;
 }
 
-function shiftControls(state) {
+function shiftControls(state, readOnly) {
+  if (readOnly && !state.shift) return panel('Vardiya', blank('Vardiya kapalı.'), true);
   if (!state.shift) return panel('Vardiya', actionForm('shift-start', field('Operatör adı', 'operator', 'text', 'maxlength="80"'), 'Vardiyayı başlat', { primary: true }), true);
   return panel('Vardiya', `<div class="tablet-row"><strong>${esc(state.shift.operator)}</strong>${pill('Vardiya açık', 'green')}
-    ${actionForm('shift-end', '', 'Vardiyayı bitir', { disabled: Boolean(state.activeBox) })}</div>`, true);
+    ${readOnly ? '' : actionForm('shift-end', '', 'Vardiyayı bitir', { disabled: Boolean(state.activeBox) })}</div>`, true);
 }
 
 function assistance() {
@@ -411,14 +435,19 @@ function renderTabletStation(station, { readOnly, state, completed }) {
     ? `<div class="content-grid tablet-grid">${tapingStepsPanel(state, { ...view, readOnly: true },
       'Adımları işaretlemek için rotasında Bantlama bulunan aktif bir iş emri, açık vardiya ve başlatılmış kutu gerekir.')}</div>`
     : '';
+  const template = !unavailable || station === 'konveyor' ? publishedTemplate(state, view) : '';
+  const templateContent = unavailable && template ? `<fieldset class="station-controls" disabled>${template}</fieldset>` : template;
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
     <header class="tablet-station-heading"><h2 id="tablet-station-title">${area.title}</h2><p class="subtitle">${state.protocol4 ? 'İş emri ve Nano çevrim kontrolü' : area.subtitle}</p></header>
-    <fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${shiftControls(state)}</fieldset>
+    <fieldset class="station-controls${state.template?.design?.shiftPosition === 'compact' ? ' station-shift-compact' : ''}"${readOnly ? ' disabled' : ''}>${shiftControls(state, readOnly)}</fieldset>
+    ${state.conveyorControl ? `<div data-conveyor-panel>${conveyorPanel(state.conveyorControl, !readOnly || state.staffConveyorCommands, state.erpOrder?.key)}</div>` : ''}
     ${unavailable ? panel('İstasyon durumu', `<p role="status">${esc(unavailable.message)}</p>`) : ''}
     ${state.protocol4 && !unavailable ? `<p class="tablet-giyotin-status" data-giyotin-status role="status" aria-atomic="true">${giyotinModes[state.protocol4.mode]}</p>
       <fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
     <fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
-      ${state.protocol4 || unavailable || state.erpDelivery ? waitingSteps : area.render(state, view)}${unavailable ? '' : publishedTemplate(state, view)}${assistance()}
+      ${state.protocol4 || unavailable || state.erpDelivery ? waitingSteps : area.render(state, view)}
+      ${templateContent}
+      ${readOnly ? '' : assistance()}
     </fieldset>
     ${state.erpDelivery ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
   </section>`;
@@ -455,9 +484,12 @@ async function requestData(path, body) {
   return result;
 }
 
-function mountWorkspace(root, readOnly, lockedStation) {
+function mountWorkspace(root, mode, lockedStation) {
+  const monitoring = mode === 'monitor';
+  const canOperate = mode === 'tablet';
+  const readOnly = !canOperate;
   const initialStation = new URLSearchParams(location.search).get('istasyon');
-  let current = readOnly ? (Object.hasOwn(areas, initialStation) ? initialStation : 'bantlama') : lockedStation;
+  let current = monitoring ? (Object.hasOwn(areas, initialStation) ? initialStation : 'bantlama') : lockedStation;
   let data;
   let pending = 0;
   let reading = false;
@@ -465,29 +497,31 @@ function mountWorkspace(root, readOnly, lockedStation) {
   let tapingProgress = 0;
   let pendingCut;
   let queue = Promise.resolve();
-  const path = readOnly ? '/api/workspace/monitoring' : `/api/workspace/tablet/${lockedStation}`;
+  const path = monitoring ? '/api/workspace/monitoring' : `/api/workspace/tablet/${lockedStation}`;
 
-  root.innerHTML = `${readOnly ? `<div class="monitor-page-nav"><a class="tab-button" href="/">MES Kontrol Paneli</a><a class="tab-button" data-designer-link href="/atolye-onizleme" hidden>Kiosk Tasarımcı</a></div><div id="monitor-summary"></div>` : ''}
-    <div class="station-toolbar">${readOnly ? `<label class="station-picker" for="station-select">İstasyon
-      <select id="station-select">${Object.entries(areas).map(([id, area]) => `<option value="${id}"${id === current ? ' selected' : ''}>${area.title}</option>`).join('')}</select></label>
-      <span class="badge gray">Salt okunur izleme</span>` : ''}<p class="station-sample-note"><strong>Deneme ortamı</strong> · Örnek iş emirleri ve operatör girişleri</p></div>
+  root.innerHTML = `${monitoring ? `<div class="monitor-page-nav"><a class="tab-button" href="/">MES Kontrol Paneli</a><a class="tab-button" data-designer-link href="/atolye-onizleme" hidden>Kiosk Tasarımcı</a></div><div id="monitor-summary"></div>` : ''}
+    <div class="station-toolbar">${monitoring ? `<label class="station-picker" for="station-select">İstasyon
+      <select id="station-select">${Object.entries(areas).map(([id, area]) => `<option value="${id}"${id === current ? ' selected' : ''}>${area.title}</option>`).join('')}</select></label>` : ''}
+      ${readOnly ? '<span class="badge gray" data-tablet-permissions>Salt okunur izleme</span>' : ''}<p class="station-sample-note"><strong>Deneme ortamı</strong> · Örnek iş emirleri ve operatör girişleri</p></div>
     <p class="tablet-feedback" role="status" aria-live="polite" tabindex="-1"></p>
-    <div id="tablet-container"><p class="station-loading" role="status">İstasyon verisi yükleniyor…</p></div>${readOnly ? '<div id="monitor-records"></div>' : ''}`;
+    <div id="tablet-container"><p class="station-loading" role="status">İstasyon verisi yükleniyor…</p></div>${monitoring ? '<div id="monitor-records"></div>' : ''}`;
   const outlet = root.querySelector('#tablet-container');
   const feedback = root.querySelector('.tablet-feedback');
   const picker = root.querySelector('#station-select');
-  const stationState = () => readOnly ? data?.stations[current] : data;
+  const permissionBadge = root.querySelector('[data-tablet-permissions]');
+  const stationState = () => monitoring ? data?.stations[current] : data;
 
   function paint() {
     const board = stationState();
     if (!board) return;
+    if (permissionBadge) permissionBadge.textContent = board.staffConveyorCommands ? 'Konveyör komut yetkisi' : 'Salt okunur izleme';
     const sampleNote = root.querySelector('.station-sample-note');
     sampleNote.hidden = !board.demo || (Boolean(board.protocol4 || board.erpOrder) && !readOnly);
     if (current === 'bantlama') {
       tapingProgress = readOnly ? completedTapingSteps(board.activeBox) : restoreTapingProgress(board);
     }
     outlet.innerHTML = renderTabletStation(current, { readOnly, state: board, completed: tapingProgress });
-    if (readOnly) {
+    if (monitoring) {
       root.querySelector('#monitor-summary').innerHTML = monitoringSummary(data);
       root.querySelector('#monitor-records').innerHTML = monitoringRecords(data);
       root.querySelector('[data-designer-link]').hidden = !['admin', 'engineer'].includes(data.role);
@@ -501,20 +535,30 @@ function mountWorkspace(root, readOnly, lockedStation) {
 
   async function refresh() {
     const currentBoard = stationState();
-    if (reading || pending || (dirty && !currentBoard?.protocol4 && !currentBoard?.lineMeasurements)) return;
+    if (reading || pending) return;
     reading = true;
     try {
       const next = await requestData(path);
-      const nextBoard = readOnly ? next.stations[current] : next;
+      if (!monitoring && next.canOperate !== canOperate) {
+        location.reload();
+        return;
+      }
+      const nextBoard = monitoring ? next.stations[current] : next;
       const protocol = nextBoard?.protocol4;
       const deviceChanged = protocol && JSON.stringify(protocol) !== JSON.stringify(stationState()?.protocol4);
       const orderChanged = JSON.stringify(nextBoard?.erpOrder) !== JSON.stringify(stationState()?.erpOrder);
       const measurementsChanged = JSON.stringify(nextBoard?.lineMeasurements) !== JSON.stringify(stationState()?.lineMeasurements);
+      if (!pending && currentBoard?.conveyorControl && nextBoard.conveyorControl
+          && (orderChanged || nextBoard.staffConveyorCommands !== currentBoard.staffConveyorCommands
+            || JSON.stringify(nextBoard.conveyorControl) !== JSON.stringify(currentBoard.conveyorControl))) {
+        currentBoard.staffConveyorCommands = nextBoard.staffConveyorCommands;
+        updateConveyor(nextBoard.conveyorControl, nextBoard.erpOrder?.key);
+      }
       if (!pending && !dirty && (!data || next.revision !== data.revision || orderChanged || measurementsChanged
         || nextBoard?.emptyBoxesAvailable !== currentBoard?.emptyBoxesAvailable
         || nextBoard?.erpDelivery?.status !== currentBoard?.erpDelivery?.status
         || JSON.stringify(nextBoard?.materialOrder) !== JSON.stringify(currentBoard?.materialOrder)
-        || (readOnly && JSON.stringify(next.orders) !== JSON.stringify(data.orders))
+        || (monitoring && JSON.stringify(next.orders) !== JSON.stringify(data.orders))
         || nextBoard?.orderUnavailable?.code !== currentBoard?.orderUnavailable?.code)) {
         data = next;
         paint();
@@ -532,21 +576,42 @@ function mountWorkspace(root, readOnly, lockedStation) {
       } else if (!pending && deviceChanged) {
         const status = outlet.querySelector('[data-giyotin-status]');
         const panel = outlet.querySelector('[data-giyotin-panel]');
+        if (!status || !panel) return;
         if (status.textContent !== giyotinModes[protocol.mode]) status.textContent = giyotinModes[protocol.mode];
         const focused = panel.contains(document.activeElement) ? document.activeElement : null;
         const task = focused?.closest('form')?.dataset.task;
         if (task === 'giyotin-reconcile' && protocol.review?.id === focused.form.elements.reviewId.value) return;
-        if (readOnly) data.stations[current].protocol4 = protocol;
+        if (monitoring) data.stations[current].protocol4 = protocol;
         else data.protocol4 = protocol;
         panel.innerHTML = protocolCutting(protocol);
         if (task) panel.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
       }
     } catch (error) {
-      if (error.status === 401) location.replace(readOnly ? '/mes-oturum' : '/tablet-eslestir');
+      if (error.status === 401 && monitoring) location.replace('/mes-oturum');
+      else if ([401, 403].includes(error.status)) {
+        data = undefined;
+        dirty = false;
+        outlet.replaceChildren();
+        notify(error.message, 'error');
+      }
       else if (!data) notify(error.message, 'error');
+      else if (!pending && currentBoard?.conveyorControl) {
+        updateConveyor({ enabled: false, startReason: 'MES bağlantısı kesildi.' });
+      }
     } finally {
       reading = false;
     }
+  }
+
+  function updateConveyor(control, orderKey) {
+    const board = stationState();
+    const section = outlet.querySelector('[data-conveyor-panel]');
+    if (!section || !board?.conveyorControl) return;
+    const task = section.contains(document.activeElement) ? document.activeElement.closest('form')?.dataset.task : null;
+    board.conveyorControl = control;
+    if (permissionBadge) permissionBadge.textContent = board.staffConveyorCommands ? 'Konveyör komut yetkisi' : 'Salt okunur izleme';
+    section.innerHTML = conveyorPanel(control, !readOnly || board.staffConveyorCommands, orderKey);
+    if (task) section.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
   }
 
   picker?.addEventListener('change', () => {
@@ -573,6 +638,7 @@ function mountWorkspace(root, readOnly, lockedStation) {
 
   function submit(action, fields, form) {
     const button = form?.querySelector('button');
+    const lineCommand = isConveyorCommand(action);
     if (button?.disabled || button?.hidden || (pending && ['step', 'finish', 'cut'].includes(action))) return;
     if (stationState()?.erpOrder && ['cut', 'start', 'step', 'pause', 'resume', 'finish', 'match', 'pack', 'park', 'seal', 'retry-erp'].includes(action)) {
       fields.orderKey = stationState().erpOrder.key;
@@ -600,8 +666,19 @@ function mountWorkspace(root, readOnly, lockedStation) {
     pending += 1;
     queue = queue.then(async () => {
       try {
+        if (lineCommand && stationState()?.staffConveyorCommands) {
+          const next = await requestStaffConveyorCommand(action.slice('conveyor-'.length), fields.orderKey);
+          updateConveyor(next.conveyor.control, next.conveyor.orderKey);
+          notify(next.conveyor.control.pending ? '' : next.message, 'success');
+          return;
+        }
         const next = await requestData(`${path}/actions`, { action, fields });
         if (action === 'cut') pendingCut = undefined;
+        if (lineCommand) {
+          updateConveyor(next.board.conveyorControl, next.board.erpOrder?.key);
+          notify(next.board.conveyorControl.pending ? '' : next.message, 'success');
+          return;
+        }
         data = next.board;
         if (action === 'step') {
           tapingProgress = restoreTapingProgress(data);
@@ -643,21 +720,21 @@ function mountWorkspace(root, readOnly, lockedStation) {
       }
       if (input.matches('[name="outcome"]') && current === 'bantlama') updateTapingControls();
     });
-    outlet.addEventListener('submit', event => {
-      const form = event.target.closest('form[data-task]');
-      if (!form) return;
-      event.preventDefault();
-      const fields = Object.fromEntries(new FormData(form));
-      if (current === 'bantlama' && stationState()?.activeBox) fields.activeBoxId = stationState().activeBox.id;
-      if (form.dataset.task === 'step') {
-        fields.index = tapingProgress;
-        fields.checked = true;
-      }
-      submit(form.dataset.task, fields, form);
-    });
-  } else {
-    outlet.addEventListener('submit', event => event.preventDefault());
   }
+  outlet.addEventListener('submit', event => {
+    const form = event.target.closest('form[data-task]');
+    if (!form) return;
+    event.preventDefault();
+    const action = form.dataset.task;
+    if (readOnly && !(isConveyorCommand(action) && stationState()?.staffConveyorCommands)) return;
+    const fields = Object.fromEntries(new FormData(form));
+    if (current === 'bantlama' && stationState()?.activeBox) fields.activeBoxId = stationState().activeBox.id;
+    if (action === 'step') {
+      fields.index = tapingProgress;
+      fields.checked = true;
+    }
+    submit(action, fields, form);
+  });
 
   setInterval(() => {
     const clock = outlet.querySelector('[data-taping-clock]');
@@ -669,4 +746,4 @@ function mountWorkspace(root, readOnly, lockedStation) {
 }
 
 const stationRoot = document.getElementById('station-workspace');
-if (stationRoot) mountWorkspace(stationRoot, document.body.dataset.mode === 'monitor', document.body.dataset.station);
+if (stationRoot) mountWorkspace(stationRoot, document.body.dataset.mode, document.body.dataset.station);

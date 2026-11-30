@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from .config import AppConfig
+from .conveyor_control import ConveyorControl
 from .oee_state import OeeRuntimeStateManager
 from .parsers import parse_mega_event_from_log
 from .store import DashboardStore, utc_now_text
@@ -31,6 +32,7 @@ class MqttIngestClient:
         self.client: Any | None = None
         self.connected = False
         self.giyotin = None
+        self.conveyor = ConveyorControl(config, self.publish_command)
 
     def _record_work_order_state(self, received_at: str) -> None:
         if self.excel_sink is None or self.oee_state_manager is None:
@@ -55,6 +57,9 @@ class MqttIngestClient:
                 self.store.report_journal_error()
 
     def start(self) -> bool:
+        if self.config.mqtt_username and self.config.mqtt_uses_legacy_public_broker:
+            self.store.set_mqtt_connection(False)
+            return False
         try:
             import paho.mqtt.client as mqtt
         except ModuleNotFoundError:
@@ -72,6 +77,8 @@ class MqttIngestClient:
             self.client = mqtt.Client(client_id=self.config.mqtt_client_id)
 
         self.client.enable_logger()
+        if self.config.mqtt_username:
+            self.client.username_pw_set(self.config.mqtt_username, self.config.mqtt_password)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
@@ -87,12 +94,14 @@ class MqttIngestClient:
         finally:
             self.client.loop_stop()
             self.connected = False
+            self.conveyor.broker_connection(False)
             self.store.set_mqtt_connection(False)
 
     def _on_connect(self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any = None) -> None:
         del userdata, flags, properties
         success = getattr(reason_code, "value", reason_code) == 0
         self.connected = bool(success)
+        self.conveyor.broker_connection(self.connected)
         self.store.set_mqtt_connection(self.connected)
         if not self.connected:
             return
@@ -114,7 +123,9 @@ class MqttIngestClient:
     ) -> None:
         del client, userdata, disconnect_flags, reason_code, properties
         self.connected = False
+        self.conveyor.broker_connection(False)
         self.store.set_mqtt_connection(False)
+        self.store.clear_heartbeat(self.config.module_id)
         if self.giyotin is not None:
             self.giyotin.disconnect()
 
@@ -137,12 +148,16 @@ class MqttIngestClient:
             return
 
         stamp = utc_now_text()
+        retained = bool(getattr(message, "retain", False))
         if topic == topics["status"]:
+            if not retained:
+                self.conveyor.receive_mega(payload, status=True)
             self.store.apply_status_line(module_id, payload, received_at=stamp)
             return
         if topic == topics["logs"]:
-            if getattr(message, "retain", False):
+            if retained:
                 return
+            self.conveyor.receive_mega(payload, status=False)
             self.store.apply_log_line(module_id, payload, topic=topic, received_at=stamp)
             if self.excel_sink is not None:
                 self.excel_sink.record_mega_log(payload, stamp)
@@ -152,7 +167,13 @@ class MqttIngestClient:
                 self._link_camera_output(payload)
             return
         if topic == topics["heartbeat"]:
-            self.store.apply_heartbeat(module_id, received_at=stamp)
+            heartbeat = payload.strip().lower()
+            if not retained:
+                self.conveyor.heartbeat(heartbeat)
+                if heartbeat == "offline":
+                    self.store.clear_heartbeat(module_id)
+                elif heartbeat in {"boot", "ok", "online"}:
+                    self.store.apply_heartbeat(module_id, received_at=stamp)
             return
         if topic == topics["bridge_status"]:
             self.store.apply_bridge_status(module_id, payload, received_at=stamp)

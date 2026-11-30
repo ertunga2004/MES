@@ -2,9 +2,10 @@
 
 import base64
 from collections import deque
-import hashlib
 import hmac
+from ipaddress import ip_address, ip_network
 import json
+import logging
 import os
 import secrets
 from threading import Lock
@@ -29,12 +30,15 @@ STAFF = {'admin', 'engineer', 'supervisor'}
 DESIGNERS = {'admin', 'engineer'}
 LOOPBACK = {'127.0.0.1', '::1', 'localhost'}
 COOKIE = 'mes_workspace'
+DIRECT_STATION = 'mes.direct_station'
 RELEASE_ROUTE_PATH = '/api/mes/work-orders/release-route'
 TABLET_ASSETS = {
     '/static/kiosk.css', '/static/styles.css', '/static/atolye-tablets.css',
     '/static/atolye-tablets.mjs', '/static/atolye-tablet-state.mjs',
-    '/static/atolye-onizleme-core.js', '/static/atolye-onizleme-data.js', '/static/mes-workspace-auth.mjs',
+    '/static/atolye-onizleme-core.js', '/static/atolye-onizleme-data.js',
+    '/static/conveyor-controls.mjs', '/static/conveyor-controls.css',
 }
+logger = logging.getLogger(__name__)
 
 
 def workspace_url(tab):
@@ -68,6 +72,41 @@ def decode(data):
     return base64.urlsafe_b64decode(data + '=' * (-len(data) % 4))
 
 
+def tablet_ip(value):
+    address = ip_address(value)
+    return getattr(address, 'ipv4_mapped', None) or address
+
+
+def registered_tablets():
+    try:
+        configured = json.loads(os.environ.get('MES_WEB_WORKSPACE_TABLET_IPS', '{}'))
+        if not isinstance(configured, dict):
+            raise ValueError
+        devices = {}
+        for station, values in configured.items():
+            if station not in STATION_PORTS or not isinstance(values, list):
+                raise ValueError
+            for value in values:
+                if not isinstance(value, str):
+                    raise ValueError
+                address = tablet_ip(value)
+                if devices.setdefault(address, station) != station:
+                    raise ValueError
+        return devices
+    except ValueError:
+        logger.warning('MES_WEB_WORKSPACE_TABLET_IPS geçersiz. Tablet IP yetkileri kapatıldı.')
+        return {}
+
+
+def tablet_view_networks():
+    try:
+        return tuple(ip_network(value.strip()) for value in
+                     os.environ.get('MES_WEB_WORKSPACE_TABLET_VIEW_NETWORKS', '').split(',') if value.strip())
+    except ValueError:
+        logger.warning('MES_WEB_WORKSPACE_TABLET_VIEW_NETWORKS geçersiz. Ağ üzerinden tablet görüntüleme kapatıldı.')
+        return ()
+
+
 class WorkspaceAccess:
     def __init__(self, engineer_password):
         self.users = {
@@ -81,12 +120,13 @@ class WorkspaceAccess:
         self.secured = configured_staff or (mode != '0' and not self.preview)
         secret = os.environ.get('MES_WEB_WORKSPACE_SESSION_SECRET')
         self.secret = secret.encode() if secret else secrets.token_bytes(32)
-        self.invites = {}
+        self.tablet_devices = registered_tablets()
+        self.tablet_networks = tablet_view_networks()
         self.attempts = {}
         self.lock = Lock()
 
-    def token(self, role, station='', lifetime=8 * 60 * 60):
-        body = encode(json.dumps({'role': role, 'bound_station_id': station, 'exp': int(time.time()) + lifetime},
+    def token(self, role, lifetime=8 * 60 * 60):
+        body = encode(json.dumps({'role': role, 'exp': int(time.time()) + lifetime},
                                  separators=(',', ':')).encode())
         signature = encode(hmac.digest(self.secret, body.encode(), 'sha256'))
         return f'{body}.{signature}'
@@ -98,11 +138,8 @@ class WorkspaceAccess:
                 body, signature = raw.split('.', 1)
                 if hmac.compare_digest(hmac.digest(self.secret, body.encode(), 'sha256'), decode(signature)):
                     claims = json.loads(decode(body))
-                    if claims['exp'] > time.time() and (
-                        claims['role'] != 'tablet' or claims.get('bound_station_id') in STATIONS
-                    ):
+                    if claims['exp'] > time.time() and claims['role'] in STAFF:
                         return claims
-                # Expired cookies and tablets paired to a removed station fail closed on the preview host too.
                 return {'role': 'invalid', 'bound_station_id': ''}
             except (ValueError, KeyError, TypeError):
                 return {'role': 'invalid', 'bound_station_id': ''}
@@ -116,20 +153,39 @@ class WorkspaceAccess:
             raise HTTPException(401 if identity['role'] in {'anonymous', 'invalid'} else 403, 'Bu çalışma alanına erişim izniniz yok.')
         return identity
 
-    def tablet(self, connection, station):
+    def tablet(self, connection, station, *, write=True):
         if station not in STATIONS:
             raise HTTPException(404, 'İstasyon bulunamadı.')
-        identity = self.authorize(connection, {'admin', 'tablet'})
-        if identity['role'] == 'tablet' and identity['bound_station_id'] != station:
-            raise HTTPException(403, 'Tablet başka bir istasyona bağlı.')
-        return identity
+        station_port = listener_station(connection)
+        if station_port and station_port != station:
+            raise HTTPException(403, 'Bu port yalnız kendi istasyonuna hizmet verir.')
+        identity = self.identity(connection)
+        role = identity['role']
+        if role == 'admin':
+            return {**identity, 'canOperate': True}
+        if role in STAFF:
+            if not write:
+                return {**identity, 'canOperate': False}
+            raise HTTPException(403, 'Bu oturum tablet ekranını yalnızca görüntüleyebilir.')
+        if station_port == station and connection.scope.get(DIRECT_STATION) and connection.client:
+            try:
+                address = tablet_ip(connection.client.host)
+            except ValueError:
+                address = None
+            if self.tablet_devices.get(address) == station:
+                return {'role': 'tablet', 'bound_station_id': station, 'canOperate': True}
+            if address is not None and any(address in network for network in self.tablet_networks):
+                if not write:
+                    return {'role': 'viewer', 'canOperate': False}
+                raise HTTPException(403, 'Bu cihaz tablet ekranını yalnızca görüntüleyebilir.')
+        raise HTTPException(403 if station_port else 401, 'Bu tablet ekranına erişim izniniz yok.')
 
-    def attempt(self, connection, purpose):
+    def attempt(self, connection):
         peer = connection.client.host if connection.client else ''
         now = time.monotonic()
         with self.lock:
             self.attempts = {key: entries for key, entries in self.attempts.items() if entries[-1] > now - 60}
-            entries = self.attempts.setdefault((purpose, peer), deque())
+            entries = self.attempts.setdefault(peer, deque())
             while entries and entries[0] <= now - 60:
                 entries.popleft()
             if len(entries) >= 12:
@@ -137,35 +193,11 @@ class WorkspaceAccess:
             entries.append(now)
 
     def login(self, connection, username, password):
-        self.attempt(connection, 'login')
+        self.attempt(connection)
         role, expected = self.users.get(username, ('', ''))
         if not expected or not hmac.compare_digest(expected.encode(), password.encode()):
             raise HTTPException(401, 'Kullanıcı adı veya parola geçersiz.')
         return self.token(role)
-
-    def invite(self, station):
-        if station not in STATIONS:
-            raise HTTPException(404, 'İstasyon bulunamadı.')
-        code = secrets.token_urlsafe(18)
-        now = time.monotonic()
-        with self.lock:
-            self.invites = {key: value for key, value in self.invites.items() if value[1] > now and value[0] != station}
-            self.invites[hashlib.sha256(code.encode()).digest()] = (station, now + 600)
-        return code
-
-    def pair(self, connection, code):
-        self.attempt(connection, 'pair')
-        expected_station = listener_station(connection)
-        key = hashlib.sha256(code.strip().encode()).digest()
-        with self.lock:
-            row = self.invites.get(key)
-            if not row or row[1] <= time.monotonic():
-                raise HTTPException(400, 'Eşleştirme kodu geçersiz veya süresi dolmuş.')
-            station = row[0]
-            if expected_station and station != expected_station:
-                raise HTTPException(403, 'Bu kod başka bir istasyon portuna ait.')
-            del self.invites[key]
-        return station, self.token('tablet', station, lifetime=30 * 24 * 60 * 60)
 
     def set_cookie(self, response, connection, token, lifetime):
         response.set_cookie(COOKIE, token, max_age=lifetime, httponly=True, samesite='strict',
@@ -181,26 +213,23 @@ class WorkspaceBoundary:
         if scope['type'] not in {'http', 'websocket'}:
             return await self.app(scope, receive, send)
         connection = HTTPConnection(scope)
-        identity = self.access.identity(connection)
-        role = identity['role']
+        role = self.access.identity(connection)['role']
         path = connection.url.path
         station_port = listener_station(connection)
         if scope['type'] == 'websocket':
-            if station_port or role == 'tablet' or (self.access.secured and role not in STAFF):
+            if station_port or (self.access.secured and role not in STAFF):
                 return await send({'type': 'websocket.close', 'code': 1008})
             return await self.app(scope, receive, send)
 
         method = scope['method']
         if station_port:
-            if role == 'tablet' and identity['bound_station_id'] != station_port:
-                return await JSONResponse({'detail': 'Tablet başka bir istasyona bağlı.'}, status_code=403)(scope, receive, send)
             read_paths = TABLET_ASSETS | {'/tablet-eslestir', '/health', '/favicon.ico'}
             is_station_view = requested_station(connection) == station_port or (path == '/' and not connection.query_params.get('tab'))
             station_api = f'/api/workspace/tablet/{station_port}'
             allowed = (
                 method in {'GET', 'HEAD'} and (is_station_view or path in read_paths)
                 or method == 'GET' and path == station_api
-                or method == 'POST' and path in {f'{station_api}/actions', '/api/workspace/pair'}
+                or method == 'POST' and path == f'{station_api}/actions'
             )
             if not allowed:
                 return await JSONResponse({'detail': 'Bu port yalnız kendi istasyonuna hizmet verir.'}, status_code=403)(scope, receive, send)
@@ -209,21 +238,13 @@ class WorkspaceBoundary:
         if self.access.secured and path.casefold() == '/static/index.html':
             return await JSONResponse({'detail': 'Sayfa bulunamadı.'}, status_code=404)(scope, receive, send)
         station = requested_station(connection)
-        if role == 'tablet':
-            bound = identity['bound_station_id']
-            allowed = (
-                method in {'GET', 'HEAD'} and (station == bound or path in TABLET_ASSETS or path == '/favicon.ico')
-                or method == 'GET' and path == f'/api/workspace/tablet/{bound}'
-                or method == 'POST' and path == f'/api/workspace/tablet/{bound}/actions'
-            )
-            if not allowed:
-                return await JSONResponse({'detail': 'Tablet yalnız kendi istasyonuna erişebilir.'}, status_code=403)(scope, receive, send)
-        elif method == 'POST' and path == RELEASE_ROUTE_PATH:
+        if method == 'POST' and path == RELEASE_ROUTE_PATH:
             # The route performs its own machine-to-machine authentication.
             return await self.app(scope, receive, send)
         elif self.access.secured and not (
             path.startswith('/static/') or path in {'/health', '/favicon.ico', '/mes-oturum', '/tablet-eslestir'}
             or path.startswith('/api/workspace/') or station is not None
+            or (method == 'GET' and path in {'/designer', '/atolye-onizleme'})
         ):
             if role not in STAFF:
                 response = RedirectResponse('/mes-oturum', status_code=303) if method == 'GET' and path == '/' else JSONResponse({'detail': 'Oturum açın.'}, status_code=401)

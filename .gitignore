@@ -20,3 +20,6 @@ desktop.ini
 logs/
 Node-red/
 *.bak.xlsx
+
+# Site credentials for the conveyor ESP32
+CPP/conveyor_mqtt_site.h

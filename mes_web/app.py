@@ -31,7 +31,7 @@ from .plant_projection import equipment
 from .runtime import RuntimeService, SnapshotHub
 from .store import DashboardStore, parse_iso_text, utc_now_text
 from .station_access import DESIGNERS, RELEASE_ROUTE_PATH, listener_station, workspace_url
-from .station_workspace import StationWorkspace
+from .station_workspace import StationWorkspace, json_write
 from .telemetry_journal import LOCAL_TIME, filter_query
 from .windows_asyncio import install_windows_connection_reset_filter
 
@@ -760,7 +760,8 @@ def create_app() -> FastAPI:
 
     publish_giyotin = runtime_service.mqtt_client.publish_giyotin if config.giyotin_protocol4_enabled else None
     workspace = StationWorkspace(app, static_dir, config, oee_state_manager, publish_giyotin,
-                                 record_physical_station_state, record_packing_closure)
+                                 record_physical_station_state, record_packing_closure,
+                                 conveyor=getattr(getattr(runtime_service, "mqtt_client", None), "conveyor", None))
 
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:
         if workspace.giyotin is not None:
@@ -1086,7 +1087,7 @@ def create_app() -> FastAPI:
     async def legacy_tablet(request: Request, istasyon: str | None = None) -> Response:
         if istasyon is None:
             return RedirectResponse('/', headers={"Cache-Control": "no-store"})
-        workspace.access.tablet(request, istasyon)
+        workspace.access.tablet(request, istasyon, write=False)
         return RedirectResponse(workspace_url(f'operations/{istasyon}'), headers={"Cache-Control": "no-store"})
 
     @app.get("/calisan-izleme")
@@ -1644,30 +1645,20 @@ def create_app() -> FastAPI:
         }
 
     @app.post("/api/modules/{module_id}/kiosk/system/start")
-    async def kiosk_system_start(module_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def kiosk_system_start(module_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
         _ensure_module(module_id)
+        json_write(request)
         actor = _resolve_kiosk_actor(payload)
-        permissions = store.command_permissions()
-        if "start" not in set(permissions.get("allowed_presets") or []):
-            raise HTTPException(status_code=400, detail="UNKNOWN_PRESET_COMMAND")
-        if not bool(permissions.get("publish_enabled")):
-            raise HTTPException(status_code=409, detail="COMMAND_PUBLISH_DISABLED")
-        try:
-            runtime_service.mqtt_client.publish_command("start")
-        except RuntimeError as exc:
-            detail = str(exc)
-            status_code = 503 if detail.startswith("MQTT_") else 500
-            raise HTTPException(status_code=status_code, detail=detail) from exc
-        stamp = utc_now_text()
-        store.append_system_log(
-            module_id,
-            f"SYSTEM|KIOSK|SYSTEM_START|DEVICE={actor['device_id']}|OPERATOR={actor['operator_code'] or actor['operator_id']}",
-            topic="local/kiosk",
-            received_at=stamp,
-        )
+        message, dispatch = await run_in_threadpool(workspace.conveyor_action, request, "start")
+        if dispatch == "sent":
+            store.append_system_log(
+                module_id,
+                f"SYSTEM|KIOSK|SYSTEM_START|DEVICE={actor['device_id']}|OPERATOR={actor['operator_code'] or actor['operator_id']}",
+                topic="local/kiosk",
+            )
         return {
             "status": "accepted",
-            "summary": "Sistem start komutu gonderildi.",
+            "summary": message,
         }
 
     @app.post("/api/modules/{module_id}/kiosk/work-orders/start")
@@ -1820,13 +1811,13 @@ def create_app() -> FastAPI:
         }
 
     @app.post("/api/modules/{module_id}/commands")
-    async def publish_command(module_id: str, payload: dict[str, str]) -> dict[str, str]:
+    async def publish_command(module_id: str, payload: dict[str, str], request: Request) -> dict[str, str]:
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
         kind = str(payload.get("kind") or "").strip().lower()
         value = str(payload.get("value") or "").strip()
-        if kind not in {"preset", "manual"} or not value:
+        if kind not in {"preset", "manual"} or not value or any(char in value for char in "\r\n\0"):
             raise HTTPException(status_code=400, detail="INVALID_COMMAND_PAYLOAD")
 
         permissions = store.command_permissions()
@@ -1836,6 +1827,11 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail="COMMAND_PUBLISH_DISABLED")
         if kind == "manual" and not permissions["manual_command_enabled"]:
             raise HTTPException(status_code=409, detail="MANUAL_COMMAND_DISABLED")
+
+        if value.lower() in {"start", "stop"}:
+            json_write(request)
+            await run_in_threadpool(workspace.conveyor_action, request, value.lower())
+            return {"status": "accepted", "kind": kind, "value": value, "dispatch": "mqtt"}
 
         if is_local_only_command(kind, value):
             stamp = utc_now_text()

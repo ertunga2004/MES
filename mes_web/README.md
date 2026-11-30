@@ -308,11 +308,10 @@ python -m unittest discover -s tests -p "test_mes_web_*.py"
 
 | Adres | Erişim |
 |---|---|
-| `/?module=konveyor_main&tab=operations/bantlama` | Bantlama’ya eşleşmiş tablet veya admin. `bantlama` yerine diğer istasyon kodları kullanılabilir. |
-| `/?module=konveyor_main&tab=monitoring` | Şef, mühendis ve admin. İstasyon bilgileri salt okunur. |
+| `/operations/bantlama` | Ana panel adresinde yönetici işlem yapabilir. Mühendis ve şef salt okunur açar. `bantlama` yerine diğer istasyon kodları kullanılabilir. |
+| `/?module=konveyor_main&tab=monitoring` | Şef, mühendis ve admin. Konveyör kartından Başlat ve Durdur komutları verilebilir. Diğer kartlar salt okunur. |
 | `/atolye-onizleme` | Mühendis ve admin. İstasyon şablonları tasarlanır ve yayınlanır. |
 | `/mes-oturum` | Personel girişi. |
-| `/tablet-eslestir` | Tek kullanımlık kodla tabletin istasyona bağlanması. |
 
 Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresinden açılır. `MES_WEB_PORT=18780` ile `python -m mes_web` ana paneli ve aşağıdaki tabletleri tek uygulama olarak başlatır. Başka bir ana panel portu kullanılıyorsa istasyon portlarını `MES_WEB_STATION_PORTS_ENABLED=1` ile açabilirsiniz.
 
@@ -326,9 +325,16 @@ Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresin
 | `18787` | Kalite |
 | `18788` | Malzeme |
 
-Admin, Kiosk Tasarımcı’dan bir istasyon için kod oluşturur. Tablette MES sunucusunun ilgili portundaki `/tablet-eslestir` adresi açılır ve kod girilir. Kod 10 dakika kullanılabilir. Eşleşme 30 günlük, HttpOnly ve istasyon kimliği imzalı bir çerezle korunur. Her istasyon portu kendi ekranını ve işlem API’sini açar. Tablete diğer istasyonlar ve yönetim yolları sunucudan `403` döndürür. Tablet bilgisayarında tam ekran tarayıcı ve işletim sistemi kilidi cihazın kiosk ayarlarıyla sağlanır.
+Tabletlerin IP adreslerini DHCP rezervasyonuyla sabitleyin. MES başlatıcısını çalıştıran ortamda `MES_WEB_WORKSPACE_TABLET_IPS` değişkenine istasyon kodu ve IP listesi içeren JSON verin. `MES_WEB_WORKSPACE_TABLET_VIEW_NETWORKS` değişkeninde diğer cihazların salt okunur erişebileceği ağları virgülle ayrılmış CIDR olarak tanımlayın. Aşağıdaki IP’leri ve ağ adresini atölyedeki değerlerle değiştirin.
 
-Dağıtımda HTTPS kullanılır. `admin` için `MES_WEB_WORKSPACE_ADMIN_PASSWORD`, `sef` için `MES_WEB_WORKSPACE_SUPERVISOR_PASSWORD`, `muhendis` için mevcut `MES_WEB_KIOSK_DESIGN_PASSWORD` kullanılır. `MES_WEB_WORKSPACE_SESSION_SECRET` yeniden başlatmalar arasında oturum imzasını korur. Eşleştirme kodu, üretildiği sunucu sürecinde kullanılır.
+```powershell
+$env:MES_WEB_WORKSPACE_TABLET_IPS = '{"bantlama":["192.168.20.31"],"konveyor":["192.168.20.35"]}'
+$env:MES_WEB_WORKSPACE_TABLET_VIEW_NETWORKS = '192.168.20.0/24'
+```
+
+Tablette doğrudan MES sunucusunun ilgili istasyon portunu açın. Cihaz yetkisi yerel TCP bağlantısının kaynak IP’sinden belirlenir. İstasyon portlarını atölye ağıyla sınırlandırın ve bu portlara ters vekilin IP’sini tablet olarak kaydetmeyin. Tablet listesi boşsa veya geçersizse cihaz üzerinden işlem yetkisi verilmez. Çalışan İzleme’nin ayrıntı ekranlarındaki **Tablet ekranını aç** bağlantıları ana paneldeki mevcut personel oturumunu kullanır. Konveyör tabletini bu bağlantıyla açan şef ve mühendis Başlat ve Durdur’u kullanabilir. Vardiya ve üretim kayıtları için mevcut tablet yetkileri uygulanır.
+
+Ana paneli HTTPS üzerinden sunun. `admin` için `MES_WEB_WORKSPACE_ADMIN_PASSWORD`, `sef` için `MES_WEB_WORKSPACE_SUPERVISOR_PASSWORD`, `muhendis` için mevcut `MES_WEB_KIOSK_DESIGN_PASSWORD` kullanılır. `MES_WEB_WORKSPACE_SESSION_SECRET` yeniden başlatmalar arasında oturum imzasını korur.
 
 Üretim rotası `giyotin`, `bantlama`, `konveyor` ve `paketleme` kodlarını kullanır. Emir yoksa veya rota eksikse üretim işlemleri kapalıdır. Tabletler ve izleme ekranı ortak MES kayıtlarını okur. Malzeme operatörü boş kutu girişini aktif emre depo fiş numarasıyla kaydeder. Bantlama bir boş kutu ve uygun renkte iki doğrulanmış kesim tüketir.
 

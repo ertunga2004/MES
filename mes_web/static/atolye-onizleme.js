@@ -51,13 +51,17 @@ function feedback(message) {
   document.getElementById('designer-feedback').textContent = message;
 }
 
+function addDesignCard(design, kind) {
+  if (!design.cards.some(card => card.kind === kind)) {
+    design.cards.push(KioskRenderer.makeCard(kind));
+  }
+}
+
 async function initDesignerTab() {
   renderTemplateSelector();
   try {
-    const [templates, user] = await Promise.all([workspaceRequest('templates'), workspaceRequest('identity')]);
-    state.designer.templates = templates;
+    state.designer.templates = await workspaceRequest('templates');
     loadKiosk('bantlama');
-    if (user.role === 'admin') bindPairForm();
   } catch (error) {
     feedback(error.message);
   }
@@ -185,18 +189,16 @@ function renderEditor(design) {
       </div>
       <div class="kiosk-feature-question">
         <label><input type="checkbox" name="feature-progress" ${progress ? 'checked' : ''}> Üretim sayacı</label>
-        ${progress ? `
-        <div class="kiosk-feature-settings">
-          <label>Hedef adet<input name="progress-target" type="number" min="1" value="${esc(progress.target)}"></label>
-          <label>Birim<input name="progress-unit" value="${esc(progress.unit)}" placeholder="adet"></label>
-        </div>` : ''}
+        <fieldset class="kiosk-feature-settings"${progress ? '' : ' hidden disabled'}>
+          <label>Hedef adet<input name="progress-target" type="number" min="1" max="1000000" value="${esc(progress?.target ?? 50)}" required></label>
+          <label>Birim<input name="progress-unit" value="${esc(progress?.unit || 'adet')}" maxlength="32" required></label>
+        </fieldset>
       </div>
       <div class="kiosk-feature-question">
         <label><input type="checkbox" name="feature-result" ${result ? 'checked' : ''}> İş sonucu</label>
-        ${result ? `
-        <div class="kiosk-feature-settings">
-          <label>Sonuç seçenekleri<textarea name="result-options" rows="3">${esc(result.join('\n'))}</textarea></label>
-        </div>` : ''}
+        <fieldset class="kiosk-feature-settings"${result ? '' : ' hidden disabled'}>
+          <label>Sonuç seçenekleri<textarea name="result-options" rows="3" placeholder="Her satıra bir seçenek" required>${esc(result?.join('\n') || '')}</textarea></label>
+        </fieldset>
       </div>
     </section>
 
@@ -224,7 +226,7 @@ function renderEditor(design) {
 
       <h4>Kartlar</h4>
       <div id="cards-container">
-        ${design.cards.map((card, idx) => renderCardEditor(card, idx)).join('')}
+        ${design.cards.map(renderCardEditor).join('')}
       </div>
       <div class="kiosk-design-details">
         <label>Kart ekle
@@ -245,7 +247,7 @@ function renderEditor(design) {
       <button type="button" class="button" data-action="add-step">${KioskRenderer.stepTypes.check} Adım ekle</button>
     </div>
     <div id="steps-container">
-      ${design.steps.map((step, idx) => renderStepEditor(step, idx)).join('')}
+      ${design.steps.map(renderStepEditor).join('')}
     </div>
 
     <label>İş bitiminde<textarea name="after" rows="2" maxlength="1500" placeholder="İş tamamlanınca operatör ne yapsın?">${esc(design.after)}</textarea></label>
@@ -270,7 +272,7 @@ function renderEditor(design) {
   renderPreview(design);
 }
 
-function renderCardEditor(card, idx) {
+function renderCardEditor(card, idx, cards) {
   const [, min, allowed] = KioskRenderer.cardTypes[card.kind];
   return `
     <fieldset class="kiosk-step-editor" data-card-index="${idx}" data-card-kind="${card.kind}">
@@ -291,15 +293,15 @@ function renderCardEditor(card, idx) {
       <label>Açıklama<textarea name="card-body" rows="2" maxlength="1500">${esc(card.body)}</textarea></label>
       <div class="kiosk-actions">
         <label class="check-label"><input type="checkbox" name="card-visible" ${card.visible ? 'checked' : ''}> Görünür</label>
-        <button type="button" class="button" data-action="card-up" ${idx === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="button" data-action="card-down" ${idx === card.parentLength - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="button" data-action="card-up" aria-label="Kartı yukarı taşı" ${idx === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="button" data-action="card-down" aria-label="Kartı aşağı taşı" ${idx === cards.length - 1 ? 'disabled' : ''}>↓</button>
         <button type="button" class="button" data-action="card-remove">Kaldır</button>
       </div>
     </fieldset>
   `;
 }
 
-function renderStepEditor(step, idx) {
+function renderStepEditor(step, idx, steps) {
   return `
     <fieldset class="kiosk-step-editor" data-step-index="${idx}">
       <legend>Adım ${idx + 1}</legend>
@@ -309,14 +311,14 @@ function renderStepEditor(step, idx) {
           ${Object.entries(KioskRenderer.stepTypes).map(([k, v]) => `<option value="${k}" ${k === step.kind ? 'selected' : ''}>${esc(v)}</option>`).join('')}
         </select>
       </label>
-      <div class="kiosk-step-options" data-for="choice">
+      <div class="kiosk-step-options" data-for="choice"${step.kind === 'choice' ? '' : ' hidden'}>
         <label>Seçenekler (her satır bir seçenek)<textarea name="step-options" rows="3" maxlength="740">${esc(step.options?.join('\n') || '')}</textarea></label>
       </div>
       <div class="kiosk-step-actions">
         <label class="check-label"><input type="checkbox" name="step-required" ${step.required ? 'checked' : ''}> Zorunlu</label>
         <div class="kiosk-actions">
-          <button type="button" class="button" data-action="step-up" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button type="button" class="button" data-action="step-down" ${idx === step.parentLength - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="button" data-action="step-up" aria-label="Adımı yukarı taşı" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="button" data-action="step-down" aria-label="Adımı aşağı taşı" ${idx === steps.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" class="button" data-action="step-remove">Sil</button>
         </div>
       </div>
@@ -356,6 +358,14 @@ function attachEditorListeners(form) {
     if (e.target.name.startsWith('feature-')) {
       const settings = e.target.closest('.kiosk-feature-question').querySelector('.kiosk-feature-settings');
       if (settings) settings.hidden = settings.disabled = !e.target.checked;
+      if (e.target.checked) {
+        updateDesignFromForm();
+        addDesignCard(state.designer.editDesign, e.target.name.slice('feature-'.length));
+        const fieldName = e.target.name;
+        renderEditor(state.designer.editDesign);
+        form.elements[fieldName].focus();
+        return;
+      }
     }
     updateDesignFromForm();
     renderPreview(state.designer.editDesign);
@@ -368,10 +378,12 @@ function attachEditorListeners(form) {
     switch (action) {
       case 'add-step':
         state.designer.editDesign.steps.push({ label: '', kind: 'check', required: true, options: [], interruptible: false });
+        addDesignCard(state.designer.editDesign, 'steps');
         renderEditor(state.designer.editDesign);
         break;
       case 'add-section':
         state.designer.editDesign.sections.push({ title: '', body: '' });
+        addDesignCard(state.designer.editDesign, 'extra');
         renderEditor(state.designer.editDesign);
         break;
       case 'add-card':
@@ -426,11 +438,11 @@ function updateDesignFromForm() {
 
   design.features.timer = form.elements['feature-timer']?.checked || false;
   design.features.progress = form.elements['feature-progress']?.checked ? {
-    target: parseInt(form.elements['progress-target']?.value) || 50,
-    unit: form.elements['progress-unit']?.value || 'adet'
+    target: form.elements['progress-target'].valueAsNumber || 50,
+    unit: form.elements['progress-unit'].value.trim() || 'adet'
   } : null;
   design.features.result = form.elements['feature-result']?.checked ?
-    (form.elements['result-options']?.value || '').split('\n').filter(Boolean) : null;
+    form.elements['result-options'].value.split('\n').map(value => value.trim()).filter(Boolean) : null;
 
   // Steps
   design.steps = [...form.querySelectorAll('[data-step-index]')].map(fs => ({
@@ -493,9 +505,11 @@ function handleSectionAction(fieldset) {
 
 async function saveDesign(publish) {
   const current = state.designer.currentKiosk;
-  if (!current || state.designer.busy || !document.getElementById('kiosk-design-form').reportValidity()) return;
+  const form = document.getElementById('kiosk-design-form');
+  if (!current || state.designer.busy || !form.reportValidity()) return;
   updateDesignFromForm();
   state.designer.busy = true;
+  form.inert = true;
   const path = `templates/${current.slug}`;
   try {
     const retain = row => {
@@ -509,30 +523,10 @@ async function saveDesign(publish) {
     feedback(error.message);
   } finally {
     state.designer.busy = false;
+    form.inert = false;
     renderCatalog();
     updateEditorTitle(state.designer.editDesign);
   }
-}
-
-function bindPairForm() {
-  const panel = document.getElementById('tablet-pair-panel');
-  const form = document.getElementById('tablet-pair-code-form');
-  const output = document.getElementById('tablet-pair-code');
-  panel.hidden = false;
-  form.elements.station.innerHTML = STATIONS_LIST.map(({ id, name }) => `<option value="${id}">${name}</option>`).join('');
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = form.querySelector('button');
-    button.disabled = true;
-    try {
-      const invitation = await workspaceRequest(`pair-codes/${form.elements.station.value}`, 'POST', {});
-      output.textContent = `Port ${invitation.station_port}${invitation.pair_path} · Kod ${invitation.code}`;
-    } catch (error) {
-      output.textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
 }
 
 function renderPreview(design) {
@@ -545,6 +539,9 @@ function renderPreview(design) {
       ${KioskRenderer.heading(design)}
       <div class="kiosk-board-status">
         <span class="badge teal">Önizleme</span>
+      </div>
+      <div class="kiosk-preview-shift${design.shiftPosition === 'compact' ? ' compact' : ''}">
+        <strong>Vardiya</strong><span>Önizleme Operatörü</span>
       </div>
       ${KioskRenderer.work(design, {
         timer: { activeMs: 125000, waitingMs: 10000, since: Date.now() - 125000, paused: false },

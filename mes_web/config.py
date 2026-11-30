@@ -21,6 +21,7 @@ ALLOWED_PRESET_COMMANDS = (
     "cal s",
     "cal m",
 )
+LEGACY_PUBLIC_MQTT_HOST = "broker.emqx.io"
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -50,13 +51,16 @@ class AppConfig:
     giyotin_protocol4_enabled: bool = False
     giyotin_topic_root: str = "sau/iot/giyotin"
     conveyor_handoff_enabled: bool = False
+    conveyor_control_enabled: bool = False
     kiosk_design_password: str = field(default="", repr=False)
     module_type: str = "conveyor"
     module_title: str = "Konveyor Ana Hat"
     ui_phase: str = "live_ops"
     topic_root: str = "sau/iot/mega/konveyor"
-    mqtt_host: str = "broker.emqx.io"
+    mqtt_host: str = LEGACY_PUBLIC_MQTT_HOST
     mqtt_port: int = 1883
+    mqtt_username: str = field(default="", repr=False)
+    mqtt_password: str = field(default="", repr=False)
     mqtt_keepalive: int = 60
     mqtt_client_id: str = field(default_factory=_default_mqtt_client_id)
     mqtt_offline_grace_sec: int = 5
@@ -83,6 +87,10 @@ class AppConfig:
     excel_flush_interval_sec: float = 1.0
     excel_batch_size: int = 25
     allowed_presets: tuple[str, ...] = field(default_factory=lambda: ALLOWED_PRESET_COMMANDS)
+
+    @property
+    def mqtt_uses_legacy_public_broker(self) -> bool:
+        return self.mqtt_host.strip().lower().rstrip(".") == LEGACY_PUBLIC_MQTT_HOST
 
     @property
     def package_dir(self) -> Path:
@@ -225,13 +233,16 @@ class AppConfig:
             giyotin_protocol4_enabled=_env_bool("MES_WEB_GIYOTIN_PROTOCOL4_ENABLED", False),
             giyotin_topic_root=os.getenv("MES_WEB_GIYOTIN_TOPIC_ROOT") or "sau/iot/giyotin",
             conveyor_handoff_enabled=_env_bool("MES_WEB_CONVEYOR_HANDOFF_ENABLED", False),
+            conveyor_control_enabled=_env_bool("MES_WEB_CONVEYOR_CONTROL_ENABLED", False),
             kiosk_design_password=os.getenv("MES_WEB_KIOSK_DESIGN_PASSWORD", ""),
             module_type=os.getenv("MES_WEB_MODULE_TYPE", "conveyor"),
             module_title=os.getenv("MES_WEB_MODULE_TITLE", "Konveyor Ana Hat"),
             ui_phase=os.getenv("MES_WEB_UI_PHASE", "live_ops"),
             topic_root=os.getenv("MES_WEB_TOPIC_ROOT", "sau/iot/mega/konveyor"),
-            mqtt_host=os.getenv("MES_WEB_MQTT_HOST", "broker.emqx.io"),
+            mqtt_host=os.getenv("MES_WEB_MQTT_HOST", LEGACY_PUBLIC_MQTT_HOST),
             mqtt_port=int(os.getenv("MES_WEB_MQTT_PORT", "1883")),
+            mqtt_username=os.getenv("MES_WEB_MQTT_USERNAME", ""),
+            mqtt_password=os.getenv("MES_WEB_MQTT_PASSWORD", ""),
             mqtt_keepalive=int(os.getenv("MES_WEB_MQTT_KEEPALIVE", "60")),
             mqtt_client_id=os.getenv("MES_WEB_MQTT_CLIENT_ID") or _default_mqtt_client_id(),
             mqtt_offline_grace_sec=int(os.getenv("MES_WEB_MQTT_OFFLINE_GRACE_SEC", "5")),

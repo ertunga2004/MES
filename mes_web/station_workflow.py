@@ -124,6 +124,8 @@ def shift(state, station, action, fields):
         if station in MONITORED_STATIONS:
             row['observed'] = True
         state['shifts'][station] = row
+        if station == 'konveyor':
+            state['conveyorCheck'] = None
         return 'Vardiya başlatıldı.'
     require(station in state['shifts'], 'Açık vardiya bulunamadı.')
     require(station != 'bantlama' or state['activeBox'] is None, 'Vardiya kapanmadan önce açık kutuyu tamamlayın.')
@@ -236,7 +238,8 @@ def conveyor(state, action, fields):
         speed = number(fields, 'speed', 'gözlenen hız', zero=True)
         confirmed(fields, 'sensor', 'Sensör kontrolü')
         confirmed(fields, 'stop', 'Acil durdurma kontrolü')
-        state['conveyorCheck'] = {'speed': speed, 'sensor': True, 'stop': True}
+        state['conveyorCheck'] = {'speed': speed, 'sensor': True, 'stop': True,
+                                  'shiftStartedAt': state['shifts']['konveyor']['startedAt']}
         return 'Konveyör kontrolü kaydedildi.'
     if action == 'match':
         box = box_at(state, fields, 'handoff')

@@ -1,6 +1,8 @@
 import { esc } from './atolye-onizleme-core.js?v=5';
+import { conveyorControls, conveyorLineState, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=1';
 
 const stations = {
+  konveyor: { name: 'Konveyör' },
   bantlama: { name: 'Bantlama', count: 'Bantlanan kutu', unit: 'kutu', chart: 'Saatlik bantlama', output: 'Üretim ve kalite' },
   paketleme: { name: 'Paketleme', count: 'Koliye alınan kutu', unit: 'kutu', chart: 'Saatlik koliye alınan kutu', output: 'Paketleme kayıtları' },
   tekniker: { name: 'Tekniker', count: 'Tamamlanan teknik işlem', unit: 'işlem', chart: 'Saatlik tamamlanan teknik işlem', output: 'Teknik işlemler' },
@@ -9,6 +11,7 @@ const stations = {
 const statusLabel = {
   running: 'Çalışıyor', stopped: 'Durdu', paused: 'Duraklatıldı', idle: 'Boşta', maintenance: 'Bakımda',
   unmeasured: 'Vardiya açık · çalışma ölçümü yok',
+  unknown: 'Hat durumu bilinmiyor',
 };
 const number = new Intl.NumberFormat('tr-TR');
 const percent = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
@@ -113,12 +116,35 @@ let current = new URLSearchParams(location.search).get('istasyon');
 current = Object.hasOwn(stations, current) ? current : null;
 let snapshot;
 let fetching = false;
+let connected = false;
+let conveyorSending = false;
+let conveyorFeedback = '';
+let commandSequence = 0;
 let lastDetailContent;
+const conveyorContent = new WeakMap();
 
 grid.innerHTML = Object.entries(stations).map(([id, station]) => `<article class="watch-card" aria-labelledby="watch-title-${id}" data-station-card="${id}">
   <header><h2 id="watch-title-${id}">${station.name}</h2><div class="watch-actions"><span data-led></span>${control(id)}</div></header>
   <div data-summary></div></article>`).join('');
 grid.hidden = true;
+
+function renderConveyor(region, data) {
+  const lineStatus = connected ? conveyorLineState(data.control) : 'unknown';
+  region.querySelector('[data-led]').innerHTML = led(lineStatus);
+  const body = region.querySelector('[data-summary], [data-detail-body]');
+  const content = metrics([
+    ['İş emri', data.orderId || 'Aktif iş emri yok'],
+    ['Vardiya', data.operator || 'Vardiya kapalı'],
+  ]) + conveyorControls(data.control, {
+    canCommand: true, orderKey: data.orderKey, sending: conveyorSending,
+    feedback: conveyorFeedback, connected,
+  });
+  if (conveyorContent.get(body) === content) return;
+  const focusedForm = body.contains(document.activeElement) ? document.activeElement.closest('[data-task]') : null;
+  body.innerHTML = content;
+  conveyorContent.set(body, content);
+  if (focusedForm) body.querySelector(`[data-task="${focusedForm.dataset.task}"] button:enabled`)?.focus({ preventScroll: true });
+}
 
 function render() {
   if (!snapshot) return;
@@ -130,6 +156,10 @@ function render() {
     for (const [id, station] of Object.entries(stations)) {
       const data = snapshot.stations[id];
       const card = grid.querySelector(`[data-station-card="${id}"]`);
+      if (id === 'konveyor') {
+        renderConveyor(card, data);
+        continue;
+      }
       card.querySelector('[data-led]').innerHTML = led(data.status);
       card.querySelector('[data-summary]').innerHTML = metrics([[station.count, amount(data.total)], ['Toplam çalışma', duration(data.work.activeMs)]]);
     }
@@ -138,10 +168,19 @@ function render() {
 
   if (detail.dataset.station !== current) {
     detail.dataset.station = current;
-    detail.innerHTML = `<header><h2 id="watch-detail-title">${stations[current].name}</h2><div class="watch-actions"><span data-led></span>${control(current, true)}</div></header><div data-detail-body></div>`;
+    detail.innerHTML = `<header><h2 id="watch-detail-title">${stations[current].name}</h2><div class="watch-actions"><span data-led></span>${control(current, true)}</div></header>
+      <div data-detail-body></div>
+      <footer class="watch-detail-footer">
+        <a class="watch-tablet-link" href="/operations/${current}" target="_blank" rel="noopener"
+          aria-label="${stations[current].name} tablet ekranını aç (yeni sekme)">Tablet ekranını aç</a>
+      </footer>`;
     lastDetailContent = undefined;
   }
   const data = snapshot.stations[current];
+  if (current === 'konveyor') {
+    renderConveyor(detail, data);
+    return;
+  }
   detail.querySelector('[data-led]').innerHTML = led(data.status);
   const content = detailBody(current, data, snapshot.hour);
   if (content !== lastDetailContent) {
@@ -174,23 +213,63 @@ document.querySelector('.watch-shell').addEventListener('click', event => {
   const button = event.target.closest('button[data-open]');
   if (button) selectStation(button.dataset.open);
 });
+document.querySelector('.watch-shell').addEventListener('submit', event => {
+  const form = event.target.closest('form[data-task]');
+  const action = { 'conveyor-start': 'start', 'conveyor-stop': 'stop' }[form?.dataset.task];
+  if (!action) return;
+  event.preventDefault();
+  if (!connected || conveyorSending || form.querySelector('button').disabled) return;
+  void sendConveyorCommand(action, new FormData(form).get('orderKey'));
+});
+
+async function sendConveyorCommand(action, orderKey) {
+  conveyorSending = true;
+  conveyorFeedback = '';
+  commandSequence += 1;
+  render();
+  let refreshNeeded = false;
+  try {
+    const response = await requestStaffConveyorCommand(action, orderKey);
+    snapshot.stations.konveyor = response.conveyor;
+    if (!response.conveyor.control.pending) conveyorFeedback = response.message;
+  } catch (error) {
+    conveyorFeedback = error.status ? error.message : 'Komut sonucu MES’ten alınamadı.';
+    if (!error.status) connected = false;
+    refreshNeeded = true;
+  } finally {
+    conveyorSending = false;
+    render();
+    if (refreshNeeded) void refresh();
+  }
+}
+
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && current && snapshot) selectStation(null);
 });
 
 async function refresh() {
-  if (fetching) return;
+  if (fetching || conveyorSending) return;
   fetching = true;
+  const sequence = commandSequence;
   try {
     const response = await fetch('/api/workspace/monitoring/dashboard', { cache: 'no-store', signal: AbortSignal.timeout(9000) });
     if (response.status === 401) return location.replace('/mes-oturum');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    snapshot = await response.json();
+    const next = await response.json();
+    if (sequence !== commandSequence) return;
+    const previousResult = snapshot?.stations.konveyor.control.result;
+    snapshot = next;
+    connected = true;
+    const nextControl = next.stations.konveyor.control;
+    if (nextControl.pending || JSON.stringify(nextControl.result) !== JSON.stringify(previousResult)) conveyorFeedback = '';
     notice.hidden = true;
     render();
   } catch {
+    if (sequence !== commandSequence) return;
+    connected = false;
     notice.hidden = false;
     notice.textContent = snapshot ? 'Bağlantı kesildi. Son alınan istasyon kayıtları gösteriliyor.' : 'İstasyon kayıtlarına ulaşılamıyor.';
+    render();
   } finally {
     fetching = false;
   }

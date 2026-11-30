@@ -10,8 +10,14 @@ const char* password = "Kataturk1881.";
 // =====================
 // MQTT
 // =====================
-const char* mqtt_host = "broker.emqx.io";
-const uint16_t mqtt_port = 1883;
+#if __has_include("conveyor_mqtt_site.h")
+#include "conveyor_mqtt_site.h"
+#else
+constexpr const char* CONVEYOR_MQTT_HOST = "";
+constexpr uint16_t CONVEYOR_MQTT_PORT = 1883;
+constexpr const char* CONVEYOR_MQTT_USER = "";
+constexpr const char* CONVEYOR_MQTT_PASSWORD = "";
+#endif
 
 // =====================
 // Topicler
@@ -43,6 +49,7 @@ String clientId;
 String megaLineBuffer;
 bool megaLineOverflow = false;
 String megaPublishQueue[MQTT_QUEUE_MAX];
+unsigned long megaPublishReceivedAt[MQTT_QUEUE_MAX];
 size_t megaQueueHead = 0;
 size_t megaQueueCount = 0;
 uint32_t droppedUartLines = 0;
@@ -73,9 +80,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   msg.reserve(length + 1);
 
   for (unsigned int i = 0; i < length; i++) {
+    if (payload[i] == '\0' || payload[i] == '\r' || payload[i] == '\n') return;
     msg += (char)payload[i];
   }
   msg.trim();
+  if (msg.length() == 0) return;
 
   Serial.print("MQTT [");
   Serial.print(topic);
@@ -112,7 +121,9 @@ bool enqueueMegaLineForPublish(const String& line) {
   decorated += "|BRIDGE_RX_MS=";
   decorated += lastMegaRxMs;
 
-  megaPublishQueue[mqttQueueTail()] = decorated;
+  const size_t tail = mqttQueueTail();
+  megaPublishQueue[tail] = decorated;
+  megaPublishReceivedAt[tail] = lastMegaRxMs;
   megaQueueCount++;
   if (megaQueueCount > maxObservedQueueDepth) {
     maxObservedQueueDepth = megaQueueCount;
@@ -138,6 +149,8 @@ void flushMegaPublishQueue() {
     String line = megaPublishQueue[megaQueueHead];
     const bool retained = line.startsWith("MEGA|STATUS|");
     const char* topic = retained ? TOPIC_STATUS : TOPIC_LOGS;
+    line += "|BRIDGE_AGE_MS=";
+    line += millis() - megaPublishReceivedAt[megaQueueHead];
 
     if (!client.publish(topic, line.c_str(), retained)) {
       if (!client.connected()) break;
@@ -237,10 +250,11 @@ bool connectWiFi() {
 // MQTT bağlan
 // =====================
 bool connectMQTT() {
+  if (CONVEYOR_MQTT_HOST[0] == '\0' || CONVEYOR_MQTT_USER[0] == '\0' || CONVEYOR_MQTT_PASSWORD[0] == '\0') return false;
   clientId = "ESP32_" + String((uint32_t)ESP.getEfuseMac(), HEX);
 
   Serial.print("MQTT baglaniliyor... host=");
-  Serial.print(mqtt_host);
+  Serial.print(CONVEYOR_MQTT_HOST);
   Serial.print(" cid=");
   Serial.println(clientId);
 
@@ -248,6 +262,8 @@ bool connectMQTT() {
 
   bool ok = client.connect(
     clientId.c_str(),
+    CONVEYOR_MQTT_USER,
+    CONVEYOR_MQTT_PASSWORD,
     TOPIC_LWT,
     0,
     true,
@@ -325,7 +341,7 @@ void setup() {
   Serial2.begin(MEGA_BAUD, SERIAL_8N1, MEGA_RX_PIN, MEGA_TX_PIN);
   Serial.println("Serial2 basladi (MEGA bridge)");
 
-  client.setServer(mqtt_host, mqtt_port);
+  client.setServer(CONVEYOR_MQTT_HOST, CONVEYOR_MQTT_PORT);
   client.setBufferSize(1024);
   client.setCallback(mqttCallback);
 

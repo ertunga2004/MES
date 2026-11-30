@@ -1,7 +1,9 @@
 # ERP ↔ MES İş Emri Sözleşmesi
 
-**Sözleşme sürümleri:** `1` (tek istasyon), `2` (operasyon rotası), `3` (tam rota bırakma — pilot önerisi)  
-**Durum:** v1/v2 ERP sözleşmesinde tanımlıdır. v3 `RELEASE_ROUTE` pilot önerisidir; ERP ve MES ekipleri endpoint/şema üzerinde anlaşana ve iki taraflı uygulayana kadar destekleniyor sayılmaz.  
+**Sözleşme sürümleri:** `1` (tek istasyon), `2` (operasyon rotası), `3` (tam rota bırakma pilotu)
+
+**Durum:** ERP ve MES, onaylı pilot kataloğuyla v3 `RELEASE_ROUTE` komutunu destekler. Yerel bir kutuluk yazılım pilotu tamamlandı. Üretimde etkinleştirmeden önce saha stok eşlemesi ve iki bilgisayarlı kabul doğrulanır. [Kurulum ve kabul](../../docs/ERP_HTTP_PILOT.md)
+
 **İlgili tasarım:** [`erp-production-design.md`](erp-production-design.md)
 
 ## 1. Amaç ve sınır
@@ -15,7 +17,7 @@ Bu sözleşme Giyotin MQTT protokol 3 ve 4'ten bağımsızdır. MES her ikisinde
 ## 2. Ortak biçim kuralları
 
 - JSON UTF-8, `Content-Type: application/json`.
-- v1 mesajlarında `contract_version` string olarak tam `"1"`; operasyon rotası mesajlarında `"2"` olmalıdır. Aşağıdaki pilot önerisi `RELEASE_ROUTE` için `"3"` kullanır. v3 henüz ortak onaylı/uygulanmış değildir. Desteklenmeyen sürüm `UNSUPPORTED_CONTRACT_VERSION` ile reddedilir.
+- `contract_version` v1 mesajlarında string `"1"`, operasyon rotası mesajlarında `"2"`, `RELEASE_ROUTE` komutunda `"3"` olur. Desteklenmeyen sürüm `UNSUPPORTED_CONTRACT_VERSION` ile reddedilir.
 - Zamanlar ISO 8601 UTC biçiminde `Z` son ekiyle verilir; örnek `2026-11-28T10:15:30Z`. MES olay alanı `occurred_at_utc`, cihazın saati değil MES'in olayı aldığı/kaydettiği UTC zamandır.
 - `request_id` UUID'dir. Sonucu belirsiz ağ/transport tekrarında aynı body ve ID korunur; MES'in kesin `REJECTED` yanıtından sonra kullanıcı yeni deneme başlatırsa yeni ID üretilir.
 - `source_event_id` MES tarafından üretilen, en çok 128 karakterlik boş olmayan ve bir olay için sabit kalan benzersiz kimliktir.
@@ -66,7 +68,7 @@ Her komut JSON'u şunları içerir:
 |---|---|---|
 | `contract_version` | string | v1 komutlarında `"1"`; v2 rota operasyonu komutlarında `"2"`; pilot `RELEASE_ROUTE` önerisinde `"3"` |
 | `request_id` | UUID string | Bu komutun idempotency anahtarı |
-| `command` | string | Mevcut komutlarda `RELEASE`, `PAUSE` veya `CLOSE`; pilot önerisinde `RELEASE_ROUTE` |
+| `command` | string | v1/v2 komutlarında `RELEASE`, `PAUSE` veya `CLOSE`. v3 pilotunda `RELEASE_ROUTE` |
 | `mes_job_id` | string | v1/v2 için sabit ERP–MES emir/operasyon kimliği; `RELEASE_ROUTE` ana zarfında bulunmaz, her rota adımında bulunur |
 | `work_center_code` | string | v1/v2 komutlarında istasyon eşleme kodu; `RELEASE_ROUTE` ana zarfında bulunmaz, her rota adımında bulunur |
 | `issued_at` | UTC datetime | ERP'nin komutu oluşturduğu zaman |
@@ -121,13 +123,13 @@ Ek alanlar:
 
 **Açık karar:** RELEASE'in PAUSED emri devam ettirme anlamı MES tarafında aynı olmalıdır. RELEASE ile hedefi değiştirip emri PAUSED tutma semantiği v1'de tanımlı değildir. Bu yüzden ERP tasarımı bu konuda Q2 kararını bekler; sessizce RELEASE ile devam ettirme varsayımı yapmaz.
 
-### 4.2.1 Tam rota bırakma (v3 pilot önerisi)
+### 4.2.1 Tam rota bırakma (v3 pilotu)
 
-MES'in üretim tabletleri işe başlamadan önce rotadaki istasyon kimliklerini beklediği için ilk pilotta mevcut operasyon-bazlı `RELEASE` dizisi kullanılmaz. Önerilen `RELEASE_ROUTE`, ana emri ve bütün istasyon operasyonlarını tek komutla MES'e aktarır. MES rotayı kalıcı kaydeder ve yerel kurallarına göre istasyon geçişlerini yönetir. Bu komut operatör ekranında emri hazır eder; makineye çevrim izni vermez.
+`RELEASE_ROUTE`, ana emri ve dört istasyon operasyonunu tek komutla MES'e aktarır. MES rotayı kalıcı kaydeder ve yerel kurallarına göre istasyon geçişlerini yönetir. Operatör, hazır emri MES ana panelinden başlatır.
 
-Önerilen yol `POST /api/mes/work-orders/release-route` olup MES ekibiyle kesinleştirilmelidir. Mevcut MES `POST /api/modules/{module_id}/work-orders/import` ucu `orders` ve `station_orders` JSON'unu alır; `status: accepted` yanıtı tek başına kalıcı rota uygulamasını ispatlamaz. MES adaptörü import sonucunu ve kalıcı durum kaydını doğrulamadan ERP'ye `APPLIED` dönmemelidir. İçe aktarmada `replace_existing: false` kullanılır.
+Varsayılan yol `POST /api/mes/work-orders/release-route` olur. ERP, MES ana API adresine `Authorization: Bearer …` ile bağlanır. MES rotayı var olan kuyruğa ekler ve komut sonucu ile rota aynı durum kaydına yazıldıktan sonra `APPLIED` döndürür.
 
-Önerilen gövde:
+Örnek istek gövdesi aşağıdadır.
 
 ```json
 {
@@ -149,9 +151,9 @@ MES'in üretim tabletleri işe başlamadan önce rotadaki istasyon kimliklerini 
 }
 ```
 
-Bu bir pilot taslağıdır. MES `work_order_no` değerini ana `order_id` olarak, her `mes_job_id` değerini ilgili `station_order_id` olarak kullanır. ERP istasyon kodu ile MES `station_code` eşlemesi açık konfigürasyondan gelir. Ürün-renk eşlemesi doğrulanmış olmalıdır. Giyotin hedefi bir kutu başına iki kesimdir; Bantlama, Konveyör ve Paketleme hedefleri bir kutu başına birdir. `output_item_code` ve BOM/WIP dönüşümleri ERP stok kartlarıyla eşleşmeden canlı rota gönderilmez.
+MES `work_order_no` değerini ana `order_id` olarak, her `mes_job_id` değerini ilgili `station_order_id` olarak kullanır. ERP istasyon kodu ile MES `station_code` eşlemesi pilot kataloğundan gelir. ERP şablonu operasyon sıralarını `10`, `20`, `30` ve `40` olarak üretir. MES, istekteki sıraları olaylara aynen taşır. Bir kutu için Giyotin hedefi iki kesim, Bantlama, Konveyör ve Paketleme hedefleri birer kutudur. Saha öncesinde ürün rengi, çıktı ve BOM/WIP stok kartları doğrulanır.
 
-Bir rota ve `request_id` aynı gövdeyle tekrar gönderilirse ilk sonuç döndürülür; tekrar iş emri/stock hareketi üretmez. Aynı `request_id` farklı gövdeyle gelirse `409 IDEMPOTENCY_CONFLICT` döner. Üretim başladıktan sonra hedef, rota ve operasyon kimlikleri bu pilotta değiştirilmez. İki taraflı onaydan sonra `APPLIED`, rotanın MES'te kalıcı kaydedildiği ve operatöre açılabildiği anlamına gelir; fiziksel üretimin başladığını göstermez.
+Bir rota ve `request_id` aynı gövdeyle tekrar gönderilirse ilk sonuç döndürülür. Aynı `request_id` farklı gövdeyle gelirse `409 IDEMPOTENCY_CONFLICT` döner. Bırakıldıktan sonra hedef, rota ve operasyon kimlikleri sabit kalır. Başarılı v3 yanıtı `contract_version`, `request_id`, `result: "APPLIED"`, `work_order_no`, `work_order_state: "RELEASED"` ve `applied_at_utc` alanlarını taşır.
 
 İlk pilot yalnızca senkron `APPLIED` veya kesin `REJECTED` yanıtı kullanır. `ACCEPTED` bu pilot kapsamında kullanılmaz. İleride asenkron sonuç gerekirse status sorgusu veya callback ayrıca sözleşmeye eklenir. `PAUSE`, devam ettirme, hedef değiştirme ve `CLOSE` ilk pilot kabul kapsamı dışındadır.
 
@@ -388,6 +390,8 @@ Tek olay başarılı/dupe/bilinmeyen iş emri için `200 OK`:
 
 Olası `result`: `PROCESSED`, `DUPLICATE`, `IGNORED_STALE`, `UNKNOWN_JOB`, `WARNING`. Hatalı şema `422 VALIDATION_ERROR`; imza/timestamp `401/403`; desteklenmeyen sürüm `422 UNSUPPORTED_CONTRACT_VERSION`.
 
+ERP `DUPLICATE` alındısına `original_result` alanını ekleyerek önceki `UNKNOWN_JOB` veya `WARNING` durumunu korur.
+
 Batch yanıtı her olayı ayrı raporlar ve endpoint gövdesini başarıyla alıp işlemişse `200 OK` döner:
 
 ```json
@@ -481,11 +485,11 @@ ERP hiçbir durumda fiziksel çevrim izni veya makine hareketi üretmez. Giyotin
 
 ERP istasyon kataloğundaki `giyotin`, `bantlama`, `konveyor` ve `paketleme` anahtarlarını rota adımlarına bağlar. Tekniker, kalite ve malzeme destek işlevleridir; bu üretim rotasının istasyonları değildir. Rota adımları iş emri oluşturulurken snapshot edilir ve her adım için ayrı, değişmez `mes_job_id` kullanılır.
 
-Genel v2 akışında rota kullanan iş emri için her operasyon ayrı `RELEASE` gövdesi ve ayrı `mes_job_id` taşır. İlk pilotta bu sıralı bırakma dizisi kullanılmayacaktır; pilot için önerilen v3 `RELEASE_ROUTE` bütün `station_orders` kayıtlarını birlikte önceden yükler. Aynı pilot emrinde iki yöntem karıştırılmaz.
+Genel v2 akışında rota kullanan iş emri için her operasyon ayrı `RELEASE` gövdesi ve ayrı `mes_job_id` taşır. Pilot v3 `RELEASE_ROUTE` bütün `station_orders` kayıtlarını birlikte önceden yükler. ERP her emir için tek bırakma yöntemi uygular.
 
 `operation_name` (en çok 80 karakter) ve `instructions` (ERP'de en çok 2000 karakter, MES'e en çok 500 karakter; ERP ilk 500 karakteri gönderir) RELEASE içinde yalnızca bilgilendirme alanlarıdır. MES bunları yok sayabilir veya operatör ekranında gösterebilir; akış, durum makinesi, stok hesabı, imza ve idempotency davranışını değiştirmez. `contract_version` aynı kalır (`1` tek adımlı, `2` rota operasyonu). Wire alanı `work_center_code` önceki MES istemcileriyle uyumluluk için korunmuştur; ERP ekranı ve veri modeli “istasyon” adını kullanır.
 
-v2 `PROGRESS` ve `TARGET_REACHED` olayları ortak event alanlarına ek olarak `work_order_no`, `operation_seq` ve `work_center_code` taşır. ERP bu değerleri ilgili operasyonun `mes_job_id` kaydıyla doğrular. v3 tam rota komutu onaylanırsa pilot olayları da operasyon başına aynı v2 event gövdesini kullanır; `source_event_id`, MES `event_uid` değerinden türetilir ve retry'de değişmez. `completed_qty_total` istasyon operasyonunun kümülatif sayacıdır. ERP yalnızca artan farkı uygular. MES'in tekil istasyon olaylarını toplama/kümülatif sayaca dönüştürme yöntemi adaptör sözleşmesinde doğrulanmalıdır.
+v2 `PROGRESS` ve `TARGET_REACHED` olayları ortak event alanlarına ek olarak `work_order_no`, `operation_seq` ve `work_center_code` taşır. ERP bu değerleri ilgili operasyonun `mes_job_id` kaydıyla doğrular. Pilot v3 komutunun olayları da v2 biçiminde gider ve `unit` alanını taşır. `source_event_id`, MES `event_uid` değerinden türetilir ve her denemede korunur. `completed_qty_total` istasyon operasyonunun kümülatif sayacıdır. ERP yalnızca artan farkı uygular.
 
 Pilot hedefleri bir sağlam kutu başına Giyotin `2 adet`, Bantlama `1 adet`, Konveyör `1 adet`, Paketleme `1 adet` olarak önerilir. Giyotin/Bantlama WIP ürün kodları ve Bantlama BOM tüketimleri ERP stok kartlarıyla doğrulanmadan otomatik stok dönüşümü etkinleştirilmez. Konveyör yalnız taşıma/izleme yapıyorsa `PASS_THROUGH` olur. Ana ERP emri, ancak son Paketleme `TARGET_REACHED` olayı ve sayaç/stok mutabakatı tamamlandıktan sonra `COMPLETED` olur. `CLOSED` ayrı kullanıcı onayı ve mutabakat gerektirir.
 

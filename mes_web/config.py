@@ -151,6 +151,10 @@ class AppConfig:
         return self.logs_dir / "ferp_exports" / "pending"
 
     @property
+    def ferp_http_audit_dir(self) -> Path:
+        return self.ferp_export_pending_dir.parent / "http-audit"
+
+    @property
     def ferp_export_examples_dir(self) -> Path:
         raw = os.getenv("MES_WEB_FERP_EXPORT_EXAMPLES_DIR")
         if raw:

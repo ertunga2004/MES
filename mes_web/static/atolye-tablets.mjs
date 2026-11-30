@@ -256,6 +256,9 @@ function packing(state) {
     pending: 'ERP dosyası hazırlanıyor.', error: 'ERP dosyası yazılamadı.',
     writing: 'ERP aktarımı kesintiye uğradı. Dosyanın ERP’ye ulaşıp ulaşmadığını doğrulayın.',
     queued: 'ERP dosyası hazır. ERP onayı bekleniyor.', unknown: 'Önceki ERP aktarımının durumu doğrulanmalı.',
+    http_pending: 'Üretim kayıtları ERP’ye gönderim kuyruğunda.',
+    http_delivered: 'ERP üretim kayıtlarını aldı.',
+    http_attention: 'ERP kayıtları aldı. Mutabakat için ERP kayıtlarını kontrol edin.',
   };
   const sealed = delivery ? `${blank(transferMessages[delivery])}${['pending', 'error'].includes(delivery)
     ? actionForm('retry-erp', '', 'ERP aktarımını tekrar dene') : ''}` : blank('Müşteri kolisi tamamlandı.');
@@ -509,6 +512,7 @@ function mountWorkspace(root, readOnly, lockedStation) {
       const measurementsChanged = JSON.stringify(nextBoard?.lineMeasurements) !== JSON.stringify(stationState()?.lineMeasurements);
       if (!pending && !dirty && (!data || next.revision !== data.revision || orderChanged || measurementsChanged
         || nextBoard?.emptyBoxesAvailable !== currentBoard?.emptyBoxesAvailable
+        || nextBoard?.erpDelivery?.status !== currentBoard?.erpDelivery?.status
         || JSON.stringify(nextBoard?.materialOrder) !== JSON.stringify(currentBoard?.materialOrder)
         || (readOnly && JSON.stringify(next.orders) !== JSON.stringify(data.orders))
         || nextBoard?.orderUnavailable?.code !== currentBoard?.orderUnavailable?.code)) {

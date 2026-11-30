@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .config import AppConfig
+from .erp_delivery import ErpSettings, deliver_events
 from .excel_runtime import ExcelRuntimeSink
 from .ferp_export import write_packing_closure
 from .mqtt_runtime import MqttIngestClient
@@ -77,6 +78,7 @@ class RuntimeService:
         self.config = config
         self.store = store
         self.hub = hub
+        self.erp = ErpSettings.from_env()
         self.excel_sink = ExcelRuntimeSink(config)
         self.oee_manager = OeeRuntimeStateManager(
             config.oee_runtime_state_path,
@@ -87,6 +89,7 @@ class RuntimeService:
             vision_degraded_latency_ratio=config.vision_degraded_latency_ratio,
             vision_bad_window_threshold=config.vision_bad_window_threshold,
             vision_recovery_window_threshold=config.vision_recovery_window_threshold,
+            strict_reads=self.erp is not None,
         )
         self.mqtt_client = MqttIngestClient(
             config,
@@ -95,10 +98,12 @@ class RuntimeService:
             oee_state_manager=self.oee_manager,
         )
         self._watchdog_task: asyncio.Task[None] | None = None
+        self._erp_delivery_task: asyncio.Task[None] | None = None
         self._last_fingerprint: tuple[Any, ...] | None = None
         self.store.register_listener(self.hub.notify_change)
 
     async def start(self) -> None:
+        erp_ssl_context = self.erp.ssl_context() if self.erp is not None else None
         self.hub.attach_loop(asyncio.get_running_loop())
         if self.oee_manager.deactivate_active_shift_on_startup():
             self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
@@ -114,20 +119,26 @@ class RuntimeService:
         self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
         self.excel_sink.start()
         self.excel_sink.record_work_order_state(current_state, utc_now_text())
+        erp_order_keys = {entry["order_key"] for entry in current_state["erpIntegration"]["routes"].values()}
         for order_key, run in current_state["cuttingWorkflow"]["tabletRuns"].items():
             if run.get("erpDelivery", {}).get("status") == "pending":
+                export_dir = (self.config.ferp_http_audit_dir if order_key in erp_order_keys
+                              else self.config.ferp_export_pending_dir)
                 with contextlib.suppress(OSError):
                     self.oee_manager.queue_packing_export(
-                        order_key, lambda package: write_packing_closure(package, self.config.ferp_export_pending_dir)
+                        order_key, lambda package: write_packing_closure(package, export_dir)
                     )
         self.mqtt_client.start()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop())
+        if self.erp is not None:
+            self._erp_delivery_task = asyncio.create_task(deliver_events(self.erp, self.oee_manager, erp_ssl_context))
 
     async def stop(self) -> None:
-        if self._watchdog_task is not None:
-            self._watchdog_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._watchdog_task
+        for task in (self._erp_delivery_task, self._watchdog_task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         if self.mqtt_client.giyotin is not None:
             self.mqtt_client.giyotin.shutdown()
         self.mqtt_client.stop()

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from erp_production.config import settings
@@ -15,14 +15,18 @@ from erp_production.db import SessionLocal
 from erp_production.mes_events import process_event
 from erp_production.mes_gateway import MesGateway, get_mes_gateway
 from erp_production.models import MesReconciliation, WorkOrder, WorkOrderEvent
+from erp_production.pilot_route import check_pilot_completion, latest_pilot_command, pilot_error
 from erp_production.schemas import MesEvent
 from erp_production.work_orders import get_work_order
 
 
 def reconcile_work_order(
     db: Session, order: WorkOrder, expected_version: int, actor: str,
-    gateway: MesGateway | None = None,
+    gateway: MesGateway | None = None, *, reason: str | None = None,
 ) -> MesReconciliation:
+    pilot_release = latest_pilot_command(db, order)
+    if pilot_release is not None:
+        return reconcile_pilot_order(db, order, pilot_release, expected_version, actor, reason)
     if any(operation.route_template_step_id is not None for operation in order.operations):
         raise HTTPException(status_code=409, detail={"code": "OPERATION_RECONCILIATION_REQUIRED", "message": "Rota kullanılan iş emirlerinde sayaçlar operasyon bazında MES olaylarıyla eşitlenir; iş emri seviyesinde eşitleme desteklenmiyor."})
     gateway = gateway or get_mes_gateway()
@@ -101,6 +105,28 @@ def reconcile_work_order(
     return row
 
 
+def reconcile_pilot_order(db, order, release, expected_version, actor, reason):
+    reason = (reason or "").strip()
+    if not 0 < len(reason) <= 350:
+        raise pilot_error("RECONCILIATION_REQUIRED", "Pilot stok ve sayaç mutabakatı için gerekçe girin.")
+    previous = order.status
+    result = db.execute(update(WorkOrder).where(
+        WorkOrder.id == order.id, WorkOrder.version == expected_version
+    ).values(version=WorkOrder.version + 1))
+    if result.rowcount != 1:
+        db.rollback()
+        raise pilot_error("VERSION_CONFLICT", "İş emri başka bir kullanıcı tarafından değiştirildi.")
+    now = datetime.now(timezone.utc)
+    row, problem = check_pilot_completion(db, order, release, now, review_reason=reason)
+    if row is None:
+        db.rollback()
+        raise pilot_error("RECONCILIATION_REQUIRED", problem or "Dört operasyonun hedef ve sayaç kayıtları tamamlanmalıdır.")
+    db.add(WorkOrderEvent(work_order_id=order.id, from_status=previous, to_status=order.status,
+                          reason=f"Pilot stok ve sayaç mutabakatı: {reason}", actor=actor))
+    db.commit()
+    return row
+
+
 def list_reconciliations(db: Session, work_order_id: int) -> list[MesReconciliation]:
     return list(db.scalars(select(MesReconciliation).where(MesReconciliation.work_order_id == work_order_id)
                            .order_by(MesReconciliation.id.desc())).all())
@@ -124,7 +150,8 @@ def reconcile_open_work_orders(gateway: MesGateway | None = None) -> None:
         orders = db.scalars(select(WorkOrder).where(
             WorkOrder.status.in_(("RELEASED", "IN_PROGRESS", "PAUSED", "COMPLETED"))
         ).order_by(WorkOrder.id)).all()
-        orders = [order for order in orders if not any(op.route_template_step_id is not None for op in order.operations)]
+        orders = [order for order in orders
+                  if len(order.operations) <= 1 and not any(op.route_template_step_id is not None for op in order.operations)]
         ids = [(order.id, order.version) for order in orders]
     for order_id, version in ids:
         with SessionLocal() as db:

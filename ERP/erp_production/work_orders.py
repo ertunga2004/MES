@@ -345,7 +345,12 @@ def plan_work_order(db: Session, work_order: WorkOrder, data: WorkOrderPlanReque
 
 
 def cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelRequest, actor: str) -> WorkOrder:
+    from erp_production.pilot_route import latest_pilot_command, pilot_error
+
     _assert_version_and_transition(db, work_order, data.expected_version, "CANCELLED")
+    release = latest_pilot_command(db, work_order)
+    if release and release.result != "REJECTED":
+        raise pilot_error("RETRY_REQUIRED", "Pilot rota sonucu kesinleşmeden ERP emri iptal edilemez.")
     pending_command = db.scalar(
         select(MesOutbox.id)
         .where(
@@ -390,12 +395,16 @@ def cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelR
 
 
 def force_cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelRequest, actor: str) -> WorkOrder:
+    from erp_production.pilot_route import latest_pilot_command, pilot_error
+
     if work_order.version != data.expected_version:
         raise HTTPException(status_code=409, detail={"code": "VERSION_CONFLICT", "message": "İş emri başka bir kullanıcı tarafından değiştirildi."})
     pending = db.scalars(select(MesOutbox).where(
         MesOutbox.work_order_id == work_order.id,
         MesOutbox.status.in_(("PENDING", "IN_FLIGHT", "ACCEPTED")),
     )).all()
+    if latest_pilot_command(db, work_order) is not None:
+        raise pilot_error("RETRY_REQUIRED", "Bekleyen pilot rota komutunu aynı istek kimliğiyle sonuçlandırın.")
     if not pending:
         raise HTTPException(status_code=409, detail={"code": "NO_PENDING_COMMAND", "message": "Zorla iptal için bekleyen MES komutu yok."})
     previous_status = work_order.status

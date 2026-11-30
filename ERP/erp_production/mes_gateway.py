@@ -6,11 +6,12 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import ssl
 from threading import Lock
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 from erp_production.config import Settings, settings
 
@@ -24,6 +25,7 @@ class CommandResponse:
 
 
 class MesGateway(Protocol):
+    def release_route(self, payload: dict[str, Any]) -> CommandResponse: ...
     def release_work_order(self, payload: dict[str, Any]) -> CommandResponse: ...
     def pause_work_order(self, payload: dict[str, Any]) -> CommandResponse: ...
     def close_work_order(self, payload: dict[str, Any]) -> CommandResponse: ...
@@ -78,6 +80,7 @@ class MockMesGateway:
                     "request_id": request_id,
                     "result": "APPLIED" if result == "TIMEOUT" else result,
                     "mes_job_id": payload.get("mes_job_id"),
+                    "work_order_no": payload.get("work_order_no"),
                     **({"error": {"code": code, "message": message}} if result == "REJECTED" else {}),
                 },
             )
@@ -94,6 +97,9 @@ class MockMesGateway:
             return response
 
     def release_work_order(self, payload: dict[str, Any]) -> CommandResponse:
+        return self._send(payload)
+
+    def release_route(self, payload: dict[str, Any]) -> CommandResponse:
         return self._send(payload)
 
     def pause_work_order(self, payload: dict[str, Any]) -> CommandResponse:
@@ -119,6 +125,11 @@ class MockMesGateway:
             }
 
 
+class NoMesRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class HttpMesGateway:
     """HTTPS adapter using the contract's default JSON field names."""
 
@@ -131,8 +142,10 @@ class HttpMesGateway:
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(self.config.mes_http_base_url + path, data=body, headers=headers, method=method)
+        context = ssl.create_default_context(cafile=self.config.mes_http_ca_file or None)
+        opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), NoMesRedirect())
         try:
-            with urlopen(request, timeout=self.config.mes_http_timeout_seconds) as response:
+            with opener.open(request, timeout=self.config.mes_http_timeout_seconds) as response:
                 raw = response.read()
         except HTTPError as exc:
             raw = exc.read()
@@ -144,7 +157,7 @@ class HttpMesGateway:
                 if not isinstance(error_body, dict):
                     error_body = {"code": f"HTTP_{exc.code}", "message": "MES isteği reddedildi."}
                 error = error_body.get("error") if isinstance(error_body.get("error"), dict) else error_body
-                return {"result": "REJECTED", "error": error}
+                return {**error_body, "result": "REJECTED", "error": error}
             raise ConnectionError(f"MES HTTP {method} başarısız: HTTP_{exc.code}") from exc
         except (URLError, TimeoutError) as exc:
             raise ConnectionError(f"MES HTTP {method} başarısız: {type(exc).__name__}") from exc
@@ -171,6 +184,16 @@ class HttpMesGateway:
 
     def release_work_order(self, payload: dict[str, Any]) -> CommandResponse:
         return self._command(self.config.mes_release_path, payload)
+
+    def release_route(self, payload: dict[str, Any]) -> CommandResponse:
+        response = self._command(self.config.mes_release_route_path, payload)
+        body = response.payload or {}
+        if response.result == "APPLIED" and (
+            body.get("contract_version") != "3" or body.get("request_id") != payload["request_id"]
+            or body.get("work_order_no") != payload["work_order_no"] or body.get("work_order_state") != "RELEASED"
+        ):
+            raise ValueError("MES rota onayı gönderilen komutla eşleşmiyor.")
+        return response
 
     def pause_work_order(self, payload: dict[str, Any]) -> CommandResponse:
         return self._command(self.config.mes_pause_path, payload)

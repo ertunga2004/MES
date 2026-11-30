@@ -15,7 +15,6 @@ from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, RedirectResponse
 
-
 STATIONS = {
     'bantlama': 'Bantlama', 'paketleme': 'Paketleme', 'giyotin': 'Giyotin',
     'konveyor': 'Konveyör', 'tekniker': 'Tekniker',
@@ -30,6 +29,7 @@ STAFF = {'admin', 'engineer', 'supervisor'}
 DESIGNERS = {'admin', 'engineer'}
 LOOPBACK = {'127.0.0.1', '::1', 'localhost'}
 COOKIE = 'mes_workspace'
+RELEASE_ROUTE_PATH = '/api/mes/work-orders/release-route'
 TABLET_ASSETS = {
     '/static/kiosk.css', '/static/styles.css', '/static/atolye-tablets.css',
     '/static/atolye-tablets.mjs', '/static/atolye-tablet-state.mjs',
@@ -218,6 +218,9 @@ class WorkspaceBoundary:
             )
             if not allowed:
                 return await JSONResponse({'detail': 'Tablet yalnız kendi istasyonuna erişebilir.'}, status_code=403)(scope, receive, send)
+        elif method == 'POST' and path == RELEASE_ROUTE_PATH:
+            # The route performs its own machine-to-machine authentication.
+            return await self.app(scope, receive, send)
         elif self.access.secured and not (
             path.startswith('/static/') or path in {'/health', '/favicon.ico', '/mes-oturum', '/tablet-eslestir'}
             or path.startswith('/api/workspace/') or station is not None

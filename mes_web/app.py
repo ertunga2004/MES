@@ -1,5 +1,7 @@
 from __future__ import annotations
 import copy
+import hmac
+import json
 import re
 import sqlite3
 from datetime import datetime, timezone
@@ -11,10 +13,13 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StrictInt, StrictStr
+from starlette.concurrency import run_in_threadpool
 
 from .command_policy import is_local_only_command
 from .config import AppConfig
 from .conveyor_handoff import handoff_view
+from .erp_contract import RouteRejected
+from .erp_delivery import LOOPBACK_HOSTS
 from .ferp_export import write_packing_closure
 from .ferp_xls_export import write_seeded_ferp_examples, write_work_order_xls_export
 from .kiosk_designer import create_kiosk_router
@@ -25,7 +30,7 @@ from .parsers import normalize_color
 from .plant_projection import equipment
 from .runtime import RuntimeService, SnapshotHub
 from .store import DashboardStore, parse_iso_text, utc_now_text
-from .station_access import DESIGNERS, listener_station, workspace_url
+from .station_access import DESIGNERS, RELEASE_ROUTE_PATH, listener_station, workspace_url
 from .station_workspace import StationWorkspace
 from .telemetry_journal import LOCAL_TIME, filter_query
 from .windows_asyncio import install_windows_connection_reset_filter
@@ -733,12 +738,19 @@ def create_app() -> FastAPI:
 
     def record_packing_closure(order_key: str) -> None:
         store.refresh_oee_runtime_state(config.module_id, force=True)
+        routes = oee_state_manager.read_state()["erpIntegration"]["routes"]
+        uses_http = any(entry["order_key"] == order_key for entry in routes.values())
+        export_dir = config.ferp_http_audit_dir if uses_http else config.ferp_export_pending_dir
         try:
             status = oee_state_manager.queue_packing_export(
-                order_key, lambda package: write_packing_closure(package, config.ferp_export_pending_dir)
+                order_key, lambda package: write_packing_closure(package, export_dir)
             )
         except OSError as exc:
+            if uses_http:
+                return
             raise HTTPException(503, "ERP aktarım durumu kaydedilemedi.") from exc
+        if uses_http:
+            return
         if status == "error":
             raise HTTPException(503, "Koli MES’te kapandı. ERP aktarımını tekrar deneyin.")
         if status == "missing":
@@ -869,6 +881,40 @@ def create_app() -> FastAPI:
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "time": utc_now_text()}
+
+    @app.post(RELEASE_ROUTE_PATH)
+    async def release_erp_route(request: Request) -> JSONResponse:
+        settings = runtime_service.erp
+        if settings is None:
+            raise HTTPException(status_code=404, detail="ERP_INTEGRATION_DISABLED")
+        if request.url.scheme != "https" and (
+            not request.client or request.client.host not in LOOPBACK_HOSTS or request.url.hostname not in LOOPBACK_HOSTS
+        ):
+            raise HTTPException(status_code=403, detail="ERP_HTTPS_REQUIRED")
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(token.encode("utf-8"), settings.command_token.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="ERP_AUTHENTICATION_REQUIRED", headers={"WWW-Authenticate": "Bearer"})
+        if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+            error = RouteRejected("VALIDATION_ERROR", "Send the request as application/json.", status=415)
+            return JSONResponse(error.response(), status_code=error.status)
+        try:
+            body = json.loads((await request.body()).decode("utf-8"))
+        except (ValueError, RecursionError):
+            error = RouteRejected("VALIDATION_ERROR", "Send a valid UTF-8 JSON request.")
+            return JSONResponse(error.response(), status_code=error.status)
+        try:
+            status, response, changed = await run_in_threadpool(
+                oee_state_manager.release_erp_route, body, settings.catalog, allow_test_jobs=settings.allow_test_jobs
+            )
+        except RouteRejected as error:
+            return JSONResponse(error.response(body.get("request_id") if error.status == 409 else None),
+                                status_code=error.status)
+        except OSError:
+            return JSONResponse({"error": {"code": "INTERNAL_ERROR", "message": "MES could not confirm the write."}},
+                                status_code=503)
+        if changed:
+            store.refresh_oee_runtime_state(config.module_id, force=True)
+        return JSONResponse(response, status_code=status)
 
     @app.get("/")
     async def index(request: Request, tab: str = "") -> Response:
@@ -2089,6 +2135,8 @@ def create_app() -> FastAPI:
 
         try:
             result = oee_state_manager.reset_work_orders()
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=500, detail="OEE_STATE_WRITE_FAILED") from exc
 

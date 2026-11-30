@@ -454,6 +454,7 @@ class MesEvent(BaseModel):
     work_order_no: str | None = Field(default=None, max_length=64)
     operation_seq: int | None = Field(default=None, gt=0)
     work_center_code: str | None = Field(default=None, max_length=64)
+    unit: str | None = Field(default=None, min_length=1, max_length=16)
     event_type: Literal["PROGRESS", "TARGET_REACHED", "STATION_STATE", "ERROR"]
     occurred_at_utc: datetime
     payload: dict
@@ -499,6 +500,7 @@ class MesEvent(BaseModel):
 class MesEventResult(BaseModel):
     source_event_id: str
     result: str
+    original_result: Literal["UNKNOWN_JOB", "WARNING"] | None = Field(default=None, exclude_if=lambda value: value is None)
     mes_job_id: str | None = None
     completed_qty_total: int | None = None
     message: str | None = None
@@ -510,6 +512,7 @@ class MesBatchEventResult(BaseModel):
 
 class MesReconciliationRequest(BaseModel):
     expected_version: int = Field(gt=0)
+    reason: str | None = Field(default=None, max_length=350)
 
 
 class MesReconciliationRead(BaseModel):

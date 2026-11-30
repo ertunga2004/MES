@@ -82,12 +82,20 @@ class Bom(Base):
 class BomLine(Base):
     __tablename__ = "bom_lines"
     __table_args__ = (
-        UniqueConstraint("bom_id", "component_item_id", name="uq_bom_lines_component"),
+        Index(
+            "uq_bom_lines_root_component", "bom_id", "component_item_id", unique=True,
+            sqlite_where=text("parent_line_id IS NULL"), postgresql_where=text("parent_line_id IS NULL"),
+        ),
+        Index(
+            "uq_bom_lines_child_component", "parent_line_id", "component_item_id", unique=True,
+            sqlite_where=text("parent_line_id IS NOT NULL"), postgresql_where=text("parent_line_id IS NOT NULL"),
+        ),
         CheckConstraint("qty_per_unit > 0", name="ck_bom_lines_qty_positive"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bom_id: Mapped[int] = mapped_column(ForeignKey("boms.id", ondelete="CASCADE"), nullable=False)
+    parent_line_id: Mapped[int | None] = mapped_column(ForeignKey("bom_lines.id", ondelete="CASCADE"))
     component_item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="RESTRICT"), nullable=False)
     qty_per_unit: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     operation_seq: Mapped[int | None] = mapped_column(Integer)
@@ -95,6 +103,13 @@ class BomLine(Base):
 
     bom: Mapped[Bom] = relationship(back_populates="lines")
     component: Mapped[Item] = relationship(foreign_keys=[component_item_id])
+    parent: Mapped["BomLine | None"] = relationship(
+        back_populates="children", remote_side="BomLine.id", foreign_keys=[parent_line_id]
+    )
+    children: Mapped[list["BomLine"]] = relationship(
+        back_populates="parent", cascade="all, delete-orphan", passive_deletes=True,
+        order_by="BomLine.position, BomLine.id",
+    )
 
 
 class BomAudit(Base):
@@ -105,6 +120,7 @@ class BomAudit(Base):
     bom_id: Mapped[int | None] = mapped_column(Integer)
     product_item_id: Mapped[int] = mapped_column(Integer, nullable=False)
     component_item_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    parent_component_item_id: Mapped[int | None] = mapped_column(Integer)
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     old_qty: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
     new_qty: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))

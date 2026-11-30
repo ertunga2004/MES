@@ -82,30 +82,126 @@ def delete_item(db: Session, item: Item) -> None:
 def _audit_bom_line(
     db: Session, bom: Bom, component_item_id: int, action: str,
     old_qty: Decimal | None, new_qty: Decimal | None, actor: str,
+    parent_component_item_id: int | None = None,
 ) -> None:
     db.add(BomAudit(
         bom_id=bom.id, product_item_id=bom.product_item_id, component_item_id=component_item_id,
+        parent_component_item_id=parent_component_item_id,
         action=action, old_qty=old_qty, new_qty=new_qty, actor=actor,
     ))
 
 
-def _validate_bom_items(db: Session, product_item_id: int, lines: list) -> None:
+def _item_reaches_product(db: Session, item_id: int, product_item_id: int) -> bool:
+    """Check whether an item's BOM graph eventually consumes the requested product."""
+    pending = [item_id]
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if current == product_item_id:
+            return True
+        if current in visited:
+            continue
+        visited.add(current)
+        bom_ids = db.scalars(select(Bom.id).where(Bom.product_item_id == current)).all()
+        if bom_ids:
+            pending.extend(db.scalars(
+                select(BomLine.component_item_id).where(BomLine.bom_id.in_(bom_ids))
+            ).all())
+    return False
+
+
+def _validate_bom_items(
+    db: Session, product_item_id: int, lines: list, *, bom: Bom | None = None,
+    parent_must_be_in_payload: bool = False,
+) -> None:
     product = db.get(Item, product_item_id)
     if product is None or not product.active or product.item_type != "finished":
         raise HTTPException(status_code=422, detail="BOM ürünü aktif ve finished türünde olmalıdır.")
+
+    existing = {line.id: line for line in bom.lines} if bom else {}
+    incoming_by_key = {(line.parent_line_id, line.component_item_id): line for line in lines}
+    incoming_by_id = {
+        existing[key].id: line for key, line in incoming_by_key.items() if key in existing
+    }
     for line in lines:
         component = db.get(Item, line.component_item_id)
         if component is None or not component.active:
             raise HTTPException(status_code=422, detail=f"Bileşen {line.component_item_id} aktif raw/semi ürün olmalıdır.")
+        if component.id == product.id and line.parent_line_id is not None:
+            raise HTTPException(status_code=422, detail="Döngü riski: BOM ürünü alt bileşen olamaz.")
         if component.id == product.id:
             raise HTTPException(status_code=422, detail="Ürün kendisinin BOM bileşeni olamaz.")
         if component.item_type not in ("raw", "semi"):
             raise HTTPException(status_code=422, detail=f"Bileşen {line.component_item_id} aktif raw/semi ürün olmalıdır.")
-        nested_bom_id = db.scalar(select(Bom.id).where(Bom.product_item_id == component.id))
-        if nested_bom_id and db.scalar(select(BomLine.id).where(
-            BomLine.bom_id == nested_bom_id, BomLine.component_item_id == product.id,
-        )):
+        if _item_reaches_product(db, component.id, product.id):
             raise HTTPException(status_code=422, detail="Döngü riski: bileşenin alt BOM'u bu ürünü içeriyor.")
+
+        parent_id = line.parent_line_id
+        if parent_id is None:
+            continue
+        parent = existing.get(parent_id)
+        if parent is None or parent.bom_id != (bom.id if bom else None):
+            raise HTTPException(status_code=422, detail="Üst bileşen aynı BOM içinde bulunmalıdır.")
+        parent_input = incoming_by_key.get((parent.parent_line_id, parent.component_item_id))
+        parent_item_id = parent_input.component_item_id if parent_input else parent.component_item_id
+        parent_item = db.get(Item, parent_item_id)
+        if parent_item is None or parent_item.item_type != "semi":
+            raise HTTPException(status_code=422, detail="Alt bileşen yalnız yarı mamul satırına eklenebilir.")
+        parent_operation = parent_input.operation_seq if parent_input else parent.operation_seq
+        if parent_operation is None:
+            raise HTTPException(status_code=422, detail="Alt bileşeni olan yarı mamule üretim operasyonu atanmalıdır.")
+
+        if parent_must_be_in_payload and (parent.parent_line_id, parent.component_item_id) not in incoming_by_key:
+            raise HTTPException(status_code=422, detail="Alt bileşenin üst satırı BOM listesinde bulunmalıdır.")
+
+        # Walk persisted ancestors. This also prevents moving a row beneath itself.
+        ancestor_id = parent.id
+        ancestors: set[int] = set()
+        while ancestor_id is not None:
+            if ancestor_id in ancestors:
+                raise HTTPException(status_code=422, detail="Döngü riski: BOM ebeveyn bağlantısı geçersiz.")
+            ancestors.add(ancestor_id)
+            ancestor = existing.get(ancestor_id)
+            if ancestor is None:
+                break
+            if ancestor.component_item_id in {component.id, product.id}:
+                raise HTTPException(status_code=422, detail="Döngü riski: bileşen kendi atasını veya BOM ürününü içeremez.")
+            incoming_ancestor = incoming_by_id.get(ancestor_id)
+            ancestor_id = incoming_ancestor.parent_line_id if incoming_ancestor else ancestor.parent_line_id
+        if len(ancestors) >= 4:
+            raise HTTPException(status_code=422, detail="BOM ağacı en fazla 4 seviyeyi destekler.")
+
+def _parent_component_id(db: Session, bom: Bom, parent_line_id: int | None) -> int | None:
+    if parent_line_id is None:
+        return None
+    parent = db.get(BomLine, parent_line_id)
+    if parent is None or parent.bom_id != bom.id:
+        raise HTTPException(status_code=422, detail="Üst bileşen aynı BOM içinde bulunmalıdır.")
+    return parent.component_item_id
+
+
+def _descendants(line: BomLine) -> list[BomLine]:
+    result: list[BomLine] = []
+    for child in line.children:
+        result.extend(_descendants(child))
+        result.append(child)
+    return result
+
+
+def _audit_removed_tree(db: Session, bom: Bom, line: BomLine, actor: str) -> list[BomLine]:
+    removed: list[BomLine] = []
+
+    def walk(current: BomLine, parent_component_id: int | None) -> None:
+        for child in list(current.children):
+            walk(child, current.component_item_id)
+        _audit_bom_line(
+            db, bom, current.component_item_id, "REMOVE", current.qty_per_unit, None, actor,
+            parent_component_item_id=parent_component_id,
+        )
+        removed.append(current)
+
+    walk(line, _parent_component_id(db, bom, line.parent_line_id))
+    return removed
 
 
 def _activate_bom(db: Session, bom: Bom) -> None:
@@ -118,6 +214,8 @@ def _activate_bom(db: Session, bom: Bom) -> None:
 
 
 def create_bom(db: Session, data: BomCreate, actor: str = "system") -> Bom:
+    if any(line.parent_line_id is not None for line in data.lines):
+        raise HTTPException(status_code=422, detail="Yeni BOM satırları önce üst seviye olarak eklenmelidir.")
     _validate_bom_items(db, data.product_item_id, data.lines)
     bom = Bom(
         product_item_id=data.product_item_id,
@@ -129,7 +227,8 @@ def create_bom(db: Session, data: BomCreate, actor: str = "system") -> Bom:
     try:
         db.flush()
         for line in bom.lines:
-            _audit_bom_line(db, bom, line.component_item_id, "ADD", None, line.qty_per_unit, actor)
+            _audit_bom_line(db, bom, line.component_item_id, "ADD", None, line.qty_per_unit, actor,
+                            parent_component_item_id=None)
         if data.active:
             _activate_bom(db, bom)
         db.commit()
@@ -150,21 +249,39 @@ def update_bom(db: Session, bom: Bom, data: BomUpdate, actor: str = "system") ->
     if "lines" in values:
         if data.lines is None:
             raise HTTPException(status_code=422, detail="BOM bileşen listesi null olamaz.")
-        _validate_bom_items(db, bom.product_item_id, data.lines)
-        old_lines = {line.component_item_id: line for line in bom.lines}
-        new_lines = {line.component_item_id: line for line in data.lines}
-        for component_id in old_lines.keys() - new_lines.keys():
-            _audit_bom_line(db, bom, component_id, "REMOVE", old_lines[component_id].qty_per_unit, None, actor)
-        for component_id in new_lines.keys() - old_lines.keys():
-            _audit_bom_line(db, bom, component_id, "ADD", None, new_lines[component_id].qty_per_unit, actor)
-        for component_id in old_lines.keys() & new_lines.keys():
-            old_line = old_lines[component_id]
-            new_line = new_lines[component_id]
-            if old_line.qty_per_unit != new_line.qty_per_unit or old_line.operation_seq != new_line.operation_seq:
-                _audit_bom_line(db, bom, component_id, "UPDATE", old_line.qty_per_unit, new_line.qty_per_unit, actor)
-        bom.lines.clear()
+        _validate_bom_items(db, bom.product_item_id, data.lines, bom=bom, parent_must_be_in_payload=True)
+        old_by_key = {(line.parent_line_id, line.component_item_id): line for line in bom.lines}
+        new_by_key = {(line.parent_line_id, line.component_item_id): line for line in data.lines}
+        retained_ids: set[int] = set()
+        for key in old_by_key.keys() - new_by_key.keys():
+            old_line = old_by_key[key]
+            if old_line.id in retained_ids:
+                continue
+            removed = _audit_removed_tree(db, bom, old_line, actor)
+            retained_ids.update(row.id for row in removed)
+        if retained_ids:
+            bom.lines[:] = [line for line in bom.lines if line.id not in retained_ids]
         db.flush()
-        bom.lines.extend(BomLine(**line.model_dump(), position=index) for index, line in enumerate(data.lines))
+        for index, line_data in enumerate(data.lines):
+            key = (line_data.parent_line_id, line_data.component_item_id)
+            old_line = old_by_key.get(key)
+            if old_line is None or old_line.id in retained_ids:
+                line = BomLine(**line_data.model_dump(), position=index)
+                bom.lines.append(line)
+                db.flush()
+                _audit_bom_line(db, bom, line.component_item_id, "ADD", None, line.qty_per_unit, actor,
+                                parent_component_item_id=_parent_component_id(db, bom, line.parent_line_id))
+                continue
+            if old_line.children and old_line.operation_seq != line_data.operation_seq:
+                raise HTTPException(status_code=422, detail="Alt bileşenleri olan satırın üretim operasyonu değiştirilemez.")
+            if (old_line.qty_per_unit != line_data.qty_per_unit
+                    or old_line.operation_seq != line_data.operation_seq):
+                _audit_bom_line(db, bom, old_line.component_item_id, "UPDATE", old_line.qty_per_unit,
+                                line_data.qty_per_unit, actor,
+                                parent_component_item_id=_parent_component_id(db, bom, old_line.parent_line_id))
+            old_line.qty_per_unit = line_data.qty_per_unit
+            old_line.operation_seq = line_data.operation_seq
+            old_line.position = index
     if "version" in values:
         bom.version = values["version"]
     if values.get("active") is True:
@@ -185,50 +302,73 @@ def update_bom(db: Session, bom: Bom, data: BomUpdate, actor: str = "system") ->
 
 
 def add_bom_line(db: Session, bom: Bom, component_item_id: int, qty_per_unit: Decimal,
-                 operation_seq: int | None, actor: str) -> Bom:
+                 operation_seq: int | None, actor: str, parent_line_id: int | None = None) -> Bom:
     data = BomLineInput(component_item_id=component_item_id, qty_per_unit=qty_per_unit,
-                        operation_seq=operation_seq)
+                        operation_seq=operation_seq, parent_line_id=parent_line_id)
     if db.scalar(select(BomLine.id).where(
-        BomLine.bom_id == bom.id, BomLine.component_item_id == component_item_id,
+        BomLine.bom_id == bom.id, BomLine.parent_line_id.is_(parent_line_id),
+        BomLine.component_item_id == component_item_id,
     )):
-        raise HTTPException(status_code=422, detail="Bu bileşen BOM'da zaten var. Mevcut satırı düzenleyin.")
-    _validate_bom_items(db, bom.product_item_id, [data])
-    position = db.scalar(select(BomLine.position).where(BomLine.bom_id == bom.id).order_by(BomLine.position.desc()).limit(1))
+        raise HTTPException(status_code=422, detail="Bu bileşen aynı üst satır altında zaten var. Mevcut satırı düzenleyin.")
+    if parent_line_id is not None:
+        parent = db.get(BomLine, parent_line_id)
+        if parent is None or parent.bom_id != bom.id:
+            raise HTTPException(status_code=422, detail="Üst bileşen aynı BOM içinde bulunmalıdır.")
+        _validate_bom_items(db, bom.product_item_id, [data], bom=bom)
+    else:
+        _validate_bom_items(db, bom.product_item_id, [data])
+    position = db.scalar(select(BomLine.position).where(
+        BomLine.bom_id == bom.id, BomLine.parent_line_id.is_(parent_line_id)
+    ).order_by(BomLine.position.desc()).limit(1))
     line = BomLine(**data.model_dump(), position=(position + 1 if position is not None else 0))
     bom.lines.append(line)
-    _audit_bom_line(db, bom, component_item_id, "ADD", None, qty_per_unit, actor)
+    db.flush()
+    _audit_bom_line(db, bom, component_item_id, "ADD", None, qty_per_unit, actor,
+                    parent_component_item_id=_parent_component_id(db, bom, parent_line_id))
     db.commit()
     return db.scalars(select(Bom).options(joinedload(Bom.product), joinedload(Bom.lines).joinedload(BomLine.component))
                       .where(Bom.id == bom.id)).unique().one()
 
 
 def update_bom_line(db: Session, bom: Bom, line: BomLine, qty_per_unit: Decimal,
-                     operation_seq: int | None, actor: str) -> Bom:
+                     operation_seq: int | None, actor: str, parent_line_id: int | None = None) -> Bom:
     data = BomLineInput(component_item_id=line.component_item_id, qty_per_unit=qty_per_unit,
-                        operation_seq=operation_seq)
-    _validate_bom_items(db, bom.product_item_id, [data])
-    if line.qty_per_unit != qty_per_unit or line.operation_seq != operation_seq:
-        _audit_bom_line(db, bom, line.component_item_id, "UPDATE", line.qty_per_unit, qty_per_unit, actor)
+                        operation_seq=operation_seq, parent_line_id=parent_line_id)
+    if line.children and line.operation_seq != operation_seq:
+        raise HTTPException(status_code=422, detail="Alt bileşenleri olan satırın üretim operasyonu değiştirilemez.")
+    _validate_bom_items(db, bom.product_item_id, [data], bom=bom)
+    duplicate = db.scalar(select(BomLine.id).where(
+        BomLine.bom_id == bom.id, BomLine.parent_line_id.is_(parent_line_id),
+        BomLine.component_item_id == line.component_item_id, BomLine.id != line.id,
+    ))
+    if duplicate:
+        raise HTTPException(status_code=422, detail="Bu bileşen aynı üst satır altında zaten var.")
+    if line.qty_per_unit != qty_per_unit or line.operation_seq != operation_seq or line.parent_line_id != parent_line_id:
+        _audit_bom_line(db, bom, line.component_item_id, "UPDATE", line.qty_per_unit, qty_per_unit, actor,
+                        parent_component_item_id=_parent_component_id(db, bom, line.parent_line_id))
         line.qty_per_unit = qty_per_unit
         line.operation_seq = operation_seq
+        line.parent_line_id = parent_line_id
         db.commit()
     return db.scalars(select(Bom).options(joinedload(Bom.product), joinedload(Bom.lines).joinedload(BomLine.component))
                       .where(Bom.id == bom.id)).unique().one()
 
 
 def delete_bom_line(db: Session, bom: Bom, line: BomLine, actor: str) -> None:
-    _audit_bom_line(db, bom, line.component_item_id, "REMOVE", line.qty_per_unit, None, actor)
+    _audit_removed_tree(db, bom, line, actor)
     db.delete(line)
     db.flush()
-    for position, remaining in enumerate(db.scalars(
-        select(BomLine).where(BomLine.bom_id == bom.id).order_by(BomLine.position, BomLine.id)
-    ).all()):
+    siblings = db.scalars(select(BomLine).where(
+        BomLine.bom_id == bom.id, BomLine.parent_line_id.is_(line.parent_line_id)
+    ).order_by(BomLine.position, BomLine.id)).all()
+    for position, remaining in enumerate(siblings):
         remaining.position = position
     db.commit()
 
 
 def move_bom_line(db: Session, bom: Bom, line: BomLine, direction: int, actor: str) -> None:
     ordered = db.scalars(select(BomLine).where(BomLine.bom_id == bom.id,
+                                               BomLine.parent_line_id.is_(line.parent_line_id),
                                                BomLine.operation_seq == line.operation_seq)
                          .order_by(BomLine.position, BomLine.id)).all()
     index = ordered.index(line)
@@ -237,7 +377,8 @@ def move_bom_line(db: Session, bom: Bom, line: BomLine, direction: int, actor: s
         return
     neighbor = ordered[target]
     line.position, neighbor.position = neighbor.position, line.position
-    _audit_bom_line(db, bom, line.component_item_id, "REORDER", line.qty_per_unit, line.qty_per_unit, actor)
+    _audit_bom_line(db, bom, line.component_item_id, "REORDER", line.qty_per_unit, line.qty_per_unit, actor,
+                    parent_component_item_id=_parent_component_id(db, bom, line.parent_line_id))
     db.commit()
 
 

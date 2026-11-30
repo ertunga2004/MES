@@ -1,4 +1,4 @@
-"""Authenticated, idempotent MES event ingestion and production counter effects."""
+"""Signed, idempotent MES event ingestion and production counter effects."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from erp_production.config import settings
+from erp_production.bom import bom_explosion
 from erp_production.db import get_db
 from erp_production.models import (Bom, BomLine, Item, MesInbox, MesOutbox, Station, StationSnapshot, StockBalance,
     StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation)
@@ -28,7 +29,8 @@ router = APIRouter(prefix="/api/mes/events")
 def verify_event_signature(request: Request, raw_body: bytes) -> None:
     raw_path = request.scope.get("raw_path")
     verify_event_signature_values(
-        request.method, raw_path.decode("ascii") if raw_path else request.url.path, request.headers.get("X-ERP-Timestamp", ""),
+        request.method, raw_path.decode("ascii") if raw_path else request.url.path,
+        request.headers.get("X-ERP-Timestamp", ""),
         request.headers.get("X-ERP-Signature", ""), raw_body,
     )
 
@@ -45,7 +47,7 @@ def verify_event_signature_values(method: str, path: str, timestamp: str, suppli
     digest = hashlib.sha256(raw_body).hexdigest()
     canonical = f"{method.upper()}\n{path}\n{timestamp}\n{digest}".encode("utf-8")
     expected = "v1=" + hmac.new(settings.mes_event_secret.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected.encode("ascii"), supplied.encode("utf-8")):
+    if not hmac.compare_digest(expected, supplied):
         raise HTTPException(status_code=403, detail={"code": "INVALID_SIGNATURE", "message": "MES event imzası doğrulanamadı."})
 
 
@@ -56,13 +58,16 @@ def _work_order_query():
 
 
 def process_event(db: Session, event: MesEvent) -> MesEventResult:
-    serialized = event.model_dump(mode="json", exclude={"unit"} if event.unit is None else None)
+    serialized = event.model_dump(mode="json")
     existing = db.scalar(select(MesInbox).where(MesInbox.source_event_id == event.source_event_id))
     if existing:
         if existing.payload == serialized:
-            attention = {"UNKNOWN_JOB": "UNKNOWN_JOB", "WARNING": "WARNING", "IDEMPOTENCY_CONFLICT": "WARNING"}
-            return MesEventResult(source_event_id=event.source_event_id, result="DUPLICATE", mes_job_id=event.mes_job_id,
-                                  original_result=attention.get(existing.result))
+            return MesEventResult(
+                source_event_id=event.source_event_id,
+                result="DUPLICATE",
+                original_result=existing.result if existing.result in {"UNKNOWN_JOB", "WARNING"} else None,
+                mes_job_id=event.mes_job_id,
+            )
         existing.result = "IDEMPOTENCY_CONFLICT"
         existing.error = "Aynı source_event_id farklı içerikle tekrar gönderildi. İlk payload korundu."
         existing.processed_at = datetime.now(timezone.utc)
@@ -143,13 +148,15 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
         )
         if pilot_release:
             metadata_mismatch = (
-                event.contract_version != "2" or pilot_operation is None or event.work_order_no != order.wo_no
+                event.contract_version != "2" or pilot_operation is None
+                or event.work_order_no != order.wo_no
                 or event.operation_seq != pilot_operation["operation_seq"]
-                or event.work_center_code != pilot_operation["work_center_code"] or event.unit != pilot_operation["unit"]
+                or event.work_center_code != pilot_operation["work_center_code"]
+                or event.unit != pilot_operation["unit"]
             )
         if metadata_mismatch:
             inbox.result = "WARNING"
-            inbox.error = "Üretim emri, operasyon, istasyon veya birim bilgisi MES kimliğiyle tutarsız."
+            inbox.error = "v2 üretim emri, operasyon veya istasyon bilgisi mes_job_id eşleşmesiyle tutarsız."
             inbox.work_order_id = order.id
             inbox.operation_id = operation.id
             order.reconciliation_flag = operation.reconciliation_flag = True
@@ -212,36 +219,83 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
         delta = total - previous_total
         if delta and operation.step_type == "TRANSFORM":
             if pilot_release:
-                issues = {int(item): (-Decimal(qty) * delta, source)
-                          for item, (qty, source) in pilot_release.pilot_materials[str(operation.seq)].items()}
-            else:
-                first_seq = min(op.seq for op in order.operations)
                 issues = {
-                    line.component_item_id: (-(line.qty_per_unit * delta * order.target_qty / operation.target_qty), "BOM")
-                    for line in order.bom.lines
-                    if line.operation_seq == operation.seq or (line.operation_seq is None and operation.seq == first_seq)
+                    int(item): (-Decimal(qty) * delta, source)
+                    for item, (qty, source) in pilot_release.pilot_materials[str(operation.seq)].items()
                 }
-                if operation.input_item_id and operation.input_item_id not in issues:
-                    issues[operation.input_item_id] = (-Decimal(delta) * operation.input_qty / operation.output_qty, "INPUT")
-            for item_id, (signed, source) in issues.items():
-                balance = db.get(StockBalance, item_id)
-                balance.on_hand += signed
-                is_input = source == "INPUT"
-                if balance.on_hand < 0:
-                    operation.stock_mismatch = order.stock_mismatch = True
-                    operation.reconciliation_flag = order.reconciliation_flag = True
+                for item_id, (signed, source) in issues.items():
+                    balance = db.get(StockBalance, item_id)
+                    balance.on_hand += signed
+                    is_input = source == "INPUT"
+                    if balance.on_hand < 0:
+                        operation.stock_mismatch = order.stock_mismatch = True
+                        operation.reconciliation_flag = order.reconciliation_flag = True
+                        item = db.get(Item, item_id)
+                        messages.append(f"{'WIP' if is_input else 'Stok'} eksiye düştü: {item.code}")
+                    db.add(StockMove(item_id=item_id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
+                        ref_id=str(operation.id),
+                        reason=f"MES operasyon {operation.seq} {'girdisi' if is_input else 'tüketimi'}; toplam {total}",
+                        idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item_id}:{'INPUT' if is_input else 'ISSUE'}"))
+                output = db.get(Item, operation.output_item_id)
+                output_balance = db.get(StockBalance, output.id)
+                output_balance.on_hand += Decimal(delta)
+                db.add(StockMove(item_id=output.id, qty=Decimal(delta), move_type="RECEIPT", ref_type="OPERATION",
+                    ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} çıktısı; toplam {total}",
+                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{output.id}:RECEIPT"))
+            else:
+                first_seq = db.scalar(select(WorkOrderOperation.seq).where(
+                    WorkOrderOperation.work_order_id == order.id
+                ).order_by(WorkOrderOperation.seq).limit(1))
+                lines = db.scalars(select(BomLine).options(joinedload(BomLine.component)).where(
+                    BomLine.bom_id == order.bom_id,
+                ).order_by(BomLine.position, BomLine.id)).all()
+                exploded = bom_explosion(lines)
+                consumption_by_item: dict[int, Decimal] = {}
+                for row in exploded:
+                    if row.produced:
+                        continue
+                    if row.consumption_seq != operation.seq and not (
+                        row.consumption_seq is None and operation.seq == first_seq
+                    ):
+                        continue
+                    item_id = row.line.component_item_id
+                    consumption_by_item[item_id] = (
+                        consumption_by_item.get(item_id, Decimal("0")) + row.effective_qty_per_unit
+                    )
+                consumed_ids: set[int] = set()
+                for item_id, qty_per_product in consumption_by_item.items():
                     item = db.get(Item, item_id)
-                    messages.append(f"{'WIP' if is_input else 'Stok'} eksiye düştü: {item.code}")
-                db.add(StockMove(item_id=item_id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
-                    ref_id=str(operation.id),
-                    reason=f"MES operasyon {operation.seq} {'girdisi' if is_input else 'tüketimi'}; toplam {total}",
-                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item_id}:{'INPUT' if is_input else 'ISSUE'}"))
-            output = db.get(Item, operation.output_item_id)
-            output_balance = db.get(StockBalance, output.id)
-            output_balance.on_hand += Decimal(delta)
-            db.add(StockMove(item_id=output.id, qty=Decimal(delta), move_type="RECEIPT", ref_type="OPERATION",
-                ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} çıktısı; toplam {total}",
-                idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{output.id}:RECEIPT"))
+                    signed = -(qty_per_product * Decimal(delta) * Decimal(order.target_qty)
+                               / Decimal(operation.target_qty))
+                    balance = db.get(StockBalance, item.id)
+                    balance.on_hand += signed
+                    consumed_ids.add(item.id)
+                    if balance.on_hand < 0:
+                        operation.stock_mismatch = order.stock_mismatch = True
+                        operation.reconciliation_flag = order.reconciliation_flag = True
+                        messages.append(f"Stok eksiye düştü: {item.code}")
+                    db.add(StockMove(item_id=item.id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
+                        ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} tüketimi; toplam {total}",
+                        idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item.id}:ISSUE"))
+                if operation.input_item_id and operation.input_item_id not in consumed_ids:
+                    item_id = operation.input_item_id
+                    signed = -(Decimal(delta) * Decimal(operation.input_qty) / Decimal(operation.output_qty))
+                    balance = db.get(StockBalance, item_id)
+                    balance.on_hand += signed
+                    if balance.on_hand < 0:
+                        operation.stock_mismatch = order.stock_mismatch = True
+                        operation.reconciliation_flag = order.reconciliation_flag = True
+                        item = db.get(Item, item_id)
+                        messages.append(f"WIP eksiye düştü: {item.code}")
+                    db.add(StockMove(item_id=item_id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
+                        ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} girdisi; toplam {total}",
+                        idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item_id}:INPUT"))
+                output = db.get(Item, operation.output_item_id)
+                output_balance = db.get(StockBalance, output.id)
+                output_balance.on_hand += Decimal(delta)
+                db.add(StockMove(item_id=output.id, qty=Decimal(delta), move_type="RECEIPT", ref_type="OPERATION",
+                    ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} çıktısı; toplam {total}",
+                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{output.id}:RECEIPT"))
 
         operation.completed_qty = total
         if total > operation.target_qty:

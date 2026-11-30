@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from erp_production.quantities import parse_quantity
+
 ItemType = Literal["raw", "semi", "finished"]
 MoveType = Literal["RECEIPT", "ISSUE", "ADJUSTMENT", "SCRAP"]
 
@@ -51,6 +53,12 @@ class BomLineInput(BaseModel):
     component_item_id: int = Field(gt=0)
     qty_per_unit: Decimal = Field(gt=0, max_digits=14, decimal_places=4)
     operation_seq: int | None = Field(default=None, gt=0)
+    parent_line_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("qty_per_unit", mode="before")
+    @classmethod
+    def normalize_quantity(cls, value: object) -> Decimal:
+        return parse_quantity(value)
 
 
 class BomCreate(BaseModel):
@@ -61,9 +69,9 @@ class BomCreate(BaseModel):
 
     @model_validator(mode="after")
     def unique_components(self) -> "BomCreate":
-        keys = [line.component_item_id for line in self.lines]
+        keys = [(line.parent_line_id, line.component_item_id) for line in self.lines]
         if len(keys) != len(set(keys)):
-            raise ValueError("Bu bileşen BOM'da zaten var. Mevcut satırı düzenleyin.")
+            raise ValueError("Bu bileşen aynı BOM satırının altında zaten var. Mevcut satırı düzenleyin.")
         return self
 
 
@@ -75,18 +83,20 @@ class BomUpdate(BaseModel):
     @model_validator(mode="after")
     def unique_components(self) -> "BomUpdate":
         if self.lines is not None:
-            keys = [line.component_item_id for line in self.lines]
+            keys = [(line.parent_line_id, line.component_item_id) for line in self.lines]
             if len(keys) != len(set(keys)):
-                raise ValueError("Bu bileşen BOM'da zaten var. Mevcut satırı düzenleyin.")
+                raise ValueError("Bu bileşen aynı BOM satırının altında zaten var. Mevcut satırı düzenleyin.")
         return self
 
 
 class BomLineRead(BaseModel):
+    id: int
     component_item_id: int
     component_code: str
     component_name: str
     qty_per_unit: Decimal
     operation_seq: int | None = None
+    parent_line_id: int | None = None
 
 
 class BomRead(BaseModel):
@@ -104,6 +114,11 @@ class StockMovementCreate(BaseModel):
     move_type: MoveType
     quantity: Decimal = Field(max_digits=14, decimal_places=4)
     reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def normalize_quantity(cls, value: object) -> Decimal:
+        return parse_quantity(value)
 
     @field_validator("quantity")
     @classmethod
@@ -209,6 +224,10 @@ class MaterialCheckRead(BaseModel):
     required_qty: Decimal
     available_qty: Decimal
     shortage_qty: Decimal
+    depth: int | None = None
+    operation_seq: int | None = None
+    parent_item_id: int | None = None
+    produced: bool | None = None
 
 
 class WorkOrderRead(BaseModel):
@@ -297,6 +316,11 @@ class RouteStepInput(BaseModel):
     input_qty: Decimal = Field(default=Decimal("1"), gt=0, max_digits=14, decimal_places=4)
     output_qty: Decimal = Field(default=Decimal("1"), gt=0, max_digits=14, decimal_places=4)
     input_qty_per_output: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=4)
+
+    @field_validator("input_qty", "output_qty", "input_qty_per_output", mode="before")
+    @classmethod
+    def normalize_quantities(cls, value: object) -> Decimal | None:
+        return None if value is None else parse_quantity(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -500,7 +524,7 @@ class MesEvent(BaseModel):
 class MesEventResult(BaseModel):
     source_event_id: str
     result: str
-    original_result: Literal["UNKNOWN_JOB", "WARNING"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    original_result: Literal["UNKNOWN_JOB", "WARNING"] | None = Field(default=None)
     mes_job_id: str | None = None
     completed_qty_total: int | None = None
     message: str | None = None

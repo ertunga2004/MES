@@ -18,3 +18,6 @@
 
 
 Ürün rotaları JSON metniyle değil, sade ve düz bir adım listesiyle düzenlenir. Satırlarda sıra, istasyon, iş tanımı, işlem türü, girdi/çıktı kalemi ve ayrı miktarlar bulunur; miktar birimleri stok kartından gösterilir. Mevcut rota sürümleri yeni sürüm oluşturarak düzenlenir veya silinir. İstasyon ekranında varsayılan iş tanımı dışında yeni alan eklenmez.
+
+- BOM satırları hiyerarşik listede sunulur; alt bileşenler ilgili yarı mamulün altında iç içe girintilenir.
+- Ürün rotaları kart kullanmayan dikey zaman çizelgesi/adım listesi biçiminde gösterilir; miktarlar Türkçe ondalık biçimde ve gereksiz sıfırlar olmadan yazılır.

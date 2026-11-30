@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING
 from uuid import uuid4
 
@@ -11,11 +12,59 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from erp_production.bom import bom_explosion
 from erp_production.models import (
     Item, MesOutbox, OperationScrap, RouteTemplate, RouteTemplateStep,
     Station, StockBalance, StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation,
 )
 from erp_production.schemas import RouteTemplateCreate, StationCreate, StationUpdate
+
+
+@dataclass(frozen=True)
+class RouteFlowPerUnit:
+    seq: int
+    input_item_id: int | None
+    output_item_id: int
+    input_qty_per_product: Decimal | None
+    output_qty_per_product: Decimal
+
+
+def route_flow_per_unit(steps: list) -> dict[int, RouteFlowPerUnit]:
+    """Calculate each route step's input/output amounts for one final product."""
+    ordered = sorted(steps, key=lambda step: step.seq)
+    if not ordered:
+        return {}
+    if len({step.seq for step in ordered}) != len(ordered):
+        raise ValueError("Rota operasyon sıraları benzersiz olmalıdır.")
+
+    output_per_product: dict[int, Decimal] = {ordered[-1].seq: Decimal("1")}
+    input_per_product: dict[int, Decimal | None] = {}
+    for index in range(len(ordered) - 1, -1, -1):
+        step = ordered[index]
+        step_input_qty = Decimal(step.input_qty)
+        step_output_qty = Decimal(step.output_qty)
+        if step_input_qty <= 0 or step_output_qty <= 0:
+            raise ValueError("Rota girdi ve çıktı miktarları pozitif olmalıdır.")
+        output_qty = output_per_product[step.seq]
+        input_qty = output_qty * step_input_qty / step_output_qty
+        input_per_product[step.seq] = input_qty if step.input_item_id is not None else None
+        if step.input_item_id is None:
+            if index != 0:
+                raise ValueError("Yalnız ilk rota operasyonu girdisiz olabilir.")
+            continue
+        if index > 0:
+            output_per_product[ordered[index - 1].seq] = input_qty
+
+    return {
+        step.seq: RouteFlowPerUnit(
+            seq=step.seq,
+            input_item_id=step.input_item_id,
+            output_item_id=step.output_item_id,
+            input_qty_per_product=input_per_product[step.seq],
+            output_qty_per_product=output_per_product[step.seq],
+        )
+        for step in ordered
+    }
 
 
 def station_query():
@@ -90,11 +139,6 @@ def validate_route(db: Session, product_item_id: int, steps: list) -> None:
         if index and step.input_item_id != previous_output_id:
             raise HTTPException(status_code=422, detail=f"{step.seq}. adımın girdisi önceki adımın çıktısıyla eşleşmelidir.")
         previous_output_id = step.output_item_id
-    last_output = db.get(Item, ordered[-1].output_item_id)
-    if last_output is None or last_output.id != product.id or last_output.item_type != "finished":
-        raise HTTPException(status_code=422, detail="Son operasyonun çıktısı rota ürünü olmalıdır.")
-
-
 def create_route_template(db: Session, data: RouteTemplateCreate) -> RouteTemplate:
     validate_route(db, data.product_item_id, data.steps)
     template = RouteTemplate(
@@ -243,24 +287,31 @@ def release_operation(db: Session, operation_id: int, expected_version: int, act
     ).limit(1))
     if active:
         raise HTTPException(status_code=409, detail={"code": "COMMAND_PENDING", "message": "Bu operasyon için MES komutu bekliyor."})
-    if operation.input_item_id and operation.step_type == "TRANSFORM":
+    bom_consumption: dict[int, Decimal] = {}
+    first_seq = min(row.seq for row in order.operations)
+    if order.bom_id:
+        from erp_production.models import BomLine
+        lines = db.scalars(select(BomLine).where(BomLine.bom_id == order.bom_id)).all()
+        for row in bom_explosion(lines):
+            if row.produced or (row.consumption_seq != operation.seq and not (
+                row.consumption_seq is None and operation.seq == first_seq
+            )):
+                continue
+            item_id = row.line.component_item_id
+            bom_consumption[item_id] = bom_consumption.get(item_id, Decimal("0")) + row.effective_qty_per_unit
+
+    if (operation.input_item_id and operation.step_type == "TRANSFORM"
+            and operation.input_item_id not in bom_consumption):
         balance = db.get(StockBalance, operation.input_item_id)
         needed = Decimal(operation.target_qty) * Decimal(operation.input_qty) / Decimal(operation.output_qty)
         if balance is None or balance.on_hand < needed:
             raise HTTPException(status_code=409, detail={"code": "WIP_SHORTAGE", "message": "Operasyon girdisi için yeterli stok/WIP yok."})
-    if order.bom_id:
-        from erp_production.models import BomLine
-        first_seq = min(row.seq for row in order.operations)
-        allocation = BomLine.operation_seq == operation.seq
-        if operation.seq == first_seq:
-            allocation = allocation | BomLine.operation_seq.is_(None)
-        lines = db.scalars(select(BomLine).where(BomLine.bom_id == order.bom_id, allocation)).all()
-        for line in lines:
-            balance = db.get(StockBalance, line.component_item_id)
-            needed = Decimal(order.target_qty) * line.qty_per_unit
-            if balance is None or balance.on_hand < needed:
-                item = db.get(Item, line.component_item_id)
-                raise HTTPException(status_code=409, detail={"code": "MATERIAL_SHORTAGE", "message": f"{item.code} bileşeni için yeterli stok yok."})
+    for item_id, qty_per_product in bom_consumption.items():
+        balance = db.get(StockBalance, item_id)
+        needed = Decimal(order.target_qty) * qty_per_product
+        if balance is None or balance.on_hand < needed:
+            item = db.get(Item, item_id)
+            raise HTTPException(status_code=409, detail={"code": "MATERIAL_SHORTAGE", "message": f"{item.code} bileşeni için yeterli stok yok."})
     request_id = str(uuid4())
     now = datetime.now(timezone.utc)
     payload = {

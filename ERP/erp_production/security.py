@@ -34,3 +34,10 @@ def require_ui_authenticated(request: Request) -> None:
             detail="Oturum açmanız gerekiyor.",
         )
 
+
+
+def current_actor(request: Request | None = None) -> str:
+    """Return the signed-in user's name for audit records."""
+    if request is None:
+        return "local-user"
+    return str(request.session.get("username") or "local-user")

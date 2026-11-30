@@ -1,5 +1,26 @@
 {% extends "base.html" %}
 {% from "macros/ui.html" import status_badge %}
+{% macro render_material_nodes(nodes) %}
+<ul class="material-tree">
+  {% for node in nodes %}
+  <li>
+    <div class="material-tree-row{% if node.produced %} material-produced{% endif %}">
+      <div class="material-tree-item">
+        <span class="mono">{{ node.code }}</span> · {{ node.name }}
+        {% if node.produced %}<span class="produced-note">Üretilen · {{ node.production_seq }}. operasyon</span>
+        {% else %}<span class="muted">Tüketim · {{ node.consumption_seq or 'İlk' }}. operasyon</span>{% endif %}
+      </div>
+      <span class="numeric">{{ node.required_qty|qty }} {{ node.uom }}</span>
+      <span class="numeric">{{ node.available_qty|qty }} {{ node.uom }}</span>
+      <span class="numeric">{% if node.produced %}—{% else %}{{ node.shortage_qty|qty }} {{ node.uom }}{% endif %}</span>
+      <span>{% if node.produced %}Yarı mamul çıktısı{% elif node.shortage_qty > 0 %}{{ status_badge('SHORTAGE', 'Stok eksiği') }}{% else %}{{ status_badge('SUFFICIENT', 'Yeterli') }}{% endif %}</span>
+    </div>
+    {% for warning in node.warnings %}<p class="bom-warning" role="status">{{ warning.message }}</p>{% endfor %}
+    {% if node.children %}{{ render_material_nodes(node.children) }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
 {% block title %}{{ order.wo_no }} · ERP Üretim{% endblock %}
 {% block content %}
 <div class="page-content">
@@ -25,11 +46,11 @@
     <div class="table-wrap"><table><thead><tr><th>Sıra / istasyon / iş tanımı</th><th>Girdi → çıktı</th><th>Hedef</th><th>Tamamlanan</th><th>Iskarta</th><th>Durum</th><th>MES</th><th>Eylem</th></tr></thead><tbody>
       {% for op in operations %}<tr>
         <td>{{ op.seq }} · {{ op.station.code }}<br><strong>{{ op.operation_name }}</strong>{% if op.instructions %}<details><summary>Talimat</summary>{{ op.instructions }}</details>{% endif %}<br><span class="muted"><code>{{ op.mes_job_id }}</code></span></td>
-        <td>{% if op.input_item %}{{ op.input_qty }} {{ op.input_item.uom }} {{ op.input_item.code }}{% else %}—{% endif %} → {{ op.output_qty }} {{ op.output_item.uom }} {{ op.output_item.code }}<br><span class="muted">{{ op.step_type }}</span></td>
+        <td>{% if op.input_item %}{{ op.input_qty|qty }} {{ op.input_item.uom }} {{ op.input_item.code }}{% else %}—{% endif %} → {{ op.output_qty|qty }} {{ op.output_item.uom }} {{ op.output_item.code }}<br><span class="muted">{{ op.step_type }}</span></td>
         <td class="numeric">{{ op.target_qty|round|int }}</td><td class="numeric">{{ (op.completed_qty - op.scrap_qty)|round|int }} iyi / {{ op.completed_qty|round|int }} toplam</td><td class="numeric">{{ op.scrap_qty|round|int }}</td>
         <td>{{ status_badge(op.status) }}</td><td>{{ status_badge(op.mes_sync_status) }}</td>
         <td>
-          {% if op.status in ['PLANNED', 'PAUSED'] and not pilot_route %}
+          {% if op.status in ['PLANNED', 'PAUSED'] %}
           <form method="post" action="/work-orders/{{ order.id }}/operations/{{ op.id }}/release"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ op.version }}"><button class="secondary" type="submit">MES'e bırak</button></form>
           {% endif %}
           {% if op.completed_qty > op.scrap_qty and op.status not in ['CLOSED', 'CANCELLED'] %}
@@ -46,6 +67,13 @@
     <p class="muted">İyi miktar, MES toplamından operasyon ıskartası çıkarılarak gösterilir. Yarı mamul ve mamul stok hareketleri operasyon olaylarından oluşur.</p>
   </section>
 
+  <section class="page-section material-tree-section">
+    <h2>Malzeme ihtiyaç ağacı</h2>
+    <p class="muted">Gerekli miktarlar iş emri hedefiyle hesaplanır. Üretilen yarı mamul satırları stok eksiği sayılmaz; yaprak bileşenler kendi tüketim operasyonunda görünür.</p>
+    <div class="material-tree-head"><span>Bileşen / operasyon</span><span class="numeric">Gerekli</span><span class="numeric">Mevcut</span><span class="numeric">Eksik</span><span>Kontrol</span></div>
+    {% if material_tree %}{{ render_material_nodes(material_tree) }}{% else %}<p class="empty-state">BOM'da malzeme satırı yok.</p>{% endif %}
+  </section>
+
   {% if order.stock_mismatch or order.target_exceeded or order.reconciliation_flag %}
   <div class="alert alert-warning" role="status">MES uzlaştırma uyarısı:
     {% if order.stock_mismatch %}stok yetersiz kaldı;{% endif %}
@@ -53,16 +81,10 @@
     {% if order.reconciliation_flag %}manuel inceleme gerekiyor.{% endif %}
   </div>
   {% endif %}
-  {% if pilot_route and order.reconciliation_flag %}
+  {% if order.status in ['RELEASED', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'CLOSED', 'CANCELLED'] and (operations|length == 1 and operations[0].route_template_step_id is none or order.outbox|selectattr('command', 'equalto', 'RELEASE_ROUTE')|list|length > 0) %}
   <form method="post" action="/work-orders/{{ order.id }}/reconcile" class="form-spaced">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
-    <label>Stok ve sayaç mutabakatı gerekçesi<input name="reason" maxlength="350" required></label>
-    <button type="submit" class="secondary">Mutabakatı kontrol et</button>
-  </form>
-  {% endif %}
-  {% if order.status in ['RELEASED', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'CLOSED', 'CANCELLED'] and operations|length == 1 and operations[0].route_template_step_id is none %}
-  <form method="post" action="/work-orders/{{ order.id }}/reconcile" class="form-spaced">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
+    {% if order.outbox|selectattr('command', 'equalto', 'RELEASE_ROUTE')|list|length > 0 %}<div class="field"><label for="reconcile-reason">Pilot stok ve sayaç mutabakatı gerekçesi</label><input id="reconcile-reason" name="reason" maxlength="350" required></div>{% endif %}
     <button type="submit" class="secondary">Şimdi MES ile eşitle</button>
     {% if order.last_reconciled_at %}<span class="muted">Son eşitleme: {{ order.last_reconciled_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC · MES toplamı {{ order.reconciled_completed_qty|round|int }}</span>{% endif %}
   </form>
@@ -70,11 +92,9 @@
 
   {% if order.status == 'DRAFT' %}
   <section class="page-section">
-    <h2>Planlama öncesi malzeme kontrolü</h2>
-    <div class="table-wrap"><table><thead><tr><th>Bileşen</th><th class="numeric">Gerekli</th><th class="numeric">Mevcut</th><th class="numeric">Eksik</th><th>Kontrol</th></tr></thead><tbody>
-      {% for line in materials %}<tr><td>{{ line.item_code }} · {{ line.item_name }}</td><td class="numeric">{{ line.required_qty|round|int }} {{ line.uom }}</td><td class="numeric">{{ line.available_qty|round|int }} {{ line.uom }}</td><td class="numeric">{{ line.shortage_qty|round|int }} {{ line.uom }}</td><td>{% if line.shortage_qty > 0 %}{{ status_badge('SHORTAGE', 'Eksik') }}{% else %}{{ status_badge('SUFFICIENT', 'Yeterli') }}{% endif %}</td></tr>
-      {% else %}<tr><td colspan="5">BOM'da bileşen yok; planlama yapılamaz.</td></tr>{% endfor %}
-    </tbody></table></div>
+    <h2>Planlama öncesi kontrol</h2>
+    <p class="muted">Planlama, ilk operasyonun yaprak malzeme ihtiyacını kontrol eder. Rota oranı uyarıları bilgilendirme amaçlıdır.</p>
+    {% if materials|length == 0 %}<p class="alert alert-warning">BOM'da ilk operasyonda tüketilecek bileşen yok.</p>{% endif %}
     <form method="post" action="/work-orders/{{ order.id }}/plan" class="form-spaced">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
       <div class="form-grid"><div class="field"><label for="plan_reason">Planlama gerekçesi</label><input id="plan_reason" name="reason" value="Planlandı" maxlength="500" required></div><button type="submit">Planlamaya al</button></div>
@@ -82,20 +102,19 @@
   </section>
   {% endif %}
 
-  {% if order.status == 'PLANNED' and (pilot_route or (operations|length == 1 and operations[0].route_template_step_id is none)) %}
+  {% if order.status == 'PLANNED' and (operations|length == 1 and operations[0].route_template_step_id is none or pilot_route_candidate) %}
   <section class="page-section">
-    <h2>MES'e bırakma</h2>
+    <h2>{% if pilot_route_candidate %}MES'e tam rota bırakma{% else %}MES'e bırakma{% endif %}</h2>
     {% set latest_outbox = outbox_rows[0] if outbox_rows else none %}
     {% if latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status == 'FAILED' and not latest_outbox.result %}
     <p class="alert alert-warning">Sonucun belirsiz olduğu denemeyi aynı request_id ile sürdürün: <code>{{ latest_outbox.request_id }}</code></p>
     {% elif latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status in ['PENDING', 'IN_FLIGHT', 'ACCEPTED'] %}
     <p>{{ status_badge(latest_outbox.status, 'MES sonucu bekleniyor: ' ~ latest_outbox.status) }} · {{ latest_outbox.request_id }}</p>
     {% else %}
-    {% if pilot_route %}<p>Dört operasyon birlikte MES’e gönderilir. MES onayından sonra operatör emri ana panelden başlatabilir.</p>
-    {% else %}<p>MES onayı gelene kadar üretim emri PLANNED durumunda kalır.</p>{% endif %}
+    <p>Üretim emri PLANNED durumunda kalır; RELEASE yalnızca MES'te işi çalıştırılabilir yapar, fiziksel çevrim izni vermez.</p>
     <form method="post" action="/work-orders/{{ order.id }}/release">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
-      <button type="submit">{{ "Rotayı MES’e bırak" if pilot_route else "MES'e RELEASE gönder" }}</button>
+      <button type="submit">{% if pilot_route_candidate %}MES'e RELEASE_ROUTE gönder{% else %}MES'e RELEASE gönder{% endif %}</button>
     </form>
     {% endif %}
   </section>
@@ -126,7 +145,7 @@
   </section>
   {% endif %}
   {% set active_commands = outbox_rows|selectattr('status', 'in', ['PENDING', 'IN_FLIGHT', 'ACCEPTED'])|list %}
-  {% if active_commands and not pilot_route %}
+  {% if active_commands %}
   <section class="page-section"><h2>Zorla iptal</h2>
     <p class="alert alert-warning">Bekleyen MES komutu iptal edilir. MES komutu daha önce uygulamış olabilir; MES durumunu ayrıca doğrulayın.</p>
     <form method="post" action="/work-orders/{{ order.id }}/force-cancel">
@@ -146,7 +165,7 @@
   {% endif %}
 
   <section class="page-section"><h2>Durum geçmişi</h2>
-    <div class="table-wrap"><table><thead><tr><th>Zaman</th><th>Önceki durum</th><th>Yeni durum</th><th>Gerekçe</th><th>Kullanıcı</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Zaman</th><th>Önceki durum</th><th>Yeni durum</th><th>Gerekçe</th><th>Aktör</th></tr></thead><tbody>
       {% for event in events %}<tr><td class="mono">{{ event.created_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</td><td>{{ event.from_status or '—' }}</td><td>{{ status_badge(event.to_status) }}</td><td>{{ event.reason }}</td><td>{{ event.actor }}</td></tr>
       {% else %}<tr><td colspan="5">Durum geçmişi yok.</td></tr>{% endfor %}
     </tbody></table></div>

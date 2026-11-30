@@ -41,7 +41,7 @@
           <option value="semi" {% if item.item_type == 'semi' %}selected{% endif %}>Yarı mamul</option>
           <option value="finished" {% if item.item_type == 'finished' %}selected{% endif %}>Mamul</option>
         </select></td>
-        <td><strong class="item-stock">{{ item.stock_balance.on_hand|round|int }} {{ item.uom }}</strong></td>
+        <td><strong class="item-stock">{{ item.stock_balance.on_hand|qty }} {{ item.uom }}</strong></td>
         <td><div class="item-active">
           {{ status_badge('ACTIVE' if item.active else 'INACTIVE', 'Aktif' if item.active else 'Pasif') }}
           <label><input form="update-item-{{ item.id }}" type="checkbox" name="active" value="true" {% if item.active %}checked{% endif %}> Aktif</label>

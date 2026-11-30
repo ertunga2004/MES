@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from erp_production.config import settings
+from erp_production.bom import bom_explosion, bom_route_warnings, build_bom_nodes
 from erp_production.models import (
     Bom,
     BomLine,
@@ -32,7 +33,7 @@ from erp_production.schemas import (
     WorkOrderPlanRequest,
     WorkOrderUpdate,
 )
-from erp_production.routing import snapshot_operations
+from erp_production.routing import route_flow_per_unit, snapshot_operations
 
 TERMINAL_STATES = {"CLOSED", "CANCELLED"}
 ALLOWED_TRANSITIONS = {
@@ -140,27 +141,42 @@ def create_work_order(db: Session, data: WorkOrderCreate, actor: str) -> WorkOrd
 
 def material_check(db: Session, work_order: WorkOrder) -> list[MaterialCheckRead]:
     operations = sorted(work_order.operations, key=lambda operation: operation.seq)
-    if operations:
-        first_operation = operations[0]
-        lines = db.scalars(
-            select(BomLine).options(joinedload(BomLine.component))
-            .where(BomLine.bom_id == work_order.bom_id)
-            .where((BomLine.operation_seq == first_operation.seq) | (BomLine.operation_seq.is_(None)))
-            .order_by(BomLine.id)
-        ).all()
-        result: list[MaterialCheckRead] = []
-        for line in lines:
-            balance = db.get(StockBalance, line.component_item_id)
-            available = balance.on_hand if balance else Decimal("0")
-            required = line.qty_per_unit * work_order.target_qty
-            result.append(MaterialCheckRead(
-                item_id=line.component_item_id, item_code=line.component.code, item_name=line.component.name,
-                uom=line.component.uom, required_qty=required, available_qty=available,
-                shortage_qty=max(required - available, Decimal("0")),
-            ))
-        if first_operation.input_item_id and first_operation.step_type == "TRANSFORM":
-            if any(line.component_item_id == first_operation.input_item_id for line in lines):
-                return result
+    lines = db.scalars(
+        select(BomLine).options(joinedload(BomLine.component))
+        .where(BomLine.bom_id == work_order.bom_id)
+        .order_by(BomLine.position, BomLine.id)
+    ).all()
+    exploded = bom_explosion(lines)
+    first_operation = operations[0] if operations else None
+    selected = [row for row in exploded if not row.produced and (
+        first_operation is None
+        or row.consumption_seq == first_operation.seq
+        or row.consumption_seq is None
+    )]
+    grouped: dict[int, list] = {}
+    for row in selected:
+        grouped.setdefault(row.line.component_item_id, []).append(row)
+
+    result: list[MaterialCheckRead] = []
+    for item_id, rows in grouped.items():
+        component = rows[0].line.component
+        balance = db.get(StockBalance, item_id)
+        available = balance.on_hand if balance else Decimal("0")
+        required_per_product = sum((row.effective_qty_per_unit for row in rows), start=Decimal("0"))
+        parent_ids = {row.parent_item.id for row in rows if row.parent_item is not None}
+        required = required_per_product * work_order.target_qty
+        result.append(MaterialCheckRead(
+            item_id=item_id, item_code=component.code, item_name=component.name, uom=component.uom,
+            required_qty=required, available_qty=available,
+            shortage_qty=max(required - available, Decimal("0")),
+            depth=min(row.depth for row in rows),
+            operation_seq=rows[0].consumption_seq,
+            parent_item_id=next(iter(parent_ids)) if len(parent_ids) == 1 else None,
+            produced=False,
+        ))
+
+    if first_operation and first_operation.input_item_id and first_operation.step_type == "TRANSFORM":
+        if first_operation.input_item_id not in grouped:
             input_item = db.get(Item, first_operation.input_item_id)
             balance = db.get(StockBalance, first_operation.input_item_id)
             available = balance.on_hand if balance else Decimal("0")
@@ -169,32 +185,32 @@ def material_check(db: Session, work_order: WorkOrder) -> list[MaterialCheckRead
             result.append(MaterialCheckRead(
                 item_id=input_item.id, item_code=input_item.code, item_name=input_item.name,
                 uom=input_item.uom, required_qty=required, available_qty=available,
-                shortage_qty=max(required - available, Decimal("0")),
+                shortage_qty=max(required - available, Decimal("0")), depth=1,
+                operation_seq=first_operation.seq, parent_item_id=None, produced=False,
             ))
-        return result
-    lines = db.scalars(
-        select(BomLine)
-        .options(joinedload(BomLine.component), joinedload(BomLine.bom))
-        .where(BomLine.bom_id == work_order.bom_id)
-        .order_by(BomLine.id)
-    ).all()
-    result: list[MaterialCheckRead] = []
-    for line in lines:
-        balance = db.get(StockBalance, line.component_item_id)
-        available = balance.on_hand if balance else Decimal("0")
-        required = line.qty_per_unit * work_order.target_qty
-        result.append(
-            MaterialCheckRead(
-                item_id=line.component_item_id,
-                item_code=line.component.code,
-                item_name=line.component.name,
-                uom=line.component.uom,
-                required_qty=required,
-                available_qty=available,
-                shortage_qty=max(required - available, Decimal("0")),
-            )
-        )
     return result
+
+
+def work_order_material_tree(db: Session, work_order: WorkOrder) -> list[dict[str, object]]:
+    lines = db.scalars(
+        select(BomLine).options(joinedload(BomLine.component))
+        .where(BomLine.bom_id == work_order.bom_id)
+        .order_by(BomLine.position, BomLine.id)
+    ).all()
+    exploded = bom_explosion(lines)
+    operations = sorted(work_order.operations, key=lambda operation: operation.seq)
+    flow = route_flow_per_unit(operations) if operations else {}
+    warnings = bom_route_warnings(exploded, operations, flow)
+    balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
+    component_ids = {row.line.component_item_id for row in exploded}
+    below_bom_ids = {
+        child.product_item_id: child.id for child in db.scalars(select(Bom).where(
+            Bom.active.is_(True), Bom.product_item_id.in_(component_ids or [-1]),
+        )).all()
+    }
+    return build_bom_nodes(
+        exploded, balances, warnings, target_qty=work_order.target_qty, below_bom_ids=below_bom_ids,
+    )
 
 
 def _validate_for_planning(db: Session, work_order: WorkOrder) -> list[MaterialCheckRead]:

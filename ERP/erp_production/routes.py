@@ -1,4 +1,4 @@
-"""Authenticated product, BOM, and inventory screens and APIs."""
+"""Product, BOM, and inventory screens and APIs."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from erp_production.config import PROJECT_ROOT
+from erp_production.bom import bom_explosion, bom_route_warnings, build_bom_nodes
 from erp_production.db import get_db
 from erp_production.inventory import (
     create_bom,
@@ -62,7 +63,8 @@ from erp_production.schemas import (
     OperationScrapCreate,
     WorkOrderOperationRead,
 )
-from erp_production.security import csrf_token, require_authenticated, require_ui_authenticated, validate_csrf
+from erp_production.security import csrf_token, current_actor, require_authenticated, require_ui_authenticated, validate_csrf
+from erp_production.quantities import QuantityInput, parse_quantity, register_qty_filter
 from erp_production.work_orders import (
     cancel_work_order,
     create_work_order,
@@ -70,6 +72,7 @@ from erp_production.work_orders import (
     get_work_order,
     list_work_order_events,
     material_check,
+    work_order_material_tree,
     plan_work_order,
     update_draft_work_order,
     work_order_query,
@@ -79,13 +82,14 @@ from erp_production.pilot_route import uses_pilot_route
 from erp_production.reconciliation import list_reconciliations, reconcile_work_order
 from erp_production.routing import (
     activate_route_template, station_query, create_route_template, create_station, delete_route_template,
-    operation_query, operation_read, release_operation, route_query, update_station,
+    operation_query, operation_read, release_operation, route_flow_per_unit, route_query, update_station,
     record_operation_scrap,
 )
 
 api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_authenticated)])
 ui = APIRouter(dependencies=[Depends(require_ui_authenticated)])
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "erp_production" / "templates"))
+register_qty_filter(templates)
 
 
 def _utc_iso(value) -> str:
@@ -173,15 +177,44 @@ def _bom_read(bom: Bom) -> BomRead:
         active=bom.active,
         lines=[
             BomLineRead(
+                id=line.id,
                 component_item_id=line.component_item_id,
                 component_code=line.component.code,
                 component_name=line.component.name,
                 qty_per_unit=line.qty_per_unit,
                 operation_seq=line.operation_seq,
+                parent_line_id=line.parent_line_id,
             )
             for line in bom.lines
         ],
     )
+
+
+def _bom_tree_api_node(node: dict[str, object]) -> dict[str, object]:
+    return {
+        "line_id": node["line_id"],
+        "parent_line_id": node["parent_line_id"],
+        "parent_item_id": node["parent_item_id"],
+        "component_item_id": node["component_item_id"],
+        "code": node["code"],
+        "name": node["name"],
+        "uom": node["uom"],
+        "item_type": node["item_type"],
+        "qty_per_unit": node["qty_per_unit"],
+        "effective_qty_per_unit": node["effective_qty_per_unit"],
+        "required_qty": node["required_qty"],
+        "available_qty": node["available_qty"],
+        "on_hand": node["on_hand"],
+        "shortage_qty": node["shortage_qty"],
+        "below_bom_id": node["below_bom_id"],
+        "operation_seq": node["operation_seq"],
+        "production_seq": node["production_seq"],
+        "consumption_seq": node["consumption_seq"],
+        "produced": node["produced"],
+        "depth": node["depth"],
+        "warnings": node["warnings"],
+        "children": [_bom_tree_api_node(child) for child in node["children"]],
+    }
 
 
 def _route_read(route: RouteTemplate) -> RouteTemplateRead:
@@ -233,22 +266,30 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
     ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.station))).unique().all()
     route_by_product = {route.product_item_id: route for route in route_rows}
     balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
+    below_bom_ids = {row.product_item_id: row.id for row in boms if row.active}
     bom_views = []
     for bom in boms:
         route = route_by_product.get(bom.product_item_id)
         steps = sorted(route.steps, key=lambda step: step.seq) if route else []
         first_seq = steps[0].seq if steps else None
-        groups = []
-        if not steps:
-            groups = [{"seq": None, "name": None, "lines": list(bom.lines)}]
-        else:
-            grouped = {step.seq: [] for step in steps}
-            for line in bom.lines:
-                seq = line.operation_seq if line.operation_seq in grouped else first_seq
-                grouped[seq].append(line)
+        exploded = bom_explosion(bom.lines)
+        flow = route_flow_per_unit(steps) if steps else {}
+        warnings = bom_route_warnings(exploded, steps, flow)
+        nodes = build_bom_nodes(exploded, balances, warnings, below_bom_ids=below_bom_ids)
+        grouped: dict[int | None, list[dict[str, object]]] = {}
+        route_seqs = {step.seq for step in steps}
+        for node in nodes:
+            seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
+            if steps and seq not in route_seqs:
+                seq = first_seq
+            grouped.setdefault(seq, []).append(node)
+        if steps:
             groups = [{"seq": step.seq, "name": f"{step.seq} · {step.station.name}",
-                       "lines": grouped[step.seq]} for step in steps if grouped[step.seq]]
-        bom_views.append({"bom": bom, "route": route, "groups": groups, "steps": steps})
+                       "lines": grouped.get(step.seq, [])} for step in steps if grouped.get(step.seq)]
+        else:
+            groups = [{"seq": None, "name": None, "lines": nodes}] if nodes else []
+        bom_views.append({"bom": bom, "route": route, "groups": groups, "steps": steps,
+                          "warnings": warnings})
     return templates.TemplateResponse(
         request=request,
         name="boms.html",
@@ -265,10 +306,11 @@ def _render_work_order_detail(request: Request, db: Session, order: WorkOrder, e
         name="work_order_detail.html",
         context={
             "order": order,
+            "pilot_route_candidate": uses_pilot_route(db, order),
             "operations": [operation for operation in sorted(order.operations, key=lambda row: row.seq)],
-            "pilot_route": uses_pilot_route(db, order),
             "scrap_request_ids": {operation.id: str(uuid4()) for operation in order.operations},
             "materials": material_check(db, order),
+            "material_tree": work_order_material_tree(db, order),
             "events": list_work_order_events(db, order.id),
             "outbox_rows": db.scalars(
                 select(MesOutbox).where(MesOutbox.work_order_id == order.id).order_by(MesOutbox.id.desc())
@@ -365,7 +407,7 @@ def api_work_order_operations(work_order_id: int, db: Session = Depends(get_db))
 def api_release_operation(operation_id: int, data: ExpectedVersionRequest, request: Request,
                           db: Session = Depends(get_db)) -> MesOutboxRead:
     return MesOutboxRead.model_validate(release_operation(
-        db, operation_id, data.expected_version, request.session.get("username", "local-user")
+        db, operation_id, data.expected_version, current_actor(request)
     ))
 
 
@@ -373,7 +415,7 @@ def api_release_operation(operation_id: int, data: ExpectedVersionRequest, reque
 def api_record_operation_scrap(operation_id: int, data: OperationScrapCreate, request: Request,
                                db: Session = Depends(get_db)) -> WorkOrderOperationRead:
     operation = record_operation_scrap(db, operation_id, data.qty, data.reason,
-                                       request.session.get("username", "local-user"), data.request_id)
+                                       current_actor(request), data.request_id)
     operation = db.scalars(operation_query().where(WorkOrderOperation.id == operation.id)).unique().one()
     return WorkOrderOperationRead(**operation_read(operation))
 
@@ -416,7 +458,7 @@ def list_boms(db: Session = Depends(get_db)) -> list[BomRead]:
 
 @api.post("/boms", response_model=BomRead, status_code=status.HTTP_201_CREATED)
 def api_create_bom(data: BomCreate, request: Request, db: Session = Depends(get_db)) -> BomRead:
-    return _bom_read(create_bom(db, data, request.session.get("username", "local-user")))
+    return _bom_read(create_bom(db, data, current_actor(request)))
 
 
 @api.get("/boms/{bom_id}", response_model=BomRead)
@@ -432,7 +474,7 @@ def api_update_bom(bom_id: int, data: BomUpdate, request: Request, db: Session =
     bom = db.get(Bom, bom_id)
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
-    updated = update_bom(db, bom, data, request.session.get("username", "local-user"))
+    updated = update_bom(db, bom, data, current_actor(request))
     return _bom_read(updated)
 
 
@@ -447,31 +489,36 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
     steps = sorted(route.steps, key=lambda step: step.seq) if route else []
     first_seq = steps[0].seq if steps else None
     balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
-    grouped: dict[int | None, list[BomLine]] = {}
-    for line in bom.lines:
-        seq = line.operation_seq if route and any(step.seq == line.operation_seq for step in steps) else first_seq
-        grouped.setdefault(seq, []).append(line)
+    exploded = bom_explosion(bom.lines)
+    flow = route_flow_per_unit(steps) if steps else {}
+    warnings = bom_route_warnings(exploded, steps, flow)
+    component_ids = {row.line.component_item_id for row in exploded}
+    below_bom_ids = {
+        child.product_item_id: child.id for child in db.scalars(select(Bom).where(
+            Bom.active.is_(True), Bom.product_item_id.in_(component_ids or [-1]),
+        )).all()
+    }
+    nodes = build_bom_nodes(exploded, balances, warnings, below_bom_ids=below_bom_ids)
+    grouped: dict[int | None, list[dict[str, object]]] = {}
+    route_seqs = {step.seq for step in steps}
+    for node in nodes:
+        seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
+        if steps and seq not in route_seqs:
+            seq = first_seq
+        grouped.setdefault(seq, []).append(node)
     route_names = {step.seq: f"{step.seq} · {step.station.name}" for step in steps}
-    groups = []
-    for seq, lines in grouped.items():
-        groups.append({
-            "operation_seq": seq,
-            "operation": route_names.get(seq, "İlk operasyon" if seq is not None else None),
-            "components": [{
-                "component_item_id": line.component.id,
-                "code": line.component.code,
-                "name": line.component.name,
-                "uom": line.component.uom,
-                "item_type": line.component.item_type,
-                "qty_per_unit": line.qty_per_unit,
-                "on_hand": balances.get(line.component.id, Decimal("0")),
-                "below_bom_id": db.scalar(select(Bom.id).where(
-                    Bom.product_item_id == line.component.id, Bom.active.is_(True),
-                )),
-                "operation_seq": line.operation_seq,
-            } for line in lines],
-        })
-    groups.sort(key=lambda group: (group["operation_seq"] is None, group["operation_seq"] or 0))
+    if steps:
+        groups = [{
+            "operation_seq": step.seq,
+            "operation": route_names[step.seq],
+            "components": [_bom_tree_api_node(node) for node in grouped.get(step.seq, [])],
+        } for step in steps if grouped.get(step.seq)]
+    else:
+        groups = ([{
+            "operation_seq": None,
+            "operation": None,
+            "components": [_bom_tree_api_node(node) for node in nodes],
+        }] if nodes else [])
     return {
         "bom_id": bom.id,
         "version": bom.version,
@@ -480,6 +527,7 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
                     "uom": bom.product.uom},
         "route_grouped": bool(route),
         "groups": groups,
+        "warnings": warnings,
     }
 
 
@@ -490,7 +538,7 @@ def api_add_bom_line(bom_id: int, data: BomLineInput, request: Request,
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
     updated = add_bom_line(db, bom, data.component_item_id, data.qty_per_unit, data.operation_seq,
-                            request.session.get("username", "local-user"))
+                            current_actor(request), parent_line_id=data.parent_line_id)
     return _bom_read(updated)
 
 
@@ -504,7 +552,9 @@ def api_update_bom_line(bom_id: int, line_id: int, data: BomLineInput, request: 
     if line.component_item_id != data.component_item_id:
         raise HTTPException(status_code=422, detail="Bir satırın bileşeni değiştirilemez; mevcut satırı silip yeni bileşen ekleyin.")
     updated = update_bom_line(db, bom, line, data.qty_per_unit, data.operation_seq,
-                              request.session.get("username", "local-user"))
+                              current_actor(request),
+                              parent_line_id=(data.parent_line_id if "parent_line_id" in data.model_fields_set
+                                              else line.parent_line_id))
     return _bom_read(updated)
 
 
@@ -515,7 +565,7 @@ def api_delete_bom_line(bom_id: int, line_id: int, request: Request,
     line = db.get(BomLine, line_id)
     if bom is None or line is None or line.bom_id != bom_id:
         raise HTTPException(status_code=404, detail="BOM bileşen satırı bulunamadı.")
-    delete_bom_line(db, bom, line, request.session.get("username", "local-user"))
+    delete_bom_line(db, bom, line, current_actor(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -528,7 +578,7 @@ def api_move_bom_line(bom_id: int, line_id: int, direction: int, request: Reques
     line = db.get(BomLine, line_id)
     if bom is None or line is None or line.bom_id != bom_id:
         raise HTTPException(status_code=404, detail="BOM bileşen satırı bulunamadı.")
-    move_bom_line(db, bom, line, direction, request.session.get("username", "local-user"))
+    move_bom_line(db, bom, line, direction, current_actor(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -609,7 +659,7 @@ def api_create_work_order(
     request: Request,
     db: Session = Depends(get_db),
 ) -> WorkOrderRead:
-    order = create_work_order(db, data, request.session.get("username", "local-user"))
+    order = create_work_order(db, data, current_actor(request))
     return _work_order_read(order)
 
 
@@ -626,7 +676,7 @@ def api_update_work_order(
     db: Session = Depends(get_db),
 ) -> WorkOrderRead:
     order = get_work_order(db, work_order_id)
-    updated = update_draft_work_order(db, order, data, request.session.get("username", "local-user"))
+    updated = update_draft_work_order(db, order, data, current_actor(request))
     return _work_order_read(updated)
 
 
@@ -660,7 +710,7 @@ def api_plan_work_order(
     db: Session = Depends(get_db),
 ) -> WorkOrderRead:
     order = get_work_order(db, work_order_id)
-    planned = plan_work_order(db, order, data, request.session.get("username", "local-user"))
+    planned = plan_work_order(db, order, data, current_actor(request))
     return _work_order_read(planned)
 
 
@@ -673,9 +723,9 @@ def api_cancel_work_order(
 ) -> WorkOrderRead:
     order = get_work_order(db, work_order_id)
     if order.status in {"RELEASED", "IN_PROGRESS", "PAUSED"}:
-        request_close(db, order, data.expected_version, request.session.get("username", "local-user"), "CANCELLED", data.reason)
+        request_close(db, order, data.expected_version, current_actor(request), "CANCELLED", data.reason)
         return _work_order_read(get_work_order(db, order.id))
-    cancelled = cancel_work_order(db, order, data, request.session.get("username", "local-user"))
+    cancelled = cancel_work_order(db, order, data, current_actor(request))
     return _work_order_read(cancelled)
 
 
@@ -683,7 +733,7 @@ def api_cancel_work_order(
 def api_force_cancel_work_order(work_order_id: int, data: WorkOrderCancelRequest, request: Request,
                                 db: Session = Depends(get_db)) -> WorkOrderRead:
     order = get_work_order(db, work_order_id)
-    result = force_cancel_work_order(db, order, data, request.session.get("username", "local-user"))
+    result = force_cancel_work_order(db, order, data, current_actor(request))
     return _work_order_read(result)
 
 
@@ -695,7 +745,7 @@ def api_release_work_order(
     db: Session = Depends(get_db),
 ) -> MesOutboxRead:
     order = get_work_order(db, work_order_id)
-    _updated, outbox = request_release(db, order, data.expected_version, request.session.get("username", "local-user"))
+    _updated, outbox = request_release(db, order, data.expected_version, current_actor(request))
     return MesOutboxRead.model_validate(outbox)
 
 
@@ -726,7 +776,7 @@ def api_retry_outbox(
     outbox = db.get(MesOutbox, outbox_id)
     if outbox is None:
         raise HTTPException(status_code=404, detail="MES outbox kaydı bulunamadı.")
-    retried = retry_outbox(db, outbox, data.expected_version, request.session.get("username", "local-user"))
+    retried = retry_outbox(db, outbox, data.expected_version, current_actor(request))
     return MesOutboxRead.model_validate(retried)
 
 
@@ -738,27 +788,26 @@ def api_reconcile_work_order(
     db: Session = Depends(get_db),
 ) -> MesReconciliation:
     order = get_work_order(db, work_order_id)
-    return reconcile_work_order(db, order, data.expected_version, request.session.get("username", "local-user"),
-                                reason=data.reason)
+    return reconcile_work_order(db, order, data.expected_version, current_actor(request), reason=data.reason)
 
 
 @api.post("/work-orders/{work_order_id}/pause", response_model=MesOutboxRead, status_code=status.HTTP_202_ACCEPTED)
 def api_pause_work_order(work_order_id: int, data: ExpectedVersionRequest, request: Request, db: Session = Depends(get_db)) -> MesOutboxRead:
     order = get_work_order(db, work_order_id)
-    return MesOutboxRead.model_validate(request_pause(db, order, data.expected_version, request.session.get("username", "local-user")))
+    return MesOutboxRead.model_validate(request_pause(db, order, data.expected_version, current_actor(request)))
 
 
 @api.post("/work-orders/{work_order_id}/resume", response_model=MesOutboxRead, status_code=status.HTTP_202_ACCEPTED)
 def api_resume_work_order(work_order_id: int, data: ExpectedVersionRequest, request: Request, db: Session = Depends(get_db)) -> MesOutboxRead:
     order = get_work_order(db, work_order_id)
-    _updated, row = request_release(db, order, data.expected_version, request.session.get("username", "local-user"))
+    _updated, row = request_release(db, order, data.expected_version, current_actor(request))
     return MesOutboxRead.model_validate(row)
 
 
 @api.post("/work-orders/{work_order_id}/close", response_model=MesOutboxRead, status_code=status.HTTP_202_ACCEPTED)
 def api_close_work_order(work_order_id: int, data: ExpectedVersionRequest, request: Request, db: Session = Depends(get_db)) -> MesOutboxRead:
     order = get_work_order(db, work_order_id)
-    row = request_close(db, order, data.expected_version, request.session.get("username", "local-user"), "COMPLETED")
+    row = request_close(db, order, data.expected_version, current_actor(request), "COMPLETED")
     return MesOutboxRead.model_validate(row)
 
 
@@ -779,7 +828,7 @@ def work_order_release_form(
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        request_release(db, order, expected_version, request.session.get("username", "local-user"))
+        request_release(db, order, expected_version, current_actor(request))
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)
@@ -797,7 +846,7 @@ def work_order_operation_release_form(work_order_id: int, operation_id: int, req
     if operation is None or operation.work_order_id != order.id:
         raise HTTPException(status_code=404, detail="Operasyon bulunamadı.")
     try:
-        release_operation(db, operation.id, expected_version, request.session.get("username", "local-user"))
+        release_operation(db, operation.id, expected_version, current_actor(request))
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)
@@ -815,7 +864,7 @@ def work_order_operation_scrap_form(work_order_id: int, operation_id: int, reque
     if operation is None or operation.work_order_id != order.id:
         raise HTTPException(status_code=404, detail="Operasyon bulunamadı.")
     try:
-        record_operation_scrap(db, operation_id, qty, reason, request.session.get("username", "local-user"), request_id)
+        record_operation_scrap(db, operation_id, qty, reason, current_actor(request), request_id)
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)
@@ -830,7 +879,7 @@ def work_order_pause_form(work_order_id: int, request: Request,
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        request_pause(db, order, expected_version, request.session.get("username", "local-user"))
+        request_pause(db, order, expected_version, current_actor(request))
     except HTTPException as exc:
         return _render_work_order_detail(request, db, get_work_order(db, work_order_id), _error_message(exc), exc.status_code)
     return RedirectResponse(f"/work-orders/{work_order_id}", status_code=status.HTTP_303_SEE_OTHER)
@@ -844,7 +893,7 @@ def work_order_resume_form(work_order_id: int, request: Request,
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        request_release(db, order, expected_version, request.session.get("username", "local-user"))
+        request_release(db, order, expected_version, current_actor(request))
     except HTTPException as exc:
         return _render_work_order_detail(request, db, get_work_order(db, work_order_id), _error_message(exc), exc.status_code)
     return RedirectResponse(f"/work-orders/{work_order_id}", status_code=status.HTTP_303_SEE_OTHER)
@@ -858,7 +907,7 @@ def work_order_close_form(work_order_id: int, request: Request,
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        request_close(db, order, expected_version, request.session.get("username", "local-user"), "COMPLETED")
+        request_close(db, order, expected_version, current_actor(request), "COMPLETED")
     except HTTPException as exc:
         return _render_work_order_detail(request, db, get_work_order(db, work_order_id), _error_message(exc), exc.status_code)
     return RedirectResponse(f"/work-orders/{work_order_id}", status_code=status.HTTP_303_SEE_OTHER)
@@ -878,7 +927,7 @@ def outbox_retry_form(
         raise HTTPException(status_code=404, detail="MES outbox kaydı bulunamadı.")
     work_order_id = outbox.work_order_id
     try:
-        retry_outbox(db, outbox, expected_version, request.session.get("username", "local-user"))
+        retry_outbox(db, outbox, expected_version, current_actor(request))
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)
@@ -890,15 +939,14 @@ def work_order_reconcile_form(
     work_order_id: int,
     request: Request,
     expected_version: int = Form(...),
+    reason: str = Form(default=""),
     submitted_csrf: str = Form(..., alias="csrf_token"),
-    reason: str | None = Form(None, max_length=350),
     db: Session = Depends(get_db),
 ):
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        reconcile_work_order(db, order, expected_version, request.session.get("username", "local-user"),
-                             reason=reason)
+        reconcile_work_order(db, order, expected_version, current_actor(request), reason=reason)
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)
@@ -1004,7 +1052,7 @@ def route_template_create_form(request: Request, product_item_id: int = Form(...
                                operation_name: list[str] = Form(...), instructions: list[str] = Form(...),
                                step_type: list[str] = Form(...), input_item_id: list[str] = Form(...),
                                output_item_id: list[int] = Form(...),
-                               input_qty: list[Decimal] = Form(...), output_qty: list[Decimal] = Form(...),
+                               input_qty: list[QuantityInput] = Form(...), output_qty: list[QuantityInput] = Form(...),
                                edit_route_id: int | None = Form(None),
                                active: bool = Form(False),
                                submitted_csrf: str = Form(..., alias="csrf_token"),
@@ -1084,7 +1132,7 @@ def work_orders_create_form(
             planned_end=datetime.fromisoformat(planned_end) if planned_end else None,
             priority=priority,
         )
-        create_work_order(db, data, request.session.get("username", "local-user"))
+        create_work_order(db, data, current_actor(request))
     except (HTTPException, ValidationError, ValueError, InvalidOperation) as exc:
         return _render_work_orders(request, db, _error_message(exc), 409)
     return RedirectResponse("/work-orders", status_code=status.HTTP_303_SEE_OTHER)
@@ -1154,7 +1202,7 @@ def work_order_edit_form(
             planned_end=datetime.fromisoformat(planned_end) if planned_end else None,
             priority=priority,
         )
-        update_draft_work_order(db, order, data, request.session.get("username", "local-user"))
+        update_draft_work_order(db, order, data, current_actor(request))
     except (HTTPException, ValidationError, ValueError, InvalidOperation) as exc:
         order = get_work_order(db, work_order_id)
         products = db.scalars(select(Item).where(Item.active.is_(True), Item.item_type == "finished").order_by(Item.code)).all()
@@ -1189,7 +1237,7 @@ def work_order_plan_form(
         plan_work_order(
             db, order,
             WorkOrderPlanRequest(expected_version=expected_version, reason=reason),
-            request.session.get("username", "local-user"),
+            current_actor(request),
         )
     except (HTTPException, ValidationError) as exc:
         order = get_work_order(db, work_order_id)
@@ -1210,12 +1258,12 @@ def work_order_cancel_form(
     order = get_work_order(db, work_order_id)
     try:
         if order.status in {"RELEASED", "IN_PROGRESS", "PAUSED"}:
-            request_close(db, order, expected_version, request.session.get("username", "local-user"), "CANCELLED", reason)
+            request_close(db, order, expected_version, current_actor(request), "CANCELLED", reason)
         else:
             cancel_work_order(
                 db, order,
                 WorkOrderCancelRequest(expected_version=expected_version, reason=reason),
-                request.session.get("username", "local-user"),
+                current_actor(request),
             )
     except (HTTPException, ValidationError) as exc:
         order = get_work_order(db, work_order_id)
@@ -1232,7 +1280,7 @@ def work_order_force_cancel_form(work_order_id: int, request: Request,
     order = get_work_order(db, work_order_id)
     try:
         data = WorkOrderCancelRequest(expected_version=expected_version, reason=reason)
-        force_cancel_work_order(db, order, data, request.session.get("username", "local-user"))
+        force_cancel_work_order(db, order, data, current_actor(request))
     except (HTTPException, ValidationError) as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code if isinstance(exc, HTTPException) else 422)
@@ -1317,7 +1365,7 @@ def bom_active_form(bom_id: int, request: Request, active: bool = Form(...),
     bom = db.get(Bom, bom_id)
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
-    update_bom(db, bom, BomUpdate(active=active), request.session.get("username", "local-user"))
+    update_bom(db, bom, BomUpdate(active=active), current_actor(request))
     return RedirectResponse("/boms", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1327,7 +1375,7 @@ def boms_create_form(
     product_item_id: int = Form(...),
     version: int = Form(...),
     component_item_id: int = Form(...),
-    qty_per_unit: Decimal = Form(...),
+    qty_per_unit: QuantityInput = Form(...),
     operation_seq: str = Form(""),
     active: bool = Form(False),
     submitted_csrf: str = Form(..., alias="csrf_token"),
@@ -1338,7 +1386,7 @@ def boms_create_form(
         line = BomLineInput(component_item_id=component_item_id, qty_per_unit=qty_per_unit,
                             operation_seq=_form_operation_seq(operation_seq))
         create_bom(db, BomCreate(product_item_id=product_item_id, version=version, active=active, lines=[line]),
-                   request.session.get("username", "local-user"))
+                   current_actor(request))
     except (HTTPException, ValidationError, ValueError, InvalidOperation) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return _render_boms(request, db, str(message), exc.status_code if isinstance(exc, HTTPException) else 422)
@@ -1347,8 +1395,9 @@ def boms_create_form(
 
 @ui.post("/boms/{bom_id}/lines", response_class=HTMLResponse)
 def bom_line_add_form(
-    bom_id: int, request: Request, component_item_id: int = Form(...), qty_per_unit: Decimal = Form(...),
-    operation_seq: str = Form(""), submitted_csrf: str = Form(..., alias="csrf_token"),
+    bom_id: int, request: Request, component_item_id: int = Form(...), qty_per_unit: QuantityInput = Form(...),
+    operation_seq: str = Form(""), parent_line_id: int | None = Form(None),
+    submitted_csrf: str = Form(..., alias="csrf_token"),
     db: Session = Depends(get_db),
 ):
     validate_csrf(request, submitted_csrf)
@@ -1357,7 +1406,7 @@ def bom_line_add_form(
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
     try:
         add_bom_line(db, bom, component_item_id, qty_per_unit, _form_operation_seq(operation_seq),
-                     request.session.get("username", "local-user"))
+                     current_actor(request), parent_line_id=parent_line_id)
     except (HTTPException, ValidationError, ValueError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return _render_boms(request, db, str(message), exc.status_code if isinstance(exc, HTTPException) else 422)
@@ -1366,8 +1415,9 @@ def bom_line_add_form(
 
 @ui.post("/boms/{bom_id}/lines/{line_id}", response_class=HTMLResponse)
 def bom_line_update_form(
-    bom_id: int, line_id: int, request: Request, qty_per_unit: Decimal = Form(...),
-    operation_seq: str = Form(""), submitted_csrf: str = Form(..., alias="csrf_token"),
+    bom_id: int, line_id: int, request: Request, qty_per_unit: QuantityInput = Form(...),
+    operation_seq: str = Form(""), parent_line_id: int | None = Form(None),
+    submitted_csrf: str = Form(..., alias="csrf_token"),
     db: Session = Depends(get_db),
 ):
     validate_csrf(request, submitted_csrf)
@@ -1376,7 +1426,7 @@ def bom_line_update_form(
         raise HTTPException(status_code=404, detail="BOM bileşen satırı bulunamadı.")
     try:
         update_bom_line(db, bom, line, qty_per_unit, _form_operation_seq(operation_seq),
-                        request.session.get("username", "local-user"))
+                        current_actor(request), parent_line_id=parent_line_id)
     except (HTTPException, ValidationError, ValueError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return _render_boms(request, db, str(message), exc.status_code if isinstance(exc, HTTPException) else 422)
@@ -1390,7 +1440,7 @@ def bom_line_delete_form(bom_id: int, line_id: int, request: Request,
     bom, line = db.get(Bom, bom_id), db.get(BomLine, line_id)
     if bom is None or line is None or line.bom_id != bom_id:
         raise HTTPException(status_code=404, detail="BOM bileşen satırı bulunamadı.")
-    delete_bom_line(db, bom, line, request.session.get("username", "local-user"))
+    delete_bom_line(db, bom, line, current_actor(request))
     return RedirectResponse("/boms", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1403,7 +1453,7 @@ def bom_line_move_form(bom_id: int, line_id: int, request: Request, direction: i
     bom, line = db.get(Bom, bom_id), db.get(BomLine, line_id)
     if bom is None or line is None or line.bom_id != bom_id:
         raise HTTPException(status_code=404, detail="BOM bileşen satırı bulunamadı.")
-    move_bom_line(db, bom, line, direction, request.session.get("username", "local-user"))
+    move_bom_line(db, bom, line, direction, current_actor(request))
     return RedirectResponse("/boms", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1456,7 +1506,7 @@ def stock_move_form(
             StockMovementCreate(
                 item_id=item_id,
                 move_type=move_type,
-                quantity=Decimal(quantity),
+                quantity=parse_quantity(quantity),
                 reason=reason or None,
             ),
         )

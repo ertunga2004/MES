@@ -18,6 +18,7 @@ from erp_production.config import settings
 from erp_production.db import get_db
 from erp_production.models import (Bom, BomLine, Item, MesInbox, MesOutbox, Station, StationSnapshot, StockBalance,
     StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation)
+from erp_production.pilot_route import check_pilot_completion, latest_pilot_command
 from erp_production.schemas import MesEvent, MesEventResult
 from erp_production.routing import aggregate_order_status
 
@@ -25,8 +26,9 @@ router = APIRouter(prefix="/api/mes/events")
 
 
 def verify_event_signature(request: Request, raw_body: bytes) -> None:
+    raw_path = request.scope.get("raw_path")
     verify_event_signature_values(
-        request.method, request.url.path, request.headers.get("X-ERP-Timestamp", ""),
+        request.method, raw_path.decode("ascii") if raw_path else request.url.path, request.headers.get("X-ERP-Timestamp", ""),
         request.headers.get("X-ERP-Signature", ""), raw_body,
     )
 
@@ -43,7 +45,7 @@ def verify_event_signature_values(method: str, path: str, timestamp: str, suppli
     digest = hashlib.sha256(raw_body).hexdigest()
     canonical = f"{method.upper()}\n{path}\n{timestamp}\n{digest}".encode("utf-8")
     expected = "v1=" + hmac.new(settings.mes_event_secret.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, supplied):
+    if not hmac.compare_digest(expected.encode("ascii"), supplied.encode("utf-8")):
         raise HTTPException(status_code=403, detail={"code": "INVALID_SIGNATURE", "message": "MES event imzası doğrulanamadı."})
 
 
@@ -54,11 +56,13 @@ def _work_order_query():
 
 
 def process_event(db: Session, event: MesEvent) -> MesEventResult:
-    serialized = event.model_dump(mode="json")
+    serialized = event.model_dump(mode="json", exclude={"unit"} if event.unit is None else None)
     existing = db.scalar(select(MesInbox).where(MesInbox.source_event_id == event.source_event_id))
     if existing:
         if existing.payload == serialized:
-            return MesEventResult(source_event_id=event.source_event_id, result="DUPLICATE", mes_job_id=event.mes_job_id)
+            attention = {"UNKNOWN_JOB": "UNKNOWN_JOB", "WARNING": "WARNING", "IDEMPOTENCY_CONFLICT": "WARNING"}
+            return MesEventResult(source_event_id=event.source_event_id, result="DUPLICATE", mes_job_id=event.mes_job_id,
+                                  original_result=attention.get(existing.result))
         existing.result = "IDEMPOTENCY_CONFLICT"
         existing.error = "Aynı source_event_id farklı içerikle tekrar gönderildi. İlk payload korundu."
         existing.processed_at = datetime.now(timezone.utc)
@@ -130,12 +134,22 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
             inbox.error = "mes_job_id için eşleşen operasyon bulunamadı."
             db.commit()
             return MesEventResult(source_event_id=event.source_event_id, result="UNKNOWN_JOB", mes_job_id=event.mes_job_id)
-        if event.contract_version == "2" and (
+        pilot_release = latest_pilot_command(db, order)
+        pilot_operation = next((row for row in pilot_release.payload["operations"]
+                                if row["mes_job_id"] == event.mes_job_id), None) if pilot_release else None
+        metadata_mismatch = event.contract_version == "2" and (
             event.work_order_no != order.wo_no or event.operation_seq != operation.seq
             or event.work_center_code not in {operation.station.code, operation.station.mes_station_key}
-        ):
+        )
+        if pilot_release:
+            metadata_mismatch = (
+                event.contract_version != "2" or pilot_operation is None or event.work_order_no != order.wo_no
+                or event.operation_seq != pilot_operation["operation_seq"]
+                or event.work_center_code != pilot_operation["work_center_code"] or event.unit != pilot_operation["unit"]
+            )
+        if metadata_mismatch:
             inbox.result = "WARNING"
-            inbox.error = "v2 üretim emri, operasyon veya istasyon bilgisi mes_job_id eşleşmesiyle tutarsız."
+            inbox.error = "Üretim emri, operasyon, istasyon veya birim bilgisi MES kimliğiyle tutarsız."
             inbox.work_order_id = order.id
             inbox.operation_id = operation.id
             order.reconciliation_flag = operation.reconciliation_flag = True
@@ -177,6 +191,10 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
             MesOutbox.operation_id == operation.id, MesOutbox.command == "RELEASE",
             MesOutbox.status.in_(("PENDING", "IN_FLIGHT", "ACCEPTED", "APPLIED")),
         ).limit(1))
+        if pilot_release:
+            release_pending = pilot_release.status in {"PENDING", "IN_FLIGHT", "APPLIED"} or (
+                pilot_release.status == "FAILED" and pilot_release.result is None
+            )
         if operation.status == "PLANNED" and not release_pending and total > 0:
             inbox.result = "WARNING"
             inbox.error = "Serbest bırakılmamış operasyona ilerleme geldi; sayaç ve stok uygulanmadı."
@@ -193,42 +211,31 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
         previous_total = operation.completed_qty
         delta = total - previous_total
         if delta and operation.step_type == "TRANSFORM":
-            first_seq = db.scalar(select(WorkOrderOperation.seq).where(
-                WorkOrderOperation.work_order_id == order.id
-            ).order_by(WorkOrderOperation.seq).limit(1))
-            lines = db.scalars(select(BomLine).options(joinedload(BomLine.component)).where(
-                BomLine.bom_id == order.bom_id,
-                ((BomLine.operation_seq == operation.seq) |
-                 ((BomLine.operation_seq.is_(None)) & (operation.seq == first_seq))),
-            )).all()
-            consumed_ids: set[int] = set()
-            for line in lines:
-                item = line.component
-                signed = -(line.qty_per_unit * Decimal(delta) * Decimal(order.target_qty)
-                           / Decimal(operation.target_qty))
-                balance = db.get(StockBalance, item.id)
-                balance.on_hand += signed
-                consumed_ids.add(item.id)
-                if balance.on_hand < 0:
-                    operation.stock_mismatch = order.stock_mismatch = True
-                    operation.reconciliation_flag = order.reconciliation_flag = True
-                    messages.append(f"Stok eksiye düştü: {item.code}")
-                db.add(StockMove(item_id=item.id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
-                    ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} tüketimi; toplam {total}",
-                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item.id}:ISSUE"))
-            if operation.input_item_id and operation.input_item_id not in consumed_ids:
-                item_id = operation.input_item_id
-                signed = -(Decimal(delta) * Decimal(operation.input_qty) / Decimal(operation.output_qty))
+            if pilot_release:
+                issues = {int(item): (-Decimal(qty) * delta, source)
+                          for item, (qty, source) in pilot_release.pilot_materials[str(operation.seq)].items()}
+            else:
+                first_seq = min(op.seq for op in order.operations)
+                issues = {
+                    line.component_item_id: (-(line.qty_per_unit * delta * order.target_qty / operation.target_qty), "BOM")
+                    for line in order.bom.lines
+                    if line.operation_seq == operation.seq or (line.operation_seq is None and operation.seq == first_seq)
+                }
+                if operation.input_item_id and operation.input_item_id not in issues:
+                    issues[operation.input_item_id] = (-Decimal(delta) * operation.input_qty / operation.output_qty, "INPUT")
+            for item_id, (signed, source) in issues.items():
                 balance = db.get(StockBalance, item_id)
                 balance.on_hand += signed
+                is_input = source == "INPUT"
                 if balance.on_hand < 0:
                     operation.stock_mismatch = order.stock_mismatch = True
                     operation.reconciliation_flag = order.reconciliation_flag = True
                     item = db.get(Item, item_id)
-                    messages.append(f"WIP eksiye düştü: {item.code}")
+                    messages.append(f"{'WIP' if is_input else 'Stok'} eksiye düştü: {item.code}")
                 db.add(StockMove(item_id=item_id, qty=signed, move_type="ISSUE", ref_type="OPERATION",
-                    ref_id=str(operation.id), reason=f"MES operasyon {operation.seq} girdisi; toplam {total}",
-                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item_id}:INPUT"))
+                    ref_id=str(operation.id),
+                    reason=f"MES operasyon {operation.seq} {'girdisi' if is_input else 'tüketimi'}; toplam {total}",
+                    idempotency_key=f"wo:{order.id}:op:{operation.seq}:qty:{total}:{item_id}:{'INPUT' if is_input else 'ISSUE'}"))
             output = db.get(Item, operation.output_item_id)
             output_balance = db.get(StockBalance, output.id)
             output_balance.on_hand += Decimal(delta)
@@ -247,7 +254,9 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
         if event.event_type == "PROGRESS" and total > 0 and operation.status in {"PLANNED", "RELEASED"}:
             operation.status = "IN_PROGRESS"
             operation.released_at = operation.released_at or now
-        if event.event_type == "TARGET_REACHED" and total >= operation.target_qty:
+        if event.event_type == "TARGET_REACHED" and total >= operation.target_qty and (
+            not pilot_release or operation.status not in {"CLOSED", "CANCELLED"}
+        ):
             operation.status = "COMPLETED"
         if before_op_status in {"COMPLETED", "CLOSED", "CANCELLED"} and delta:
             operation.reconciliation_flag = order.reconciliation_flag = True
@@ -259,7 +268,12 @@ def process_event(db: Session, event: MesEvent) -> MesEventResult:
             WorkOrderOperation.work_order_id == order.id
         ).order_by(WorkOrderOperation.seq.desc()).limit(1)).one()
         order.completed_qty = max(0, final_operation.completed_qty - final_operation.scrap_qty)
-        order.status = aggregate_order_status(order)
+        if pilot_release:
+            _, warning = check_pilot_completion(db, order, pilot_release, now)
+            if warning:
+                messages.append(warning)
+        else:
+            order.status = aggregate_order_status(order)
         operation.version += 1
         order.version += 1
         if messages:

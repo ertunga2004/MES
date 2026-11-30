@@ -64,6 +64,8 @@ Birden fazla giriş görülürse veya iş emri uyuşmazsa sistem otomatik eşle�
 
 ## Aktif API
 
+ERP'nin dört istasyonlu pilot komutu ve imzalı olay teslimi için [ERP–MES HTTP pilotuna](../docs/ERP_HTTP_PILOT.md) bakın.
+
 - `GET /health`
 - `GET /api/modules`
 - `GET /api/modules/{module_id}/dashboard`

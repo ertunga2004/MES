@@ -75,6 +75,7 @@ from erp_production.work_orders import (
     work_order_query,
 )
 from erp_production.outbox import request_close, request_pause, request_release, retry_outbox
+from erp_production.pilot_route import uses_pilot_route
 from erp_production.reconciliation import list_reconciliations, reconcile_work_order
 from erp_production.routing import (
     activate_route_template, station_query, create_route_template, create_station, delete_route_template,
@@ -265,6 +266,7 @@ def _render_work_order_detail(request: Request, db: Session, order: WorkOrder, e
         context={
             "order": order,
             "operations": [operation for operation in sorted(order.operations, key=lambda row: row.seq)],
+            "pilot_route": uses_pilot_route(db, order),
             "scrap_request_ids": {operation.id: str(uuid4()) for operation in order.operations},
             "materials": material_check(db, order),
             "events": list_work_order_events(db, order.id),
@@ -736,7 +738,8 @@ def api_reconcile_work_order(
     db: Session = Depends(get_db),
 ) -> MesReconciliation:
     order = get_work_order(db, work_order_id)
-    return reconcile_work_order(db, order, data.expected_version, request.session.get("username", "local-user"))
+    return reconcile_work_order(db, order, data.expected_version, request.session.get("username", "local-user"),
+                                reason=data.reason)
 
 
 @api.post("/work-orders/{work_order_id}/pause", response_model=MesOutboxRead, status_code=status.HTTP_202_ACCEPTED)
@@ -888,12 +891,14 @@ def work_order_reconcile_form(
     request: Request,
     expected_version: int = Form(...),
     submitted_csrf: str = Form(..., alias="csrf_token"),
+    reason: str | None = Form(None, max_length=350),
     db: Session = Depends(get_db),
 ):
     validate_csrf(request, submitted_csrf)
     order = get_work_order(db, work_order_id)
     try:
-        reconcile_work_order(db, order, expected_version, request.session.get("username", "local-user"))
+        reconcile_work_order(db, order, expected_version, request.session.get("username", "local-user"),
+                             reason=reason)
     except HTTPException as exc:
         order = get_work_order(db, work_order_id)
         return _render_work_order_detail(request, db, order, _error_message(exc), exc.status_code)

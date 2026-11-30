@@ -219,10 +219,14 @@ def operation_query():
 
 
 def release_operation(db: Session, operation_id: int, expected_version: int, actor: str) -> MesOutbox:
+    from erp_production.pilot_route import pilot_error, uses_pilot_route
+
     operation = db.scalars(operation_query().where(WorkOrderOperation.id == operation_id)).unique().one_or_none()
     if operation is None:
         raise HTTPException(status_code=404, detail="Operasyon bulunamadı.")
     order = db.get(WorkOrder, operation.work_order_id)
+    if uses_pilot_route(db, order):
+        raise pilot_error("ROUTE_RELEASE_REQUIRED", "Bu pilot emir bütün rotasıyla MES'e bırakılmalıdır.")
     if order.status in {"CLOSED", "CANCELLED", "COMPLETED"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_WORK_ORDER_STATE", "message": "Kapalı veya tamamlanmış iş emrinde operasyon bırakılamaz."})
     if operation.version != expected_version:

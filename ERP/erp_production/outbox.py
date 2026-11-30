@@ -15,6 +15,7 @@ from erp_production.config import settings
 from erp_production.db import SessionLocal
 from erp_production.mes_gateway import CommandResponse, MesGateway, get_mes_gateway
 from erp_production.models import MesOutbox, WorkOrder, WorkOrderEvent, WorkOrderOperation
+from erp_production.pilot_route import check_pilot_completion, compile_pilot_route, latest_pilot_command, uses_pilot_route
 from erp_production.work_orders import get_work_order
 from erp_production.routing import aggregate_order_status
 
@@ -35,13 +36,23 @@ def request_release(
     expected_version: int,
     actor: str,
 ) -> tuple[WorkOrder, MesOutbox]:
-    if any(operation.route_template_step_id is not None for operation in work_order.operations):
-        raise HTTPException(status_code=409, detail={"code": "OPERATION_RELEASE_REQUIRED", "message": "Rota kullanılan iş emirleri operasyon adımı üzerinden MES'e bırakılmalıdır."})
     if work_order.version != expected_version:
         raise HTTPException(
             status_code=409,
             detail={"code": "VERSION_CONFLICT", "message": "İş emri başka bir kullanıcı tarafından değiştirildi.", "current_version": work_order.version},
         )
+    if uses_pilot_route(db, work_order):
+        if work_order.status != "PLANNED" or any(op.status != "PLANNED" for op in work_order.operations):
+            raise HTTPException(status_code=409, detail={"code": "INVALID_TRANSITION", "message": "Yalnız planlanmış pilot rotası bırakılabilir."})
+        last = latest_pilot_command(db, work_order)
+        if last and last.status == "FAILED" and last.result is None:
+            raise HTTPException(status_code=409, detail={"code": "RETRY_REQUIRED", "message": "Sonuç belirsiz; aynı request_id ile yeniden deneyin."})
+        payload, materials = compile_pilot_route(db, work_order)
+        row = _queue_command(db, work_order, expected_version, actor, "RELEASE_ROUTE", payload,
+                             "MES RELEASE_ROUTE kuyruğa alındı", pilot_materials=materials)
+        return get_work_order(db, work_order.id), row
+    if len(work_order.operations) > 1 or any(operation.route_template_step_id is not None for operation in work_order.operations):
+        raise HTTPException(status_code=409, detail={"code": "OPERATION_RELEASE_REQUIRED", "message": "Rota kullanılan iş emirleri operasyon adımı üzerinden MES'e bırakılmalıdır."})
     if work_order.status not in {"PLANNED", "PAUSED"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_TRANSITION", "message": "Yalnız PLANNED iş emri bırakılabilir veya PAUSED iş emri sürdürülebilir."})
     active = db.scalar(
@@ -113,7 +124,7 @@ def request_release(
 
 
 def _queue_command(db: Session, work_order: WorkOrder, expected_version: int, actor: str,
-                   command: str, payload: dict[str, Any], reason: str) -> MesOutbox:
+                   command: str, payload: dict[str, Any], reason: str, *, pilot_materials=None) -> MesOutbox:
     if work_order.version != expected_version:
         raise HTTPException(status_code=409, detail={"code": "VERSION_CONFLICT", "message": "İş emri başka bir kullanıcı tarafından değiştirildi.", "current_version": work_order.version})
     active = db.scalar(select(MesOutbox.id).where(
@@ -123,11 +134,14 @@ def _queue_command(db: Session, work_order: WorkOrder, expected_version: int, ac
         raise HTTPException(status_code=409, detail={"code": "COMMAND_PENDING", "message": "Bu iş emri için MES komutu hâlâ bekliyor."})
     now = datetime.now(timezone.utc)
     request_id = str(uuid4())
-    payload = {"contract_version": "1", "request_id": request_id, "command": command,
-               "mes_job_id": work_order.mes_job_id, "work_center_code": work_order.station.code,
-               "issued_at": _utc_string(now), **payload}
+    common = {"request_id": request_id, "command": command, "issued_at": _utc_string(now)}
+    if command == "RELEASE_ROUTE":
+        payload = {"contract_version": "3", **common, **payload}
+    else:
+        payload = {"contract_version": "1", **common, "mes_job_id": work_order.mes_job_id,
+                   "work_center_code": work_order.station.code, **payload}
     row = MesOutbox(request_id=request_id, work_order_id=work_order.id, command=command, payload=payload,
-                    status="PENDING", attempts=0, next_attempt_at=now)
+                    pilot_materials=pilot_materials, status="PENDING", attempts=0, next_attempt_at=now)
     old_status = work_order.status
     result = db.execute(update(WorkOrder).where(
         WorkOrder.id == work_order.id, WorkOrder.version == expected_version, WorkOrder.status == old_status
@@ -144,7 +158,7 @@ def _queue_command(db: Session, work_order: WorkOrder, expected_version: int, ac
 
 
 def request_pause(db: Session, work_order: WorkOrder, expected_version: int, actor: str) -> MesOutbox:
-    if any(operation.route_template_step_id is not None for operation in work_order.operations):
+    if uses_pilot_route(db, work_order) or any(operation.route_template_step_id is not None for operation in work_order.operations):
         raise HTTPException(status_code=409, detail={"code": "OPERATION_PAUSE_REQUIRED", "message": "Rota kullanılan iş emirleri operasyon bazında duraklatılır."})
     if work_order.status != "IN_PROGRESS":
         raise HTTPException(status_code=409, detail={"code": "INVALID_TRANSITION", "message": "Yalnız IN_PROGRESS iş emri duraklatılabilir."})
@@ -153,7 +167,7 @@ def request_pause(db: Session, work_order: WorkOrder, expected_version: int, act
 
 def request_close(db: Session, work_order: WorkOrder, expected_version: int, actor: str, reason: str,
                   user_reason: str | None = None) -> MesOutbox:
-    if any(operation.route_template_step_id is not None for operation in work_order.operations):
+    if uses_pilot_route(db, work_order) or any(operation.route_template_step_id is not None for operation in work_order.operations):
         raise HTTPException(status_code=409, detail={"code": "OPERATION_CLOSE_REQUIRED", "message": "Rota kullanılan iş emirleri operasyon bazında kapatılır."})
     if reason == "COMPLETED":
         if work_order.status != "COMPLETED":
@@ -181,6 +195,8 @@ def retry_outbox(db: Session, outbox: MesOutbox, expected_version: int, actor: s
         )
     if work_order.status not in {"PLANNED", "RELEASED", "IN_PROGRESS", "PAUSED", "COMPLETED"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_WORK_ORDER_STATE", "message": "Bu durumdaki iş emrine MES komutu retry edilemez."})
+    if outbox.command == "RELEASE_ROUTE" and latest_pilot_command(db, work_order).id != outbox.id:
+        raise HTTPException(status_code=409, detail={"code": "INVALID_RETRY", "message": "Yalnız son pilot komutu yeniden denenebilir."})
 
     now = datetime.now(timezone.utc)
     if outbox.result == "REJECTED":
@@ -192,7 +208,9 @@ def retry_outbox(db: Session, outbox: MesOutbox, expected_version: int, actor: s
             request_id=new_request_id,
             work_order_id=work_order.id,
             command=outbox.command,
+            operation_id=outbox.operation_id,
             payload=payload,
+            pilot_materials=outbox.pilot_materials,
             status="PENDING",
             attempts=0,
             next_attempt_at=now,
@@ -227,6 +245,11 @@ def retry_outbox(db: Session, outbox: MesOutbox, expected_version: int, actor: s
 
 
 def _dispatch(gateway: MesGateway, command: str, payload: dict[str, Any]) -> CommandResponse:
+    if command == "RELEASE_ROUTE":
+        response = gateway.release_route(payload)
+        if response.result not in {"APPLIED", "REJECTED"}:
+            raise ValueError("Pilot rota için MES kesin bir sonuç döndürmelidir.")
+        return response
     if command == "RELEASE":
         return gateway.release_work_order(payload)
     if command == "PAUSE":
@@ -339,7 +362,19 @@ def _record_response(outbox_id: int, response: CommandResponse) -> None:
             outbox.next_attempt_at = None
             if work_order:
                 previous_status = work_order.status
-                if operation:
+                if outbox.command == "RELEASE_ROUTE":
+                    for row in work_order.operations:
+                        if row.status == "PLANNED" and work_order.status not in {"CANCELLED", "CLOSED"}:
+                            row.status = "RELEASED"
+                        row.released_at = row.released_at or now
+                        if not row.reconciliation_flag:
+                            row.mes_sync_status = "SYNCED"
+                        row.version += 1
+                    if work_order.status == "PLANNED":
+                        work_order.status = "RELEASED"
+                    work_order.released_at = work_order.released_at or now
+                    check_pilot_completion(db, work_order, outbox, now)
+                elif operation:
                     if operation.status in {"PLANNED", "PAUSED"} and outbox.command == "RELEASE":
                         operation.status = "RELEASED" if operation.status == "PLANNED" else "IN_PROGRESS"
                         operation.released_at = operation.released_at or now
@@ -380,7 +415,9 @@ def _record_response(outbox_id: int, response: CommandResponse) -> None:
                     else:
                         work_order.mes_sync_status = "WARNING"
                 else:
-                    work_order.mes_sync_status = "SYNCED"
+                    work_order.mes_sync_status = (
+                        "WARNING" if outbox.command == "RELEASE_ROUTE" and work_order.reconciliation_flag else "SYNCED"
+                    )
                     if outbox.command == "RELEASE":
                         work_order.released_at = work_order.released_at or now
                 work_order.version += 1

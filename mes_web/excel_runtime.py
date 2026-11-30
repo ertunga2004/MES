@@ -26,6 +26,7 @@ from .parsers import (
     parse_tablet_oee_line,
     parse_vision_event,
 )
+from .station_events import iter_station_events
 
 LOG = logging.getLogger(__name__)
 
@@ -562,37 +563,6 @@ class WorkbookProjector:
         self, state: dict[str, Any], seen_event_uids: set[str], workbook_day: date | None,
         cut_boxes: dict[str, str],
     ) -> list[dict[str, Any]]:
-        workflow = state.get("cuttingWorkflow") or {}
-        production = []
-        for event_id, record in (workflow.get("protocol4") or {}).get("events", {}).items():
-            if record.get("count") and not record.get("unresolved"):
-                production.append({
-                    "event_uid": f"giyotin:nano:{event_id}", "recorded_at": record.get("recordedAt"),
-                    "production_order_id": record.get("orderId"), "station_order_id": record.get("stationOrderId"),
-                    "station_code": "giyotin", "event_type_code": "giyotin_cut_completed",
-                    "operator": record.get("operator"), "quantity": record["count"], "unit": record.get("unit") or "adet",
-                    "notes": "operator_reconciled" if record.get("resolution") == "completed" else "",
-                })
-        for station, event_type, records in (
-            ("giyotin", "manual_cut_recorded", workflow.get("receipts") or {}),
-            ("kaplama", "coating_completed", state.get("manualCoatingRecords") or {}),
-        ):
-            for request_id, record in records.items():
-                action = record.get("action", record)
-                production.append({
-                    "event_uid": f"{station}:manual:{request_id}", "recorded_at": record.get("recorded_at"),
-                    "production_order_id": action.get("order_id"), "station_order_id": record.get("station_order_id"),
-                    "station_code": station, "event_type_code": event_type,
-                    "operator": action.get("operator"), "quantity": action.get("quantity"),
-                    "unit": record.get("unit") or "adet",
-                })
-
-        for run in (workflow.get("tabletRuns") or {}).values():
-            if (run.get("activeBox") or {}).get("materialEvent"):
-                production.append(run["activeBox"]["materialEvent"])
-            for box in run["boxes"]:
-                production.extend(box[key] for key in ("materialEvent", "productionEvent", "matchEvent", "exitEvent", "packingEvent") if key in box)
-
         summaries = {
             "giyotin_cut_completed": "Giyotin çevrimi tamamlandı",
             "manual_cut_recorded": "Manuel kesim kaydedildi",
@@ -606,7 +576,7 @@ class WorkbookProjector:
             "packing_closed": "Paketleme operatör onayıyla kapandı",
         }
         rows = []
-        for event in production:
+        for event, _ in iter_station_events(state):
             event_uid = _excel_cell_value(event["event_uid"])
             recorded = _parse_iso_text(event["recorded_at"])
             if event_uid in seen_event_uids or recorded is None or not event["quantity"]:

@@ -96,6 +96,16 @@ def board_for_order(state, station):
     if station == "bantlama":
         board["emptyBoxesAvailable"] = sum(count for _, count in available_box_receipts(state, progress["order_key"]))
     board["boxes"] = [{"orderId": order["orderId"], **box} for box in board["boxes"]]
+    if station == "paketleme" and board["erpDelivery"] and order["orderId"] in state["erpIntegration"]["routes"]:
+        events = [event for event in state["erpIntegration"]["events"].values()
+                  if event["work_order_no"] == order["orderId"]]
+        if not events or any(event["status"] == "pending" for event in events):
+            status = "http_pending"
+        elif any(event["status"] == "attention" for event in events):
+            status = "http_attention"
+        else:
+            status = "http_delivered"
+        board["erpDelivery"] = {"status": status}
     if station == "konveyor":
         board["lineMeasurements"] = [
             {key: row[key] for key in ("item_id", "measure_id", "color")}

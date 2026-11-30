@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from sqlalchemy.engine import URL
@@ -47,6 +50,25 @@ class Settings:
     mes_progress_path: str
     host: str
     port: int
+    mes_release_route_path: str = "/api/mes/work-orders/release-route"
+    mes_http_ca_file: str = ""
+    mes_pilot_catalog_path: str = ""
+
+    @cached_property
+    def mes_pilot_catalog(self) -> dict:
+        if not self.mes_pilot_catalog_path:
+            return {}
+        path = Path(self.mes_pilot_catalog_path).expanduser()
+        catalog = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(catalog, dict) or not all(isinstance(catalog.get(key), dict)
+                                                   for key in ("work_centers", "products")):
+            raise RuntimeError("ERP_MES_PILOT_CATALOG_PATH iş merkezlerini ve pilot ürünlerini içermelidir.")
+        for product in catalog["products"].values():
+            if (not isinstance(product, dict) or not isinstance(product.get("outputs"), dict)
+                    or not isinstance(product.get("empty_box_item_code"), str) or not product["empty_box_item_code"]
+                    or product.get("color") not in ("blue", "red", "yellow")):
+                raise RuntimeError("Pilot ürünü için renk, boş kutu kodu ve istasyon çıktıları gereklidir.")
+        return catalog
 
     @property
     def database_path(self) -> Path:
@@ -82,6 +104,9 @@ class Settings:
             mes_progress_path=os.getenv("ERP_MES_PROGRESS_PATH", "/api/mes/work-orders/{mes_job_id}/progress"),
             host=os.getenv("ERP_HOST", "127.0.0.1").strip(),
             port=int(os.getenv("ERP_PORT", "8000")),
+            mes_release_route_path=os.getenv("ERP_MES_RELEASE_ROUTE_PATH", "/api/mes/work-orders/release-route"),
+            mes_http_ca_file=os.getenv("ERP_MES_HTTP_CA_FILE", ""),
+            mes_pilot_catalog_path=os.getenv("ERP_MES_PILOT_CATALOG_PATH", ""),
         )
 
     def validate(self) -> None:
@@ -113,16 +138,20 @@ class Settings:
             raise RuntimeError("ERP_MES_HTTP_TIMEOUT_SECONDS pozitif olmalıdır.")
         if not self.host or not 1 <= self.port <= 65535:
             raise RuntimeError("ERP_HOST boş olamaz ve ERP_PORT 1-65535 arasında olmalıdır.")
+        if self.mes_pilot_catalog_path and (not self.mes_pilot_catalog["products"] or not self.mes_event_secret):
+            raise RuntimeError("MES pilotu için ürün eşlemeleri ve ERP_MES_EVENT_SECRET gereklidir.")
         if self.mes_gateway_mode == "http":
-            from urllib.parse import urlparse
-
-            parsed = urlparse(self.mes_http_base_url)
-            if parsed.scheme != "https" or not parsed.netloc:
-                raise RuntimeError("HTTP gateway için ERP_MES_HTTP_BASE_URL HTTPS adresi olmalıdır.")
+            parsed = urlsplit(self.mes_http_base_url)
+            uses_tls_or_loopback = parsed.scheme == "https" or (
+                parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "::1", "localhost"}
+            )
+            if not uses_tls_or_loopback or not parsed.hostname or parsed.username is not None or parsed.query or parsed.fragment:
+                raise RuntimeError("MES adresi HTTPS veya aynı bilgisayarda loopback HTTP adresi olmalıdır.")
             if not self.mes_http_token:
                 raise RuntimeError("HTTP gateway için ERP_MES_HTTP_TOKEN yapılandırılmalıdır.")
-            for path in (self.mes_release_path, self.mes_pause_path, self.mes_close_path, self.mes_progress_path):
-                if not path.startswith("/"):
+            for path in (self.mes_release_path, self.mes_release_route_path, self.mes_pause_path, self.mes_close_path,
+                         self.mes_progress_path):
+                if not path.startswith("/") or path.startswith("//"):
                     raise RuntimeError("MES HTTP yolları / ile başlamalıdır.")
 
 

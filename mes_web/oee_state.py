@@ -13,6 +13,7 @@ from typing import Any
 
 from .cutting_workflow import TAPES_PER_BOX, apply_cutting_action, cutting_batch, empty_cutting_workflow
 from .conveyor_handoff import handoff_view, observe_handoff_completion, observe_handoff_entry, resolve_handoff, start_handoff
+from .erp_contract import RouteRejected, queue_production, request_digest, request_key, to_mes_order, utc_text, validate_release
 from .ferp_export import build_packing_closure
 from .ferp_labels import FerpLabelRegistryError, validate_label_payload
 from .manual_coating import manual_coating_order_key, manual_coating_progress
@@ -127,6 +128,7 @@ def default_runtime_state() -> dict[str, Any]:
         "conveyorHandoffs": {},
         "stationKiosks": {},
         "cuttingWorkflow": empty_cutting_workflow(),
+        "erpIntegration": {"requests": {}, "routes": {}, "events": {}, "totals": {}},
         "shiftSelected": "SHIFT-A",
         "performanceMode": "TARGET",
         "targetQty": 14,
@@ -1431,6 +1433,11 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
         base["stationKiosks"] = candidate["stationKiosks"]
     if isinstance(candidate.get("stationWorkspace"), dict):
         base["stationWorkspace"] = candidate["stationWorkspace"]
+    integration = candidate.get("erpIntegration")
+    if isinstance(integration, dict):
+        for key in base["erpIntegration"]:
+            if isinstance(integration.get(key), dict):
+                base["erpIntegration"][key] = integration[key]
     records = candidate.get("manualCoatingRecords")
     if isinstance(records, dict):
         base["manualCoatingRecords"] = records
@@ -3008,27 +3015,31 @@ def _runtime_state_retry_delay(attempt: int) -> float:
     return _RUNTIME_STATE_RETRY_BASE_DELAY_SEC * (attempt + 1)
 
 
-def read_runtime_state_file(path: Path) -> dict[str, Any] | None:
+def read_runtime_state_file(path: Path, *, strict: bool = False) -> dict[str, Any] | None:
     with _runtime_state_file_lock(path):
         for attempt in range(_RUNTIME_STATE_RETRY_ATTEMPTS):
-            if not path.exists():
-                return None
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
             except FileNotFoundError:
                 return None
-            except (PermissionError, json.JSONDecodeError):
+            except (PermissionError, ValueError) as exc:
                 if attempt == _RUNTIME_STATE_RETRY_ATTEMPTS - 1:
+                    if strict:
+                        raise OSError("MES runtime state could not be read") from exc
                     return None
                 time.sleep(_runtime_state_retry_delay(attempt))
                 continue
             except OSError:
+                if strict:
+                    raise
                 return None
+            if strict and not isinstance(payload, dict):
+                raise OSError("MES runtime state is invalid")
             return ensure_runtime_state_shape(payload)
     return None
 
 
-def write_runtime_state_file(path: Path, state: dict[str, Any]) -> None:
+def write_runtime_state_file(path: Path, state: dict[str, Any], *, durable: bool = False) -> None:
     normalized = ensure_runtime_state_shape(state)
     payload = json.dumps(normalized, ensure_ascii=False, indent=2)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -3036,7 +3047,11 @@ def write_runtime_state_file(path: Path, state: dict[str, Any]) -> None:
         for attempt in range(_RUNTIME_STATE_RETRY_ATTEMPTS):
             temp_path = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
             try:
-                temp_path.write_text(payload, encoding="utf-8")
+                with temp_path.open("w", encoding="utf-8") as file:
+                    file.write(payload)
+                    if durable:
+                        file.flush()
+                        os.fsync(file.fileno())
                 temp_path.replace(path)
                 return
             except PermissionError:
@@ -3069,9 +3084,11 @@ class OeeRuntimeStateManager:
         vision_degraded_latency_ratio: float = 0.5,
         vision_bad_window_threshold: int = 2,
         vision_recovery_window_threshold: int = 3,
+        strict_reads: bool = False,
     ) -> None:
         self.path = path
         self._lock = _runtime_state_file_lock(path)
+        self.strict_reads = strict_reads
         self.heartbeat_timeout_sec = heartbeat_timeout_sec
         self.vision_decision_deadline_ms = vision_decision_deadline_ms
         self.min_remaining_travel_ms_for_early_pick = min_remaining_travel_ms_for_early_pick
@@ -3080,14 +3097,100 @@ class OeeRuntimeStateManager:
         self.vision_bad_window_threshold = vision_bad_window_threshold
         self.vision_recovery_window_threshold = vision_recovery_window_threshold
 
-    def read_state(self) -> dict[str, Any]:
-        payload = read_runtime_state_file(self.path)
+    def read_state(self, *, strict: bool = False) -> dict[str, Any]:
+        payload = read_runtime_state_file(self.path, strict=strict or self.strict_reads)
         if payload is None:
             return default_runtime_state()
         return payload
 
-    def write_state(self, state: dict[str, Any]) -> None:
-        write_runtime_state_file(self.path, state)
+    def write_state(self, state: dict[str, Any], *, durable: bool = False) -> None:
+        integration = state.get("erpIntegration")
+        if integration and integration["routes"]:
+            queue_production(state)
+        write_runtime_state_file(self.path, state, durable=durable or bool(integration and integration["requests"]))
+
+    @_state_locked
+    def release_erp_route(self, body, catalog, *, allow_test_jobs=False):
+        request_id = request_key(body)
+        wire_request_id = body["request_id"]
+        try:
+            digest = request_digest(body)
+        except (ValueError, UnicodeError, RecursionError):
+            raise RouteRejected("VALIDATION_ERROR", "Invalid JSON values in the request.") from None
+        state = self.read_state(strict=True)
+        integration = state["erpIntegration"]
+        requests, routes = integration["requests"], integration["routes"]
+        recorded = requests.get(request_id)
+        if recorded is not None:
+            if recorded["digest"] != digest:
+                raise RouteRejected("IDEMPOTENCY_CONFLICT", "request_id has already been used with a different body.",
+                                    status=409)
+            return recorded["status"], recorded["response"], False
+
+        changed = False
+        status = 200
+        stamp = datetime.now(timezone.utc)
+        try:
+            route = validate_release(body, catalog, allow_test_jobs=allow_test_jobs)
+            order_no = route["work_order_no"]
+            existing = routes.get(order_no)
+            orders = _work_order_orders(state)
+            if existing:
+                if existing["route"] != route or order_no not in orders:
+                    raise RouteRejected("INVALID_WORK_ORDER_STATE", "The released pilot route is immutable.", status=409)
+            else:
+                incoming_jobs = {op["mes_job_id"] for op in route["operations"]}
+                used_jobs = {op["mes_job_id"] for entry in routes.values() for op in entry["route"]["operations"]}
+                used_jobs.update(op["station_order_id"] for order in orders.values()
+                                 for op in order.get("stationOrders", {}).values())
+                if order_no in orders or order_no in used_jobs or incoming_jobs.intersection(orders.keys() | routes.keys() | used_jobs):
+                    raise RouteRejected("INVALID_WORK_ORDER_STATE", "A route identifier is already in use.", status=409)
+                try:
+                    self._import_work_orders(state, [to_mes_order(route)], replace_existing=False, now=stamp)
+                except ValueError as error:
+                    raise RouteRejected("INVALID_WORK_ORDER_STATE", "The route conflicts with an existing MES order.",
+                                        status=409, mes_code=str(error)) from error
+                existing = routes[order_no] = {
+                    "route": route, "order_key": manual_coating_order_key(_work_order_orders(state)[order_no]),
+                    "applied_at_utc": utc_text(stamp),
+                }
+                changed = True
+            response = {
+                "contract_version": "3", "request_id": wire_request_id, "result": "APPLIED",
+                "work_order_no": order_no, "work_order_state": "RELEASED",
+                "applied_at_utc": existing["applied_at_utc"],
+            }
+        except RouteRejected as rejection:
+            status, response = rejection.status, rejection.response(wire_request_id)
+        requests[request_id] = {"digest": digest, "status": status, "response": response}
+        self.write_state(state, durable=True)
+        return status, response, changed
+
+    def next_erp_event(self, now):
+        events = self.read_state(strict=True)["erpIntegration"]["events"]
+        waiting_orders = set()
+        for source_id, event in events.items():
+            if event["status"] != "pending" or event["work_order_no"] in waiting_orders:
+                continue
+            if event["next_attempt"] <= now:
+                return source_id, event
+            waiting_orders.add(event["work_order_no"])
+        return None
+
+    @_state_locked
+    def record_erp_delivery(self, source_id, *, outcome, now):
+        state = self.read_state(strict=True)
+        event = state["erpIntegration"]["events"].get(source_id)
+        if event is None or event["status"] != "pending":
+            return
+        event["attempts"] += 1
+        event["outcome"] = outcome
+        if outcome in {"PROCESSED", "DUPLICATE", "IGNORED_STALE", "UNKNOWN_JOB", "WARNING"}:
+            event["status"] = "attention" if outcome in {"UNKNOWN_JOB", "WARNING"} else "delivered"
+            event["received_at"] = utc_text(datetime.fromtimestamp(now, timezone.utc))
+        else:
+            event["next_attempt"] = now + min(60, 2 ** min(event["attempts"] - 1, 6))
+        self.write_state(state, durable=True)
 
     @_state_locked
     def edit_station_kiosks(self, operation: Any) -> dict[str, Any]:
@@ -3949,11 +4052,24 @@ class OeeRuntimeStateManager:
         source_file: str = "",
         now: datetime | None = None,
     ) -> dict[str, Any]:
-        stamp = now or datetime.now().astimezone()
         state = self.read_state()
+        result = self._import_work_orders(state, payload, replace_existing=replace_existing, source_folder=source_folder,
+                                          source_file=source_file, now=now)
+        self.write_state(state)
+        return result
+
+    def _import_work_orders(
+        self, state, payload, *, replace_existing, source_folder="", source_file="", now=None,
+    ):
+        stamp = now or datetime.now().astimezone()
         work_orders = _work_orders_state(state)
         existing_orders = _work_order_orders(state)
         existing_sequence = list(_work_order_sequence(state))
+        erp_routes = state["erpIntegration"]["routes"]
+        reserved_erp_jobs = {
+            op["mes_job_id"]: (order_no, op["station_code"])
+            for order_no, entry in erp_routes.items() for op in entry["route"]["operations"]
+        }
         raw_orders = payload if isinstance(payload, list) else []
         if not raw_orders:
             raise ValueError("INVALID_WORK_ORDER_PAYLOAD")
@@ -3969,6 +4085,8 @@ class OeeRuntimeStateManager:
             order_id = str(normalized.get("orderId") or "").strip()
             if not order_id:
                 raise ValueError("WORK_ORDER_ID_REQUIRED")
+            if order_id in erp_routes or order_id in reserved_erp_jobs:
+                raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
             existing = next_orders.get(order_id) if order_id in incoming_ids else existing_orders.get(order_id)
             merged = _normalize_work_order_row(
                 prepared_order, existing=existing, queued_at=str((existing or {}).get("queuedAt") or queued_at),
@@ -4025,7 +4143,7 @@ class OeeRuntimeStateManager:
                 existing = existing_orders.get(order_id)
                 if not isinstance(existing, dict) or order_id in next_orders:
                     continue
-                if str(existing.get("status") or "") in {"active", "completed"}:
+                if order_id in erp_routes or str(existing.get("status") or "") in {"active", "completed"}:
                     next_orders[order_id] = existing
 
         station_order_owners = {
@@ -4033,11 +4151,12 @@ class OeeRuntimeStateManager:
             for parent_id, order in existing_orders.items()
             for code, station_order in order.get("stationOrders", {}).items()
         }
+        station_order_owners.update(reserved_erp_jobs)
         for parent_id, order in next_orders.items():
             for code, station_order in order.get("stationOrders", {}).items():
                 owner = (parent_id, code)
                 station_order_id = station_order["station_order_id"]
-                if station_order_owners.setdefault(station_order_id, owner) != owner:
+                if station_order_id in erp_routes or station_order_owners.setdefault(station_order_id, owner) != owner:
                     raise ValueError("STATION_ORDER_ID_CONFLICT")
 
         next_sequence: list[str] = []
@@ -4067,7 +4186,6 @@ class OeeRuntimeStateManager:
 
         queued_count = sum(1 for order in next_orders.values() if str(order.get("status") or "") == "queued")
         _set_summary(state, f"{len(incoming_ids)} is emri yuklendi. Bekleyen kuyruk {queued_count}.", now=stamp)
-        self.write_state(state)
         return {
             "state": state,
             "summary": state["lastEventSummary"],
@@ -4297,6 +4415,8 @@ class OeeRuntimeStateManager:
         order = orders.get(active_order_id)
         if not active_order_id or not isinstance(order, dict) or str(order.get("status") or "") not in WORK_ORDER_BLOCKING_STATUSES:
             raise ValueError("ACTIVE_WORK_ORDER_NOT_FOUND")
+        if active_order_id in state["erpIntegration"]["routes"]:
+            raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
 
         run = state["cuttingWorkflow"]["tabletRuns"].get(manual_coating_order_key(order), {})
         if run.get("activeBox") or any(box["stage"] in {"handoff", "transit", "exited", "packed"} for box in run.get("boxes", [])):
@@ -4434,6 +4554,9 @@ class OeeRuntimeStateManager:
         reset_text = _pseudo_iso_text(stamp)
         state = self.read_state()
         work_orders = _work_orders_state(state)
+        if any(order_no in state["erpIntegration"]["routes"] and order["status"] != "completed"
+               for order_no, order in _work_order_orders(state).items()):
+            raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
         previous_source = work_orders.get("source") if isinstance(work_orders.get("source"), dict) else {}
         reset_state = default_work_order_state()
         reset_state["toleranceMs"] = _duration_ms(

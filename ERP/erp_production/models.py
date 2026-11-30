@@ -412,7 +412,7 @@ class ImportBatch(Base):
 class MesOutbox(Base):
     __tablename__ = "mes_outbox"
     __table_args__ = (
-        CheckConstraint("command IN ('RELEASE', 'PAUSE', 'CLOSE')", name="ck_mes_outbox_command"),
+        CheckConstraint("command IN ('RELEASE', 'RELEASE_ROUTE', 'PAUSE', 'CLOSE')", name="ck_mes_outbox_command"),
         CheckConstraint(
             "status IN ('PENDING', 'IN_FLIGHT', 'ACCEPTED', 'APPLIED', 'FAILED', 'CANCELLED')",
             name="ck_mes_outbox_status",
@@ -427,6 +427,7 @@ class MesOutbox(Base):
     operation_id: Mapped[int | None] = mapped_column(ForeignKey("work_order_operations.id", ondelete="CASCADE"))
     command: Mapped[str] = mapped_column(String(16), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    pilot_materials: Mapped[dict | None] = mapped_column(JSON)
     response_payload: Mapped[dict | None] = mapped_column(JSON)
     result: Mapped[str | None] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")

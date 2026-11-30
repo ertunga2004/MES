@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field
 from .anylogic_gateway import AnyLogicSession
 from .anylogic_mqtt import AnyLogicMqttClient, mqtt_anylogic_enabled
 from .anylogic_runner import SimulationError
+from .conveyor_control import ConveyorCommandError
 from .giyotin_runtime import GiyotinError, GiyotinRuntime
 from .kiosk_designer import Section, Step, _clean_design, Design
-from .station_access import DESIGNERS, STAFF, STATIONS, STATION_PORTS, WorkspaceAccess, WorkspaceBoundary, listener_station, workspace_url
+from .station_access import DESIGNERS, STAFF, STATIONS, WorkspaceAccess, WorkspaceBoundary, listener_station, workspace_url
 from .station_workflow import StationWorkflow, require
 from .station_monitoring import monitoring_snapshot
 from .tablet_production import TABLET_ACTIONS, board_for_order, material_order, production_monitoring, unavailable_order
@@ -48,13 +49,14 @@ class Credentials(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
-class PairCode(BaseModel):
-    code: str = Field(min_length=12, max_length=120)
-
-
 class StationAction(BaseModel):
     action: str = Field(min_length=1, max_length=32)
     fields: dict[str, Any] = Field(default_factory=dict, max_length=48)
+
+
+class StaffConveyorCommand(BaseModel):
+    action: Literal['start', 'stop']
+    orderKey: str | None = Field(default=None, max_length=160)
 
 
 class AnyLogicCommand(BaseModel):
@@ -88,6 +90,7 @@ class TemplateFeatures(BaseModel):
 class TemplateDraft(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     layout: Literal['single', 'double', 'sidebar'] = 'single'
+    shiftPosition: Literal['top', 'compact'] = 'top'
     instructions: str = Field(default='', max_length=1500)
     before: str = Field(default='', max_length=1500)
     after: str = Field(default='', max_length=1500)
@@ -115,11 +118,13 @@ def json_write(request: Request):
 
 
 class StationWorkspace:
-    def __init__(self, app, static_dir, config, oee_manager, publish_giyotin, on_production, on_packing_closure):
+    def __init__(self, app, static_dir, config, oee_manager, publish_giyotin, on_production, on_packing_closure,
+                 *, conveyor=None):
         self.static_dir = static_dir
         self.access = WorkspaceAccess(config.kiosk_design_password)
         self.workflow = StationWorkflow(oee_manager, demo=os.environ.get('MES_WEB_WORKSPACE_DEMO_DATA') == '1')
         self.oee_manager = oee_manager
+        self.conveyor = conveyor if not (self.workflow.demo or self.access.preview) else None
         self.giyotin = (
             GiyotinRuntime(config, oee_manager, self.giyotin_shift, publish_giyotin, on_production=on_production)
             if config.giyotin_protocol4_enabled else None
@@ -134,11 +139,13 @@ class StationWorkspace:
 
         @router.get('/mes-oturum', response_class=HTMLResponse)
         def login_page():
-            return self.auth_page('MES oturumu', 'login')
+            return self.html('mes-workspace-auth.html', {'title': 'MES oturumu'})
 
-        @router.get('/tablet-eslestir', response_class=HTMLResponse)
-        def pair_page():
-            return self.auth_page('Tablet eşleştirme', 'pair')
+        @router.get('/tablet-eslestir')
+        def former_pair_page(request: Request):
+            if listener_station(request):
+                return RedirectResponse('/', status_code=303, headers=HEADERS)
+            raise HTTPException(404, 'Tablet ekranını kendi istasyon portundan açın.')
 
         @router.post('/api/workspace/login', dependencies=[Depends(json_write)])
         def login(payload: Credentials, request: Request):
@@ -150,20 +157,6 @@ class StationWorkspace:
         @router.get('/api/workspace/identity')
         def identity(request: Request):
             return JSONResponse({'role': self.access.identity(request)['role']}, headers=HEADERS)
-
-        @router.post('/api/workspace/pair', dependencies=[Depends(json_write)])
-        def pair(payload: PairCode, request: Request):
-            station, token = self.access.pair(request, payload.code)
-            path = '/' if listener_station(request) else workspace_url(f'operations/{station}')
-            response = JSONResponse({'bound_station_id': station, 'path': path}, headers=HEADERS)
-            self.access.set_cookie(response, request, token, 30 * 24 * 60 * 60)
-            return response
-
-        @router.post('/api/workspace/pair-codes/{station}', dependencies=[Depends(json_write)])
-        def pair_code(station: str, request: Request):
-            self.access.authorize(request, {'admin'})
-            return JSONResponse({'code': self.access.invite(station), 'expires_in': 600,
-                                 'pair_path': '/tablet-eslestir', 'station_port': STATION_PORTS[station]}, headers=HEADERS)
 
         @router.get('/bantlama', response_class=HTMLResponse)
         @router.get('/paketleme', response_class=HTMLResponse)
@@ -185,12 +178,23 @@ class StationWorkspace:
 
         @router.get('/api/workspace/tablet/{station}')
         def tablet_data(station: str, request: Request):
-            self.access.tablet(request, station)
-            return JSONResponse(self.board(self.workflow.read(), station), headers=HEADERS)
+            identity = self.access.tablet(request, station, write=False)
+            board = self.board(self.workflow.read(), station)
+            board['canOperate'] = identity['canOperate']
+            if station == 'konveyor':
+                board['staffConveyorCommands'] = identity['role'] in STAFF and listener_station(request) is None
+            return JSONResponse(board, headers=HEADERS)
 
         @router.post('/api/workspace/tablet/{station}/actions', dependencies=[Depends(json_write)])
         def tablet_action(station: str, payload: StationAction, request: Request):
             identity = self.access.tablet(request, station)
+            if station == 'konveyor' and payload.action in {'conveyor-start', 'conveyor-stop'}:
+                command = payload.action.removeprefix('conveyor-')
+                order_key = payload.fields.get('orderKey')
+                if command == 'start':
+                    require(isinstance(order_key, str) and order_key, 'Güncel iş emrini seçin.', 422)
+                message, _ = self.conveyor_action(request, command, order_key=order_key)
+                return JSONResponse({'message': message, 'board': self.board(self.workflow.read(), station)}, headers=HEADERS)
             if station == 'malzeme' and payload.action == 'receive-empty-boxes':
                 state = self.workflow.read()
                 message = self.oee_manager.receive_tablet_boxes(
@@ -254,7 +258,19 @@ class StationWorkspace:
             state = self.monitoring_state(station_state, runtime)
             if self.giyotin is not None:
                 state['cutLog'].extend(self.giyotin.production_records())
-            return JSONResponse({'role': identity['role'], **monitoring_snapshot(state)}, headers=HEADERS)
+            dashboard = monitoring_snapshot(state)
+            dashboard['stations']['konveyor'] = self.conveyor_status(station_state, runtime)
+            return JSONResponse({'role': identity['role'], **dashboard}, headers=HEADERS)
+
+        @router.post('/api/workspace/monitoring/conveyor/commands', dependencies=[Depends(json_write)])
+        def staff_conveyor_command(payload: StaffConveyorCommand, request: Request):
+            self.access.authorize(request, STAFF)
+            if payload.action == 'start':
+                require(bool(payload.orderKey and payload.orderKey.strip()), 'Güncel iş emrini seçin.', 422)
+            message, _ = self._dispatch_conveyor(payload.action, order_key=payload.orderKey)
+            runtime = self.oee_manager.read_state()
+            state = self.workflow.read() if self.workflow.demo else self.workflow.view(runtime)
+            return JSONResponse({'message': message, 'conveyor': self.conveyor_status(state, runtime)}, headers=HEADERS)
 
         @router.get('/api/workspace/anylogic')
         def anylogic_status(request: Request):
@@ -363,7 +379,54 @@ class StationWorkspace:
             board['protocol4'] = self.giyotin.board(board['shift'])
             if 'orderUnavailable' in board:
                 board['protocol4']['canStart'] = False
+        if station == 'konveyor':
+            board['conveyorControl'] = self.conveyor.board(self.conveyor_start_block(state, board.get('erpOrder'))) if self.conveyor else {
+                'enabled': False, 'startReason': 'Fiziksel konveyör kontrolü kapalı.',
+            }
         return board
+
+    @staticmethod
+    def conveyor_start_block(state, order):
+        shift = state['shifts'].get('konveyor')
+        if not shift:
+            return 'Konveyör vardiyasını açın.'
+        check = state.get('conveyorCheck') or {}
+        if check.get('shiftStartedAt') != shift['startedAt'] or not (check.get('sensor') and check.get('stop')):
+            return 'Bu vardiya için sensör ve acil durdurma kontrolünü kaydedin.'
+        if not order or not order['open']:
+            return 'Konveyör adımı olan aktif bir iş emri başlatın.'
+        return None
+
+    def conveyor_action(self, request, command, *, order_key=None):
+        self.access.tablet(request, 'konveyor')
+        return self._dispatch_conveyor(command, order_key=order_key)
+
+    def conveyor_status(self, state, runtime):
+        board = self.board(state, 'konveyor', runtime)
+        order = board.get('erpOrder')
+        return {
+            'control': board['conveyorControl'],
+            'orderKey': order['key'] if order else None,
+            'orderId': board['orders'][0]['id'] if order and board['orders'] else None,
+            'operator': board['shift']['operator'] if board['shift'] else None,
+        }
+
+    def _dispatch_conveyor(self, command, *, order_key=None):
+        require(self.conveyor is not None, 'Fiziksel konveyör kontrolü kapalı.')
+        start_block = None
+        if command == 'start':
+            runtime = self.oee_manager.read_state()
+            order = self.production_board(runtime, 'konveyor').get('erpOrder')
+            start_block = self.conveyor_start_block(self.workflow.view(runtime), order)
+            if start_block is None and order_key is not None and order_key != order['key']:
+                raise HTTPException(409, 'Aktif iş emri değişti. Ekranı yenileyin.')
+        try:
+            dispatch = self.conveyor.command(command, start_block=start_block)
+        except ConveyorCommandError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        if dispatch == 'already_applied':
+            return ('Hat zaten otomatik modda.' if command == 'start' else 'Konveyör zaten duruyor.'), dispatch
+        return 'Cihaz yanıtı bekleniyor.', dispatch
 
     def giyotin_action(self, payload, identity):
         action, fields = payload.action, payload.fields
@@ -392,15 +455,10 @@ class StationWorkspace:
             content = content.replace('{{' + key + '}}', value)
         return HTMLResponse(content, headers=HEADERS)
 
-    def auth_page(self, title, mode):
-        return self.html('mes-workspace-auth.html', {'title': title, 'mode': mode})
-
     def tablet_page(self, request, station) -> Response:
-        require(station in STATIONS, 'İstasyon bulunamadı.', 404)
-        if self.access.identity(request)['role'] in {'anonymous', 'invalid'}:
-            return RedirectResponse('/tablet-eslestir', status_code=303, headers=HEADERS)
-        self.access.tablet(request, station)
-        return self.html('atolye-istasyon.html', {'title': STATIONS[station], 'mode': 'tablet', 'station': station})
+        identity = self.access.tablet(request, station, write=False)
+        mode = 'tablet' if identity['canOperate'] else 'tablet-view'
+        return self.html('atolye-istasyon.html', {'title': STATIONS[station], 'mode': mode, 'station': station})
 
     def monitor_page(self, request) -> Response:
         if self.access.identity(request)['role'] in {'anonymous', 'invalid'}:

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kiosk Tasarımcı · MES</title>
   <link rel="stylesheet" href="/static/kiosk.css?v=bantlama-stepper-2">
-  <link rel="stylesheet" href="/static/atolye-onizleme.css?v=3">
+  <link rel="stylesheet" href="/static/atolye-onizleme.css?v=5">
 </head>
 <body class="preview-shell">
   <header class="preview-header">
@@ -16,9 +16,8 @@
         <p class="preview-subtitle">İstasyon tabletleri için şablon, kart ve kontrol listeleri</p>
       </div>
     </div>
-    <div class="preview-banner" role="status">
-      <span class="badge amber">ÖRNEK VERİ</span>
-      <span class="preview-note">Yayınlanan şablonlar örnek tablet çalışma alanına uygulanır.</span>
+    <div class="preview-banner">
+      <span class="preview-note">Yayınlanan şablon ilgili istasyon tabletinde görünür.</span>
     </div>
   </header>
   <nav class="tab-bar" aria-label="Önizleme sayfaları">
@@ -73,23 +72,11 @@
         </section>
       </div>
     </section>
-    <section id="tablet-pair-panel" class="card" hidden>
-      <div class="card-heading"><h2>Tablet eşleştirme</h2></div>
-      <div class="card-body">
-        <form id="tablet-pair-code-form">
-          <label>İstasyon<select name="station" required></select></label>
-          <button class="button" type="submit">Tek kullanımlık kod oluştur</button>
-        </form>
-        <p class="muted">Tablette MES sunucusunun ilgili istasyon portunda <code>/tablet-eslestir</code> sayfasını açın. Kod 10 dakika geçerlidir.</p>
-        <output id="tablet-pair-code" aria-live="polite"></output>
-      </div>
-    </section>
-
   </main>
 
   <footer class="preview-footer">
-    <p>ATÖLYE MES · Örnek veri</p>
+    <p>ATÖLYE MES</p>
   </footer>
-  <script type="module" src="/static/atolye-onizleme.js?v=6"></script>
+  <script type="module" src="/static/atolye-onizleme.js?v=8"></script>
 </body>
 </html>

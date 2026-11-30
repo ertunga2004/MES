@@ -149,6 +149,7 @@ class RuntimeService:
             await asyncio.sleep(1)
             tick_now = datetime.now().astimezone()
             tick_changed = self.oee_manager.tick(now=tick_now)
+            self.mqtt_client.conveyor.tick()
             if self.mqtt_client.giyotin is not None:
                 self.mqtt_client.giyotin.tick()
             self.store.refresh_oee_runtime_state(self.config.module_id, force=tick_changed)

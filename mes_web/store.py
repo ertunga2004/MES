@@ -1175,6 +1175,11 @@ class DashboardStore:
             module["last_heartbeat_at"] = stamp
         self._notify(module_id)
 
+    def clear_heartbeat(self, module_id: str) -> None:
+        with self._lock:
+            self._modules[module_id]["last_heartbeat_at"] = None
+        self._notify(module_id)
+
     def apply_bridge_status(self, module_id: str, line: str, *, received_at: str | None = None) -> None:
         parsed = parse_bridge_status_line(line)
         if parsed is None:

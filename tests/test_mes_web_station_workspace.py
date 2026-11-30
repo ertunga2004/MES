@@ -1,3 +1,4 @@
+import hmac
 import json
 import os
 from pathlib import Path
@@ -15,10 +16,12 @@ from mes_web import app as app_module
 from mes_web.anylogic_gateway import AnyLogicSession
 from mes_web.anylogic_runner import AnyLogicRunner
 from mes_web.config import AppConfig
+from mes_web.conveyor_control import ConveyorControl
 from mes_web.excel_runtime import ExcelRuntimeSink
 from mes_web.mqtt_runtime import MqttIngestClient
 from mes_web.oee_state import OeeRuntimeStateManager
-from mes_web.station_access import STATION_PORTS
+from mes_web.station_access import COOKIE, STATION_PORTS, encode
+from mes_web.station_listeners import StationListeners
 
 
 class StationWorkspaceTests(unittest.TestCase):
@@ -26,6 +29,7 @@ class StationWorkspaceTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.passwords = {user: secrets.token_urlsafe(24) for user in ('admin', 'muhendis', 'sef')}
+        self.tablet_ips = {station: f'192.0.2.{80 + index}' for index, station in enumerate(STATION_PORTS)}
         env = patch.dict(os.environ, {
             'MES_WEB_WORKSPACE_ACCESS_ENABLED': '1',
             'MES_WEB_WORKSPACE_ADMIN_PASSWORD': self.passwords['admin'],
@@ -35,6 +39,8 @@ class StationWorkspaceTests(unittest.TestCase):
             'MES_WEB_WORKSPACE_DEMO_DATA': '0',
             'MES_WEB_OEE_RUNTIME_STATE_PATH': str(Path(self.folder.name) / 'workspace.json'),
             'MES_WEB_WORKSPACE_SESSION_SECRET': secrets.token_urlsafe(32),
+            'MES_WEB_WORKSPACE_TABLET_IPS': json.dumps({station: [address] for station, address in self.tablet_ips.items()}),
+            'MES_WEB_WORKSPACE_TABLET_VIEW_NETWORKS': '192.0.2.128/26',
         })
         env.start()
         self.addCleanup(env.stop)
@@ -53,8 +59,9 @@ class StationWorkspaceTests(unittest.TestCase):
         self.app = app_module.create_app()
         self.admin = self.actor('admin')
 
-    def client(self, address='192.0.2.10'):
-        client = TestClient(self.app, base_url='https://mes.example', client=(address, 50000))
+    def client(self, address='192.0.2.10', *, station=None):
+        port = f':{STATION_PORTS[station]}' if station else ''
+        client = TestClient(StationListeners(self.app), base_url=f'https://mes.example{port}', client=(address, 50000))
         self.addCleanup(client.close)
         return client
 
@@ -66,14 +73,8 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertIn('Secure', response.headers['set-cookie'])
         return client
 
-    def pair(self, station):
-        code = self.admin.post(f'/api/workspace/pair-codes/{station}', json={}).json()['code']
-        client = self.client()
-        result = client.post('/api/workspace/pair', json={'code': code})
-        self.assertEqual(result.status_code, 200, result.text)
-        self.assertEqual(result.json()['bound_station_id'], station)
-        self.assertEqual(self.client().post('/api/workspace/pair', json={'code': code}).status_code, 400)
-        return client, result.json()['path']
+    def station_client(self, station):
+        return self.client(self.tablet_ips[station], station=station)
 
     def action(self, client, station, action, expected=200, **fields):
         response = client.post(f'/api/workspace/tablet/{station}/actions', json={'action': action, 'fields': fields})
@@ -83,40 +84,56 @@ class StationWorkspaceTests(unittest.TestCase):
     def test_station_lock_and_legacy_control_panel_boundary(self):
         anonymous = self.client()
         self.assertEqual(anonymous.get('/', follow_redirects=False).headers['location'], '/mes-oturum')
-        self.assertEqual(anonymous.get('/operations/bantlama', follow_redirects=False).headers['location'], '/tablet-eslestir')
+        self.assertEqual(anonymous.get('/operations/bantlama', follow_redirects=False).status_code, 401)
         self.assertEqual(anonymous.get('/api/workspace/tablet/bantlama').status_code, 401)
-        tablet, address = self.pair('bantlama')
-        self.assertEqual(address, '/?module=konveyor_main&tab=operations/bantlama')
-        page = tablet.get(address)
+        tablet = self.station_client('bantlama')
+        page = tablet.get('/', follow_redirects=False)
+        self.assertEqual(page.status_code, 200)
         self.assertIn('data-station="bantlama"', page.text)
+        self.assertIn('data-mode="tablet"', page.text)
+        self.assertNotIn('set-cookie', page.headers)
         self.assertNotIn('href="/"', page.text)
         self.assertEqual(tablet.get('/static/atolye-tablets.mjs').status_code, 200)
         self.assertEqual(tablet.get('/operations/bantlama').status_code, 200)
-        for path in ('/', '/?tab=monitoring', '/?tab=operations/giyotin', '/atolye-onizleme',
+        for path in ('/?tab=monitoring', '/?tab=operations/giyotin', '/atolye-onizleme',
                      '/api/modules/konveyor_main/dashboard', '/api/workspace/tablet/paketleme', '/mes-oturum'):
             self.assertEqual(tablet.get(path, follow_redirects=False).status_code, 403, path)
         self.action(tablet, 'paketleme', 'shift-start', 403, operator='Test')
         self.action(tablet, 'bantlama', 'start', 409, box='KUTU-TEST', color='blue')
+        main_from_tablet = self.client(self.tablet_ips['bantlama'])
+        self.assertEqual(main_from_tablet.get('/', follow_redirects=False).headers['location'], '/mes-oturum')
+        self.action(main_from_tablet, 'bantlama', 'shift-start', 401, operator='Test')
 
     def test_staff_roles_and_cross_origin_writes(self):
+        for path in ('/designer', '/atolye-onizleme'):
+            response = self.client().get(path, follow_redirects=False)
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual(response.headers['location'], '/mes-oturum?alan=designer')
         engineer = self.actor('muhendis')
         supervisor = self.actor('sef')
         for staff in (self.admin, engineer, supervisor):
             self.assertEqual(staff.get('/?module=konveyor_main&tab=monitoring').status_code, 200)
             self.assertEqual(staff.get('/api/workspace/monitoring').status_code, 200)
+        for station in ('bantlama', 'paketleme', 'tekniker', 'giyotin'):
+            for staff, mode in ((self.admin, 'tablet'), (engineer, 'tablet-view'), (supervisor, 'tablet-view')):
+                page = staff.get(f'/operations/{station}')
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(f'data-mode="{mode}"', page.text)
+                self.assertEqual(staff.get(f'/api/workspace/tablet/{station}').json()['canOperate'], mode == 'tablet')
         self.assertEqual(engineer.get('/designer', follow_redirects=False).headers['location'], '/atolye-onizleme')
         self.assertEqual(engineer.get('/atolye-onizleme').status_code, 200)
         self.assertEqual(supervisor.get('/atolye-onizleme').status_code, 403)
         self.assertEqual(supervisor.get('/api/workspace/templates').status_code, 403)
-        self.assertEqual(engineer.post('/api/workspace/pair-codes/giyotin', json={}).status_code, 403)
         self.action(supervisor, 'bantlama', 'shift-start', 403, operator='Test')
-        rejected = self.admin.post('/api/workspace/pair-codes/bantlama', json={}, headers={'Origin': 'https://other.example'})
+        rejected = self.admin.post('/api/workspace/tablet/bantlama/actions', json={
+            'action': 'shift-start', 'fields': {'operator': 'Test'},
+        }, headers={'Origin': 'https://other.example'})
         self.assertEqual(rejected.status_code, 403)
 
     def test_anylogic_routes_keep_simulation_controls_in_staff_workspace(self):
         url = '/api/workspace/anylogic'
         supervisor = self.actor('sef')
-        tablet, _ = self.pair('bantlama')
+        tablet = self.station_client('bantlama')
         self.assertEqual(tablet.get(url).status_code, 403)
         self.assertEqual(tablet.get(f'{url}/frame').status_code, 403)
         self.assertEqual(self.client().get(f'{url}/frame').status_code, 401)
@@ -180,23 +197,50 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.admin.get(paketleme + '/?tab=operations/bantlama').status_code, 403)
         self.assertEqual(self.admin.get(paketleme + '/api/workspace/tablet/bantlama').status_code, 403)
 
-        tablet = self.client()
-        self.assertEqual(tablet.get(bantlama + '/', follow_redirects=False).headers['location'], '/tablet-eslestir')
-        invitation = self.admin.post('/api/workspace/pair-codes/bantlama', json={}).json()
-        self.assertEqual(invitation['station_port'], 18781)
-        self.assertEqual(tablet.post(paketleme + '/api/workspace/pair', json={'code': invitation['code']}).status_code, 403)
-        paired = tablet.post(bantlama + '/api/workspace/pair', json={'code': invitation['code']})
-        self.assertEqual(paired.status_code, 200, paired.text)
-        self.assertEqual(paired.json()['path'], '/')
+        tablet = self.station_client('bantlama')
+        self.assertEqual(tablet.get('/tablet-eslestir', follow_redirects=False).headers['location'], '/')
         self.assertIn('data-station="bantlama"', tablet.get(bantlama + '/').text)
         self.assertEqual(tablet.get(paketleme + '/').status_code, 403)
-        self.assertEqual(tablet.get('/').status_code, 403)
         action = tablet.post(bantlama + '/api/workspace/tablet/bantlama/actions', json={
             'action': 'shift-start', 'fields': {'operator': 'Örnek Operatör'},
         })
         self.assertEqual(action.status_code, 200, action.text)
         snapshot = self.admin.get('/api/workspace/monitoring').json()
         self.assertEqual(snapshot['stations']['bantlama']['shift']['operator'], 'Örnek Operatör')
+
+    def test_tablet_view_network_and_legacy_cookie_cannot_grant_write_access(self):
+        viewer = self.client('192.0.2.142', station='konveyor')
+        page = viewer.get('/', follow_redirects=False)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('data-mode="tablet-view"', page.text)
+        self.assertFalse(viewer.get('/api/workspace/tablet/konveyor').json()['canOperate'])
+        self.action(viewer, 'konveyor', 'shift-start', 403, operator='Test')
+        self.action(viewer, 'konveyor', 'conveyor-start', 403, orderKey='TEST')
+        self.action(viewer, 'konveyor', 'conveyor-stop', 403)
+        giyotin_viewer = self.client('192.0.2.142', station='giyotin')
+        self.action(giyotin_viewer, 'giyotin', 'giyotin-start', 403)
+
+        body = encode(json.dumps({'role': 'tablet', 'bound_station_id': 'konveyor', 'exp': 4_000_000_000}).encode())
+        signature = encode(hmac.digest(os.environ['MES_WEB_WORKSPACE_SESSION_SECRET'].encode(), body.encode(), 'sha256'))
+        viewer.cookies.set(COOKIE, f'{body}.{signature}')
+        self.assertFalse(viewer.get('/api/workspace/tablet/konveyor').json()['canOperate'])
+        self.action(viewer, 'konveyor', 'conveyor-stop', 403)
+
+        outside = self.client('127.0.0.1', station='konveyor')
+        headers = {'X-Forwarded-For': self.tablet_ips['konveyor'], 'X-Forwarded-Proto': 'https'}
+        self.assertEqual(outside.get('/', headers=headers, follow_redirects=False).status_code, 403)
+        response = outside.post('/api/workspace/tablet/konveyor/actions', json={
+            'action': 'shift-start', 'fields': {'operator': 'Test'},
+        }, headers=headers)
+        self.assertEqual(response.status_code, 403)
+
+    def test_missing_and_conflicting_tablet_registration_grant_no_device_writes(self):
+        for setting in ('{}', '{"bantlama":["192.0.2.142"],"konveyor":["192.0.2.142"]}', '{'):
+            with self.subTest(setting=setting), patch.dict(os.environ, {'MES_WEB_WORKSPACE_TABLET_IPS': setting}):
+                self.app = app_module.create_app()
+                viewer = self.client('192.0.2.142', station='konveyor')
+                self.assertIn('data-mode="tablet-view"', viewer.get('/').text)
+                self.action(viewer, 'konveyor', 'shift-start', 403, operator='Test')
 
     def test_production_without_complete_route_has_no_demo_and_shift_survives_without_sqlite(self):
         tools = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
@@ -244,7 +288,6 @@ class StationWorkspaceTests(unittest.TestCase):
             for path in ('/operations/kaplama', '/?tab=operations/kaplama', '/api/workspace/tablet/kaplama'):
                 self.assertEqual(self.admin.get(path).status_code, 404, path)
             self.action(self.admin, 'kaplama', 'coat', 404)
-            self.assertEqual(self.admin.post('/api/workspace/pair-codes/kaplama', json={}).status_code, 404)
             self.assertNotIn('kaplama', self.admin.get('/api/workspace/monitoring').json()['stations'])
             self.assertIn('bantlama', self.admin.get('/api/workspace/monitoring').json()['stations'])
 
@@ -259,11 +302,11 @@ class StationWorkspaceTests(unittest.TestCase):
 
     def test_sample_chain_and_observer_uses_other_browser_updates(self):
         self.use_demo()
-        giyotin, _ = self.pair('giyotin')
-        bantlama, _ = self.pair('bantlama')
-        konveyor, _ = self.pair('konveyor')
-        paketleme, _ = self.pair('paketleme')
-        kalite, _ = self.pair('kalite')
+        giyotin = self.station_client('giyotin')
+        bantlama = self.station_client('bantlama')
+        konveyor = self.station_client('konveyor')
+        paketleme = self.station_client('paketleme')
+        kalite = self.station_client('kalite')
         for tablet, station in ((giyotin, 'giyotin'), (bantlama, 'bantlama'), (konveyor, 'konveyor'),
                                 (paketleme, 'paketleme'), (kalite, 'kalite')):
             self.action(tablet, station, 'shift-start', operator='Örnek Operatör')
@@ -308,7 +351,8 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(bantlama.get(dashboard_path).status_code, 403)
         self.assertEqual(self.client().get(dashboard_path).status_code, 401)
         daily = self.actor('sef').get(dashboard_path).json()['stations']
-        self.assertEqual(set(daily), {'bantlama', 'paketleme', 'giyotin', 'tekniker'})
+        self.assertEqual(set(daily), {'bantlama', 'paketleme', 'giyotin', 'tekniker', 'konveyor'})
+        self.assertFalse(daily['konveyor']['control']['enabled'])
         self.assertEqual(daily['bantlama']['total'], 1)
         self.assertEqual(daily['bantlama']['quality']['good'], 1)
         self.assertEqual(daily['paketleme']['total'], 1)
@@ -338,8 +382,8 @@ class StationWorkspaceTests(unittest.TestCase):
             with patch.object(app_module, 'oee_state_manager', manager), patch.object(app_module, 'runtime_service', service):
                 self.app = app_module.create_app()
                 self.admin = self.actor('admin')
-                giyotin, _ = self.pair('giyotin')
-                bantlama, _ = self.pair('bantlama')
+                giyotin = self.station_client('giyotin')
+                bantlama = self.station_client('bantlama')
                 cut_board = self.action(giyotin, 'giyotin', 'shift-start', operator='Kesim')['board']
                 tape_board = self.action(bantlama, 'bantlama', 'shift-start', operator='Bantlama')['board']
                 key = cut_board['erpOrder']['key']
@@ -411,7 +455,7 @@ class StationWorkspaceTests(unittest.TestCase):
               patch.object(app_module, 'config', config)):
             self.app = app_module.create_app()
             self.admin = self.actor('admin')
-            tablets = {station: self.pair(station)[0] for station in stations}
+            tablets = {station: self.station_client(station) for station in stations}
 
             def board(station):
                 response = tablets[station].get(f'/api/workspace/tablet/{station}')
@@ -445,7 +489,7 @@ class StationWorkspaceTests(unittest.TestCase):
                 action('bantlama', 'step', activeBoxId=box_id, index=index, checked=True)
             self.app = app_module.create_app()
             self.admin = self.actor('admin')
-            tablets = {station: self.pair(station)[0] for station in stations}
+            tablets = {station: self.station_client(station) for station in stations}
             after_restart = board('bantlama')
             self.assertEqual(after_restart['activeBox']['steps'], [True, True, False, False, False])
             self.assertEqual(after_restart['shift']['operator'], 'bantlama')
@@ -550,8 +594,8 @@ class StationWorkspaceTests(unittest.TestCase):
     def test_monitoring_clips_day_and_excludes_overlapping_downtime_from_work(self):
         self.use_demo()
         supervisor = self.actor('sef')
-        bantlama, _ = self.pair('bantlama')
-        technician, _ = self.pair('tekniker')
+        bantlama = self.station_client('bantlama')
+        technician = self.station_client('tekniker')
         url = '/api/workspace/monitoring/dashboard'
         midnight = datetime(2026, 11, 26, 21, tzinfo=timezone.utc).timestamp()
         minute = -10
@@ -655,12 +699,12 @@ class StationWorkspaceTests(unittest.TestCase):
     def test_template_publication_is_shared_and_persists_across_apps(self):
         self.use_demo()
         engineer = self.actor('muhendis')
-        template = {'title': 'Kalite kontrol listesi', 'cards': [{'kind': 'steps'}],
+        template = {'title': 'Kalite kontrol listesi', 'shiftPosition': 'compact', 'cards': [{'kind': 'steps'}],
                     'steps': [{'label': 'Örnek kontrol', 'kind': 'check', 'required': True}]}
         draft = engineer.put('/api/workspace/templates/kalite', json={'revision': 0, 'design': template})
         self.assertEqual(draft.status_code, 200, draft.text)
         self.assertEqual(engineer.put('/api/workspace/templates/kalite', json={'revision': 0, 'design': template}).status_code, 409)
-        tablet, _ = self.pair('kalite')
+        tablet = self.station_client('kalite')
         self.assertIsNone(tablet.get('/api/workspace/tablet/kalite').json()['template'])
         published = engineer.post('/api/workspace/templates/kalite/publish', json={'revision': 1})
         self.assertEqual(published.status_code, 200, published.text)
@@ -670,7 +714,115 @@ class StationWorkspaceTests(unittest.TestCase):
         self.app = app_module.create_app()
         copy = self.actor('sef').get('/api/workspace/monitoring').json()['stations']['kalite']
         self.assertEqual(copy['template']['design']['title'], 'Kalite kontrol listesi')
+        self.assertEqual(copy['template']['design']['shiftPosition'], 'compact')
         self.assertEqual(copy['templateRecord']['values'], [True])
+
+    def test_conveyor_start_checks_station_current_shift_and_active_order(self):
+        mqtt_config = AppConfig(conveyor_control_enabled=True, mqtt_host='127.0.0.1',
+                                mqtt_username='mes', mqtt_password='test')
+        sent = []
+        control = ConveyorControl(mqtt_config, sent.append)
+        control.broker_connection(True)
+        control.heartbeat('ok')
+        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_AGE_MS=0', status=True)
+        self.enterContext(patch.object(app_module.runtime_service.mqtt_client, 'conveyor', control))
+        self.app = app_module.create_app()
+        self.admin = self.actor('admin')
+        tablet = self.station_client('konveyor')
+        wrong_tablet = self.station_client('bantlama')
+        url = '/api/workspace/tablet/konveyor'
+        legacy = '/api/modules/konveyor_main/commands'
+        start = {'action': 'conveyor-start', 'fields': {'orderKey': 'stale-order'}}
+        self.assertEqual(wrong_tablet.post(f'{url}/actions', json=start).status_code, 403)
+        self.assertEqual(self.admin.post(legacy, json={'kind': 'manual', 'value': 'START'}).status_code, 409)
+        self.assertEqual(self.admin.post(legacy, json={'kind': 'manual', 'value': 'status\nstart'}).status_code, 400)
+        self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')
+        self.action(tablet, 'konveyor', 'shift-start', operator='Operatör')
+        self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')
+        self.action(tablet, 'konveyor', 'check', speed=0, sensor='on', stop='on')
+        self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')
+
+        route = [dict(station_code=station, station_order_id=f'ORDER-{station}',
+                      target_qty=2 if station == 'giyotin' else 1, unit='adet')
+                 for station in ('giyotin', 'bantlama', 'konveyor', 'paketleme')]
+        self.manager.import_work_orders([dict(order_id='ORDER', quantity=1, product_color='blue',
+                                              unit='adet', station_orders=route)])
+        self.manager.start_work_order('ORDER')
+        order_key = tablet.get(url).json()['erpOrder']['key']
+        self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')
+        self.assertEqual(sent, [])
+        self.action(tablet, 'konveyor', 'conveyor-start', orderKey=order_key)
+        self.action(tablet, 'konveyor', 'conveyor-start', orderKey=order_key)
+        self.assertEqual(self.admin.post(legacy, json={'kind': 'preset', 'value': 'start'}).status_code, 200)
+        self.assertEqual(sent, ['start'])
+        self.action(tablet, 'konveyor', 'shift-end')
+        self.action(tablet, 'konveyor', 'conveyor-stop')
+        self.assertEqual(sent, ['start', 'stop'])
+        self.action(tablet, 'konveyor', 'shift-start', operator='Yeni operatör')
+        self.assertIsNone(tablet.get(url).json()['conveyorCheck'])
+
+    def test_staff_monitor_conveyor_commands_share_acknowledgements_with_tablets(self):
+        mqtt_config = AppConfig(conveyor_control_enabled=True, mqtt_host='127.0.0.1',
+                                mqtt_username='mes', mqtt_password='test')
+        sent = []
+        control = ConveyorControl(mqtt_config, sent.append, clock=lambda: 100)
+        control.broker_connection(True)
+        control.heartbeat('ok')
+        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_AGE_MS=0', status=True)
+        self.enterContext(patch.object(app_module.runtime_service.mqtt_client, 'conveyor', control))
+        self.app = app_module.create_app()
+        admin, engineer, supervisor = (self.actor(user) for user in ('admin', 'muhendis', 'sef'))
+        tablet = self.station_client('konveyor')
+        url = '/api/workspace/monitoring/conveyor/commands'
+        dashboard = '/api/workspace/monitoring/dashboard'
+        tablet_api = '/api/workspace/tablet/konveyor'
+
+        for actor in (admin, engineer, supervisor):
+            self.assertTrue(actor.get(tablet_api).json()['staffConveyorCommands'])
+            stations = actor.get(dashboard).json()['stations']
+            self.assertEqual(set(stations), {'konveyor', 'bantlama', 'paketleme', 'tekniker', 'giyotin'})
+            self.assertEqual(stations['konveyor']['control']['motor'], 'stop')
+        self.assertFalse(tablet.get(tablet_api).json()['staffConveyorCommands'])
+        self.assertEqual(tablet.post(url, json={'action': 'stop'}).status_code, 403)
+        self.assertEqual(self.client().post(url, json={'action': 'stop'}).status_code, 401)
+        self.assertEqual(supervisor.post(url, json={'action': 'stop'},
+                                         headers={'Origin': 'https://other.example'}).status_code, 403)
+        self.assertEqual(engineer.post(url, json={'action': 'shift-start'}).status_code, 422)
+        self.assertEqual(engineer.post(url, json={'action': 'start'}).status_code, 422)
+        self.action(engineer, 'konveyor', 'shift-start', 403, operator='Test')
+        self.action(supervisor, 'konveyor', 'check', 403, speed=0, sensor='on', stop='on')
+        self.action(supervisor, 'giyotin', 'giyotin-start', 403)
+        self.assertEqual(engineer.post(url, json={'action': 'start', 'orderKey': 'x'}).status_code, 409)
+
+        route = [dict(station_code=station, station_order_id=f'ORDER-{station}',
+                      target_qty=2 if station == 'giyotin' else 1, unit='adet')
+                 for station in ('giyotin', 'bantlama', 'konveyor', 'paketleme')]
+        self.manager.import_work_orders([dict(order_id='ORDER', quantity=1, product_color='blue',
+                                              unit='adet', station_orders=route)])
+        self.manager.start_work_order('ORDER')
+        order_key = engineer.get(dashboard).json()['stations']['konveyor']['orderKey']
+        self.action(tablet, 'konveyor', 'shift-start', operator='Operatör')
+        self.assertEqual(engineer.post(url, json={'action': 'start', 'orderKey': order_key}).status_code, 409)
+        self.action(tablet, 'konveyor', 'check', speed=0, sensor='on', stop='on')
+        self.assertEqual(engineer.post(url, json={'action': 'start', 'orderKey': 'stale'}).status_code, 409)
+        for actor in (engineer, admin, supervisor):
+            response = actor.post(url, json={'action': 'start', 'orderKey': order_key})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['conveyor']['control']['pending'], 'start')
+        self.assertEqual(sent, ['start'])
+        control.receive_mega('MEGA|AUTO|CMD=START|BRIDGE_SEQ=2|BRIDGE_AGE_MS=0', status=False)
+        control.receive_mega('MEGA|STATUS|AUTO=1|CONVEYOR=RUN|BRIDGE_SEQ=3|BRIDGE_AGE_MS=0', status=True)
+        command_status = engineer.get(dashboard).json()['stations']['konveyor']['control']
+        self.assertEqual(command_status, tablet.get(tablet_api).json()['conveyorControl'])
+        self.assertEqual(command_status['result']['state'], 'confirmed')
+
+        self.action(tablet, 'konveyor', 'shift-end')
+        response = supervisor.post(url, json={'action': 'stop'})
+        self.assertEqual(response.json()['conveyor']['control']['pending'], 'stop')
+        self.assertEqual(sent, ['start', 'stop'])
+        control.broker_connection(False)
+        self.assertEqual(engineer.post(url, json={'action': 'stop'}).status_code, 503)
+        self.assertEqual(engineer.get(dashboard).json()['stations']['konveyor']['control']['result']['state'], 'unconfirmed')
 
     def test_bantlama_stepper_is_a_fixed_card_with_no_custom_steps_required(self):
         card = {'kind': 'stepper', 'title': 'İş Adımları', 'size': 'full', 'source': 'fixed'}
@@ -684,9 +836,9 @@ class StationWorkspaceTests(unittest.TestCase):
 
     def test_technician_quality_and_material_actions(self):
         self.use_demo()
-        technician, _ = self.pair('tekniker')
-        quality, _ = self.pair('kalite')
-        material, _ = self.pair('malzeme')
+        technician = self.station_client('tekniker')
+        quality = self.station_client('kalite')
+        material = self.station_client('malzeme')
         for tablet, station in ((technician, 'tekniker'), (quality, 'kalite'), (material, 'malzeme')):
             self.action(tablet, station, 'shift-start', operator='Örnek Operatör')
         self.action(technician, 'tekniker', 'accept', fault='ARZ-014')

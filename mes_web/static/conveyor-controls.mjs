@@ -1,0 +1,54 @@
+import { esc } from './atolye-onizleme-core.js?v=6';
+
+const endpoint = '/api/workspace/monitoring/conveyor/commands';
+
+export function conveyorLineState(control) {
+  if (!control.megaOnline) return 'unknown';
+  return control.motor === 'run' ? 'running' : 'stopped';
+}
+
+export function conveyorControls(control, { canCommand, orderKey, sending = false, connected = true, feedback = '' } = {}) {
+  const link = online => !connected ? 'Bilinmiyor' : online ? 'Bağlı' : 'Çevrimdışı';
+  const lineState = connected ? conveyorLineState(control) : 'unknown';
+  const motor = { unknown: 'Bilinmiyor', running: 'Hareket ediyor', stopped: 'Duruyor' }[lineState];
+  const mode = connected && control.megaOnline && control.mode === 'auto' ? ' · Otomatik mod' : '';
+  const result = control.result;
+  const message = sending ? 'Komut gönderiliyor…'
+    : control.pending ? 'Cihaz yanıtı bekleniyor.'
+    : result?.state === 'unconfirmed' ? 'Cihaz yanıtı doğrulanamadı.'
+    : result?.state === 'confirmed' && control.megaOnline
+      ? (result.command === 'start' ? 'Başlatma Mega tarafından doğrulandı.' : 'Durdurma Mega tarafından doğrulandı.') : '';
+  const reason = connected ? (control.startReason || '') : 'MES bağlantısı kesildi.';
+  const status = feedback || (connected ? message || reason : reason);
+  const button = (command, label, enabled) => `<form data-task="conveyor-${command}">
+    ${command === 'start' ? `<input type="hidden" name="orderKey" value="${esc(orderKey || '')}">` : ''}
+    <button type="submit" class="preset-button"${sending || !connected || !enabled ? ' disabled' : ''}>${label}</button>
+  </form>`;
+
+  return `<dl class="conveyor-readings">${[
+    ['MQTT broker', link(control.brokerOnline)], ['ESP32', link(control.esp32Online)],
+    ['Mega', link(control.megaOnline)], ['Hat', motor + mode],
+  ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+  ${canCommand ? `<div class="conveyor-buttons">
+    ${button('start', 'Başlat', control.canStart && Boolean(orderKey))}
+    ${button('stop', 'Durdur', control.canStop)}
+  </div>` : ''}
+  <p class="conveyor-feedback" role="status">${esc(status)}</p>
+  ${reason && reason !== status && connected ? `<p class="conveyor-feedback">${esc(reason)}</p>` : ''}`;
+}
+
+export async function requestStaffConveyorCommand(action, orderKey) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action === 'start' ? { action, orderKey } : { action }),
+    signal: AbortSignal.timeout(9000),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const message = typeof payload.detail === 'string' ? payload.detail : 'Konveyör komutu gönderilemedi.';
+    throw Object.assign(new Error(message), { status: response.status });
+  }
+  return payload;
+}

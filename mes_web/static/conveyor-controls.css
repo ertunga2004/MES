@@ -1,0 +1,19 @@
+.conveyor-readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.conveyor-readings > div {
+  padding: 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.conveyor-readings dt, .conveyor-feedback { color: var(--text-soft); font-size: .9rem; }
+.conveyor-readings dd { margin: 4px 0 0; font-weight: 650; }
+.conveyor-feedback { min-height: 1.4em; margin: 8px 0 0; }
+.conveyor-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 12px; }
+.conveyor-buttons .preset-button { min-height: 44px; min-width: 94px; }
+.conveyor-buttons [data-task="conveyor-stop"] .preset-button { border-color: var(--red); }

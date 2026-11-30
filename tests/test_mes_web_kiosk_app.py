@@ -569,7 +569,7 @@ class KioskAppTests(unittest.TestCase):
         self.assertIn("help_resolved", event_types)
         self.assertIn("kiosk_fault_cleared", event_types)
 
-    def test_kiosk_can_publish_system_start_command(self) -> None:
+    def test_legacy_kiosk_cannot_bypass_conveyor_control(self) -> None:
         client, config, _manager, _store, runtime_service = self._build_client()
 
         response = client.post(
@@ -577,8 +577,8 @@ class KioskAppTests(unittest.TestCase):
             json={"device_id": "kiosk-1", "operator_id": "1"},
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(runtime_service.mqtt_client.published, ["start"])
+        self.assertIn(response.status_code, {401, 409})
+        self.assertEqual(runtime_service.mqtt_client.published, [])
 
     def test_non_top_kiosk_work_order_requires_reason(self) -> None:
         client, config, manager, store, _runtime_service = self._build_client()

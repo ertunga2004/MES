@@ -146,21 +146,17 @@ function Get-AppCatalog {
             Entry = "mes_web"
             Args = @()
             Requirements = Join-Path $repoRoot "mes_web\requirements.txt"
-            Url = "http://127.0.0.1:8080"
+            Url = "http://127.0.0.1:18780"
             UrlHints = @(
-                "Lokal panel: http://127.0.0.1:8080",
-                "Kiosk ornegi: http://127.0.0.1:8080/kiosk/kiosk-test-1",
-                "Teknisyen ekrani: http://127.0.0.1:8080/technician/tech-1",
-                "Ag erisimi: http://<BU_BILGISAYAR_IP>:8080/kiosk/kiosk-test-1"
+                "Lokal panel: http://127.0.0.1:18780",
+                "Konveyor tableti: http://<BU_BILGISAYAR_IP>:18785/",
+                "Kiosk Tasarimci: http://127.0.0.1:18780/designer"
             )
-            OpenUrls = @(
-                "http://127.0.0.1:8080",
-                "http://127.0.0.1:8080/kiosk/kiosk-test-1",
-                "http://127.0.0.1:8080/technician/tech-1"
-            )
+            OpenUrls = @("http://127.0.0.1:18780")
             Env = @{
-                "MES_WEB_HOST" = "0.0.0.0"
-                "MES_WEB_PORT" = "8080"
+                "MES_WEB_HOST" = $(if ($env:MES_WEB_HOST) { $env:MES_WEB_HOST } else { "0.0.0.0" })
+                "MES_WEB_PORT" = "18780"
+                "MES_WEB_STATION_PORTS_ENABLED" = "1"
             }
         }
         "picktolight" = @{

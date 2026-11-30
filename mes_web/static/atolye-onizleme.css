@@ -1,8 +1,5 @@
 /* Atölye Önizleme Stilleri - kiosk.css değişkenlerini miras alır */
 
-#tablet-pair-panel[hidden] { display: none; }
-#tablet-pair-panel { margin-top: 20px; }
-#tablet-pair-code { display: block; padding-block: 8px; font-weight: 700; overflow-wrap: anywhere; }
 .kiosk-catalog-item[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 
 .preview-shell {
@@ -393,6 +390,8 @@
   display: none;
 }
 
+fieldset.kiosk-feature-settings { border: 0; min-width: 0; }
+
 .kiosk-section-title {
   display: flex;
   align-items: center;
@@ -437,6 +436,16 @@
   overflow-y: auto;
   background: var(--bg);
 }
+
+.kiosk-preview-shift {
+  display: grid;
+  gap: 4px;
+  margin-block: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.kiosk-preview-shift.compact { width: fit-content; margin-inline-start: auto; }
 
 /* ============================================================
    Footer

@@ -8,6 +8,8 @@ Varsayilan broker:
 
 - `broker.emqx.io:1883`
 
+Fiziksel konveyör kontrolü atölye ağındaki kimlik doğrulamalı brokerı kullanır. [Saha MQTT kurulumu](conveyor-mqtt-site.md).
+
 Bu belge aktif topicleri ve bugunku publisher/subscriber rollerini ozetler.
 
 ## Onemli Mimari Not

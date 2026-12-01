@@ -98,9 +98,22 @@ def isolate_paths(model, defaults=None):
     return model
 
 
+def portable_desktop_paths(model, shared, model_dir):
+    for setting, default, directory in (
+        ('modelDir', '.', model_dir),
+        ('desktopDir', '.', shared / 'desktop'),
+        ('sharedDir', '.anylogic', shared),
+    ):
+        anchor = f'"mes.anylogic.{setting}", "{default}"'
+        if anchor not in model:
+            raise ValueError(f'Taşınabilir modelde yol ayarı bulunamadı: {setting}')
+        model = model.replace(anchor, f'"mes.anylogic.{setting}", {json.dumps(directory.as_posix(), ensure_ascii=False)}')
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('model', type=Path, help='Read-only reference Excel_Test_Konveyor.alp')
+    parser.add_argument('model', type=Path, help='Bundled or legacy Excel_Test_Konveyor.alp')
     parser.add_argument('--installation', type=Path, default=INSTALLATION)
     parser.add_argument('--desktop', '--mqtt', dest='desktop', action='store_true',
                         help='Prepare a desktop model and an export that share the MES session')
@@ -134,7 +147,12 @@ def main():
             path = desktop / name
             if not path.exists():
                 path.write_text(value, encoding='utf-8')
-    model = add_packing_station(isolate_paths(source.read_text(encoding='utf-8-sig'), (shared, model_dir) if args.desktop else None))
+    model = source.read_text(encoding='utf-8-sig')
+    if '<!-- AT-ZEZE portable desktop model -->' in model:
+        if args.desktop:
+            model = portable_desktop_paths(model, shared, model_dir)
+    else:
+        model = add_packing_station(isolate_paths(model, (shared, model_dir) if args.desktop else None))
     model_dir.mkdir(parents=True)
     copy = model_dir / 'Excel_Test_Konveyor.alp'
     copy.write_text(model, encoding='utf-8', newline='\n')

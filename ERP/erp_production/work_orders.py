@@ -22,6 +22,7 @@ from erp_production.models import (
     RouteTemplateStep,
     StockBalance,
     Station,
+    StationOperation,
     WorkOrder,
     WorkOrderEvent,
     WorkOrderOperation,
@@ -69,7 +70,8 @@ def get_work_order(db: Session, work_order_id: int) -> WorkOrder:
 def _validate_references(db: Session, data: WorkOrderCreate) -> None:
     product = db.get(Item, data.product_item_id)
     bom = db.get(Bom, data.bom_id)
-    station = db.get(Station, data.station_id) if data.station_id else None
+    operation = db.get(StationOperation, data.operation_id) if data.operation_id else None
+    station = db.get(Station, operation.station_id) if operation else None
     route = db.get(RouteTemplate, data.route_template_id) if data.route_template_id else None
     if product is None or product.item_type != "finished":
         raise HTTPException(status_code=422, detail="İş emri ürünü mamul türünde olmalıdır.")
@@ -80,15 +82,19 @@ def _validate_references(db: Session, data: WorkOrderCreate) -> None:
     if data.route_template_id and route and not route.active:
         raise HTTPException(status_code=422, detail="Yalnız aktif rota şablonu yeni iş emrinde kullanılabilir.")
     if route:
-        route_steps = db.scalars(select(RouteTemplateStep).where(RouteTemplateStep.route_template_id == route.id)).all()
+        route_steps = db.scalars(select(RouteTemplateStep).where(
+            RouteTemplateStep.route_template_id == route.id
+        ).options(joinedload(RouteTemplateStep.operation))).all()
+        if any(not step.operation.active or not step.operation.station.active for step in route_steps):
+            raise HTTPException(status_code=422, detail="Seçili rota pasif operasyon veya istasyon içeriyor.")
         route_seqs = {step.seq for step in route_steps}
         if route_seqs and db.scalar(select(BomLine.id).where(
             BomLine.bom_id == bom.id, BomLine.operation_seq.is_not(None),
             BomLine.operation_seq.not_in(route_seqs),
         ).limit(1)):
             raise HTTPException(status_code=422, detail="BOM içinde seçili rotada bulunmayan operasyon sırası var.")
-    if not data.route_template_id and (station is None or not station.active):
-        raise HTTPException(status_code=422, detail="Aktif istasyon bulunamadı.")
+    if not data.route_template_id and (operation is None or not operation.active or station is None or not station.active):
+        raise HTTPException(status_code=422, detail="Aktif operasyon ve bağlı istasyon bulunamadı.")
 
 
 def create_work_order(db: Session, data: WorkOrderCreate, actor: str) -> WorkOrder:
@@ -98,9 +104,10 @@ def create_work_order(db: Session, data: WorkOrderCreate, actor: str) -> WorkOrd
         first_step = db.scalars(select(RouteTemplateStep).where(
             RouteTemplateStep.route_template_id == template.id
         ).order_by(RouteTemplateStep.seq).limit(1)).one()
-        first_station_id = first_step.station_id
+        first_station_id = first_step.operation.station_id
     else:
-        first_station_id = data.station_id
+        # Reference validation above guarantees this catalog operation exists.
+        first_station_id = db.get(StationOperation, data.operation_id).station_id
     uid = uuid4().hex.upper()
     mes_job_id = f"TEST-{uid}" if settings.environment == "test" else f"ERP-WO-{uid}"
     work_order = WorkOrder(
@@ -121,7 +128,7 @@ def create_work_order(db: Session, data: WorkOrderCreate, actor: str) -> WorkOrd
     db.add(work_order)
     try:
         db.flush()
-        snapshot_operations(db, work_order, template)
+        snapshot_operations(db, work_order, template, data.operation_id)
         db.flush()
         db.add(
             WorkOrderEvent(
@@ -285,12 +292,12 @@ def update_draft_work_order(db: Session, work_order: WorkOrder, data: WorkOrderU
         raise HTTPException(status_code=409, detail={"code": "INVALID_TRANSITION", "message": "Yalnız DRAFT iş emri düzenlenebilir."})
     _validate_references(db, data)
     template = db.get(RouteTemplate, data.route_template_id) if data.route_template_id else None
-    station_id = data.station_id
+    station_id = db.get(StationOperation, data.operation_id).station_id if data.operation_id else None
     if template:
         first_step = db.scalars(select(RouteTemplateStep).where(
             RouteTemplateStep.route_template_id == template.id
         ).order_by(RouteTemplateStep.seq).limit(1)).one()
-        station_id = first_step.station_id
+        station_id = first_step.operation.station_id
     if work_order.version != data.expected_version:
         raise HTTPException(
             status_code=409,
@@ -318,7 +325,7 @@ def update_draft_work_order(db: Session, work_order: WorkOrder, data: WorkOrderU
     work_order.station_id = station_id
     work_order.product_item_id = data.product_item_id
     work_order.target_qty = data.target_qty
-    snapshot_operations(db, work_order, template)
+    snapshot_operations(db, work_order, template, data.operation_id)
     db.add(
         WorkOrderEvent(
             work_order_id=work_order.id,
@@ -361,12 +368,7 @@ def plan_work_order(db: Session, work_order: WorkOrder, data: WorkOrderPlanReque
 
 
 def cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelRequest, actor: str) -> WorkOrder:
-    from erp_production.pilot_route import latest_pilot_command, pilot_error
-
     _assert_version_and_transition(db, work_order, data.expected_version, "CANCELLED")
-    release = latest_pilot_command(db, work_order)
-    if release and release.result != "REJECTED":
-        raise pilot_error("RETRY_REQUIRED", "Pilot rota sonucu kesinleşmeden ERP emri iptal edilemez.")
     pending_command = db.scalar(
         select(MesOutbox.id)
         .where(
@@ -411,16 +413,12 @@ def cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelR
 
 
 def force_cancel_work_order(db: Session, work_order: WorkOrder, data: WorkOrderCancelRequest, actor: str) -> WorkOrder:
-    from erp_production.pilot_route import latest_pilot_command, pilot_error
-
     if work_order.version != data.expected_version:
         raise HTTPException(status_code=409, detail={"code": "VERSION_CONFLICT", "message": "İş emri başka bir kullanıcı tarafından değiştirildi."})
     pending = db.scalars(select(MesOutbox).where(
         MesOutbox.work_order_id == work_order.id,
         MesOutbox.status.in_(("PENDING", "IN_FLIGHT", "ACCEPTED")),
     )).all()
-    if latest_pilot_command(db, work_order) is not None:
-        raise pilot_error("RETRY_REQUIRED", "Bekleyen pilot rota komutunu aynı istek kimliğiyle sonuçlandırın.")
     if not pending:
         raise HTTPException(status_code=409, detail={"code": "NO_PENDING_COMMAND", "message": "Zorla iptal için bekleyen MES komutu yok."})
     previous_status = work_order.status

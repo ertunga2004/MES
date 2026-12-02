@@ -2,14 +2,76 @@
 {% block title %}İstasyonlar · ERP Üretim{% endblock %}
 {% block content %}
 <div class="page-content">
-  <header class="page-heading"><div><p class="eyebrow">Üretim tanımları</p><h1>İstasyonlar</h1><p>İstasyon kodu MES ile eşleştirilir; varsayılan iş tanımı yeni rota adımlarında önerilir.</p></div></header>
+  <header class="page-heading"><div><p class="eyebrow">Üretim tanımları</p><h1>İstasyonlar</h1><p>Her istasyonda bir veya daha fazla operasyon tanımlayın. Rota ve iş emirlerinde operasyon seçildiğinde istasyon otomatik belirlenir.</p></div></header>
   {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
-  <section class="page-section"><h2>İstasyon ekle</h2><form method="post" action="/stations"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="form-grid"><div class="field"><label>Kod</label><input name="code" maxlength="64" required></div><div class="field"><label>Ad</label><input name="name" maxlength="160" required></div><div class="field"><label>MES istasyon anahtarı</label><input name="mes_station_key" maxlength="64" required></div><div class="field"><label>Varsayılan iş tanımı</label><input name="default_operation_name" maxlength="80" placeholder="Örn. Sac kesimi"></div><button type="submit">İstasyon ekle</button></div>
-  </form></section>
-  <section class="page-section"><h2>İstasyon listesi</h2><div class="table-wrap"><table><thead><tr><th>Kod</th><th>İstasyon</th><th>MES anahtarı</th><th>Varsayılan iş tanımı</th><th>Durum</th><th></th></tr></thead><tbody>
-    {% for station in stations %}<tr><td>{{ station.code }}</td><td><form id="station-{{ station.id }}" method="post" action="/stations/{{ station.id }}/update"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form><input form="station-{{ station.id }}" name="name" value="{{ station.name }}" required></td><td><input form="station-{{ station.id }}" name="mes_station_key" value="{{ station.mes_station_key }}" required></td><td><input form="station-{{ station.id }}" name="default_operation_name" value="{{ station.default_operation_name or '' }}" maxlength="80"></td><td><label><input form="station-{{ station.id }}" type="checkbox" name="active" value="true" {% if station.active %}checked{% endif %}> Aktif</label></td><td><button form="station-{{ station.id }}" type="submit">Kaydet</button></td></tr>
-    {% else %}<tr><td colspan="6">Henüz istasyon tanımlı değil.</td></tr>{% endfor %}
-  </tbody></table></div></section>
+  <section class="page-section">
+    <h2>İstasyon ekle</h2>
+    <form method="post" action="/stations"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field"><label for="station-code">Kod</label><input id="station-code" name="code" maxlength="64" required></div>
+        <div class="field"><label for="station-name">Ad</label><input id="station-name" name="name" maxlength="160" required></div>
+        <div class="field"><label for="station-mes-key">MES istasyon anahtarı</label><input id="station-mes-key" name="mes_station_key" maxlength="64" required></div>
+        <button type="submit">İstasyon ekle</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="page-section">
+    <h2>İstasyon listesi</h2>
+    {% for station in stations %}
+      <details class="station-disclosure" aria-label="{{ station.code }} istasyon tanımı" {% if open_station == station.id|string %}open{% endif %}>
+        <summary>
+          <span class="station-disclosure-title"><strong>{{ station.code }}</strong><span>{{ station.name }}</span></span>
+          <span class="badge {{ 'status-accent' if station.active else 'status-neutral' }}">{{ 'Aktif' if station.active else 'Pasif' }}</span>
+          <span class="station-disclosure-meta">{{ station.operations|length }} operasyon</span>
+        </summary>
+        <div class="station-disclosure-content">
+          <form id="station-{{ station.id }}" method="post" action="/stations/{{ station.id }}/update"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
+          <div class="form-grid">
+            <div class="field"><label for="station-{{ station.id }}-name">İstasyon adı</label><input id="station-{{ station.id }}-name" form="station-{{ station.id }}" name="name" value="{{ station.name }}" required></div>
+            <div class="field"><label for="station-{{ station.id }}-key">MES istasyon anahtarı</label><input id="station-{{ station.id }}-key" form="station-{{ station.id }}" name="mes_station_key" value="{{ station.mes_station_key }}" required></div>
+            <label class="inline"><input form="station-{{ station.id }}" type="checkbox" name="active" value="true" {% if station.active %}checked{% endif %}> Aktif</label>
+            <button form="station-{{ station.id }}" type="submit">İstasyonu kaydet</button>
+          </div>
+
+          <h4>Operasyonlar</h4>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Operasyon adı</th><th>Durum</th><th>Eylem</th></tr></thead>
+            <tbody>
+              {% for operation in station.operations %}
+                {% set route_use_count = (operation_route_usage|default({})).get(operation.id, 0) %}
+                <tr>
+                  <td>
+                    <form id="operation-{{ operation.id }}" method="post" action="/stations/{{ station.id }}/operations/{{ operation.id }}/update"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
+                    <label class="sr-only" for="operation-{{ operation.id }}-name">{{ station.name }} operasyon adı</label>
+                    <input id="operation-{{ operation.id }}-name" form="operation-{{ operation.id }}" name="name" value="{{ operation.name }}" maxlength="80" required>
+                  </td>
+                  <td><label><input form="operation-{{ operation.id }}" type="checkbox" name="active" value="true" {% if operation.active %}checked{% endif %}> Aktif</label></td>
+                  <td><div class="item-actions">
+                    <button class="secondary" form="operation-{{ operation.id }}" type="submit">Kaydet</button>
+                    {% if route_use_count %}
+                      <button class="danger" type="button" disabled aria-describedby="operation-{{ operation.id }}-delete-note">Sil</button>
+                      <span id="operation-{{ operation.id }}-delete-note" class="help-text">Rotada kullanılıyor; önce <a href="/routes">rota adımından</a> kaldırın.</span>
+                    {% else %}
+                      <form method="post" action="/stations/{{ station.id }}/operations/{{ operation.id }}/delete"
+                            onsubmit="return confirm('Bu operasyon silinsin mi?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="danger" type="submit">Sil</button>
+                      </form>
+                    {% endif %}
+                  </div></td>
+                </tr>
+              {% else %}<tr><td colspan="3">Bu istasyonda henüz operasyon yok.</td></tr>{% endfor %}
+            </tbody>
+          </table></div>
+          <form method="post" action="/stations/{{ station.id }}/operations" class="form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="field"><label for="new-operation-{{ station.id }}">Operasyon ekle</label><input id="new-operation-{{ station.id }}" name="name" maxlength="80" placeholder="Örn. Kesim" required></div>
+            <button type="submit">Operasyon ekle</button>
+          </form>
+        </div>
+      </details>
+    {% else %}<p class="empty-state">Henüz istasyon tanımlı değil.</p>{% endfor %}
+  </section>
 </div>
 {% endblock %}

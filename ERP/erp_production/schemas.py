@@ -163,7 +163,7 @@ def _as_utc(value: datetime | None) -> datetime | None:
 class WorkOrderCreate(BaseModel):
     product_item_id: int = Field(gt=0)
     bom_id: int = Field(gt=0)
-    station_id: int | None = Field(default=None, gt=0)
+    operation_id: int | None = Field(default=None, gt=0)
     route_template_id: int | None = Field(default=None, gt=0)
     target_qty: int = Field(gt=0)
     planned_start: datetime | None = None
@@ -177,8 +177,8 @@ class WorkOrderCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_schedule(self) -> "WorkOrderCreate":
-        if (self.station_id is None) == (self.route_template_id is None):
-            raise ValueError("Tek istasyon veya ürün rotası seçilmelidir.")
+        if (self.operation_id is None) == (self.route_template_id is None):
+            raise ValueError("Tek operasyon veya ürün rotası seçilmelidir.")
         if (self.planned_start is None) != (self.planned_end is None):
             raise ValueError("Plan başlangıç ve bitiş zamanları birlikte girilmelidir.")
         if self.planned_start and self.planned_end and self.planned_end < self.planned_start:
@@ -256,7 +256,6 @@ class StationCreate(BaseModel):
     code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=160)
     mes_station_key: str = Field(min_length=1, max_length=64)
-    default_operation_name: str | None = Field(default=None, max_length=80)
 
     @field_validator("code", "name", "mes_station_key")
     @classmethod
@@ -266,17 +265,9 @@ class StationCreate(BaseModel):
             raise ValueError("Bu alan boş bırakılamaz.")
         return value
 
-    @field_validator("default_operation_name")
-    @classmethod
-    def clean_default_operation_name(cls, value: str | None) -> str | None:
-        value = value.strip() if value else None
-        return value or None
-
-
 class StationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     mes_station_key: str | None = Field(default=None, min_length=1, max_length=64)
-    default_operation_name: str | None = Field(default=None, max_length=80)
     active: bool | None = None
 
     @field_validator("name", "mes_station_key")
@@ -287,11 +278,48 @@ class StationUpdate(BaseModel):
             raise ValueError("Bu alan boş bırakılamaz.")
         return value
 
-    @field_validator("default_operation_name")
+
+
+class StationOperationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name")
     @classmethod
-    def clean_update_default_operation_name(cls, value: str | None) -> str | None:
-        value = value.strip() if value else None
-        return value or None
+    def trim_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Operasyon adı boş bırakılamaz.")
+        return value
+
+
+class StationOperationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def trim_update_name(cls, value: str | None) -> str | None:
+        value = value.strip() if value else value
+        if value == "":
+            raise ValueError("Operasyon adı boş bırakılamaz.")
+        return value
+
+    @model_validator(mode="after")
+    def has_changes(self) -> "StationOperationUpdate":
+        if self.name is None and self.active is None:
+            raise ValueError("En az bir operasyon alanı gönderilmelidir.")
+        return self
+
+
+class StationOperationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    station_id: int
+    station_code: str
+    station_name: str
+    name: str
+    active: bool
 
 
 class StationRead(BaseModel):
@@ -301,14 +329,13 @@ class StationRead(BaseModel):
     code: str
     name: str
     mes_station_key: str
-    default_operation_name: str | None
     active: bool
+    operations: list[StationOperationRead] = Field(default_factory=list)
 
 
 class RouteStepInput(BaseModel):
     seq: int = Field(gt=0)
-    station_id: int = Field(gt=0)
-    operation_name: str = Field(min_length=1, max_length=80)
+    operation_id: int = Field(gt=0)
     instructions: str | None = Field(default=None, max_length=2000)
     step_type: Literal["TRANSFORM", "PASS_THROUGH"] = "TRANSFORM"
     input_item_id: int | None = Field(default=None, gt=0)
@@ -336,14 +363,6 @@ class RouteStepInput(BaseModel):
         self.input_qty_per_output = (self.input_qty / self.output_qty).quantize(Decimal("0.0001"))
         return self
 
-    @field_validator("operation_name")
-    @classmethod
-    def trim_operation_name(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("İş tanımı zorunludur.")
-        return value
-
     @field_validator("instructions")
     @classmethod
     def normalize_instructions(cls, value: str | None) -> str | None:
@@ -362,6 +381,9 @@ class RouteTemplateCreate(BaseModel):
         seqs = [step.seq for step in self.steps]
         if len(seqs) != len(set(seqs)):
             raise ValueError("Rota adım sıra numaraları benzersiz olmalıdır.")
+        operation_ids = [step.operation_id for step in self.steps]
+        if len(operation_ids) != len(set(operation_ids)):
+            raise ValueError("Aynı operasyon rotada birden fazla kez kullanılamaz.")
         if sorted(seqs) != [10 * (index + 1) for index in range(len(seqs))]:
             raise ValueError("Rota adım sıraları 10, 20, 30 biçiminde artmalıdır.")
         return self
@@ -370,6 +392,7 @@ class RouteTemplateCreate(BaseModel):
 class RouteStepRead(BaseModel):
     id: int
     seq: int
+    operation_id: int
     station_id: int
     station_code: str
     station_name: str

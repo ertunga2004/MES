@@ -1,12 +1,10 @@
-import re
-from contextlib import closing
+import json
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
@@ -16,7 +14,9 @@ from erp_production.db import Base
 from erp_production.inventory import create_bom
 from erp_production.mes_events import process_event
 from erp_production.mes_gateway import MockMesGateway
-from erp_production.models import Item, MesOutbox, MesReconciliation, RouteTemplate, Station, StockBalance, StockMove
+from erp_production.models import (
+    Item, MesOutbox, MesReconciliation, RouteTemplate, Station, StationOperation, StockBalance, StockMove,
+)
 from erp_production.pilot_route import PILOT_STATIONS
 from erp_production.reconciliation import reconcile_work_order
 from erp_production.routing import create_route_template, release_operation
@@ -52,11 +52,16 @@ def seed_pilot(db):
             row = Station(code=code, name=station, mes_station_key=station, active=True)
             db.add(row)
             db.flush()
-        stations[station] = row.id
+            operation = db.scalar(select(StationOperation).where(StationOperation.name == station))
+            if operation is None:
+                operation = StationOperation(station_id=row.id, name=station, active=True)
+                db.add(operation)
+                db.flush()
+            stations[station] = operation.id
     template = create_route_template(db, RouteTemplateCreate.model_validate({
         "product_item_id": items["KUTU-MAVI"].id, "version": 1, "active": True,
         "steps": [
-            {"seq": index * 10, "station_id": stations[station], "operation_name": station,
+            {"seq": index * 10, "operation_id": stations[station],
              "step_type": "PASS_THROUGH" if station == "konveyor" else "TRANSFORM",
              "input_item_id": items[input_code].id, "output_item_id": items[output_code].id,
              "input_qty": input_qty, "output_qty": output_qty}
@@ -94,12 +99,11 @@ def pilot_db(tmp_path, monkeypatch):
 def test_work_order_http_response_uses_station_code(tmp_path, monkeypatch):
     from erp_production.app import app
     from erp_production.db import get_db
+    from test_public_access import ASGIClient
 
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'http.sqlite3'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(engine)
-    monkeypatch.setitem(settings.__dict__, 'username', 'operator')
-    monkeypatch.setitem(settings.__dict__, 'password', 'test-only-password')
 
     def database():
         with sessions() as db:
@@ -111,22 +115,16 @@ def test_work_order_http_response_uses_station_code(tmp_path, monkeypatch):
             existing, _ = seed_pilot(db)
             route_id = db.scalar(select(RouteTemplate.id).where(RouteTemplate.product_item_id == existing.product_item_id))
             fields = {'product_item_id': existing.product_item_id, 'bom_id': existing.bom_id, 'route_template_id': route_id}
-        with closing(TestClient(app, raise_server_exceptions=False)) as client:
-            # This test owns its database and uses the real login, session and JSON routes.
-            form = client.get('/login')
-            csrf = re.search('name="csrf_token" value="([^"]+)"', form.text).group(1)
-            login = client.post('/login', data={'username': settings.username, 'password': settings.password,
-                                                'csrf_token': csrf}, follow_redirects=False)
-            assert login.status_code == 303
-            response = client.post('/api/v1/work-orders', json={**fields, 'target_qty': 1})
-            assert response.status_code == 201, response.text
-            created = response.json()
-            detail = client.get(f"/api/v1/work-orders/{created['id']}")
-            operations = client.get(f"/api/v1/work-orders/{created['id']}/operations")
-            assert detail.status_code == operations.status_code == 200
-            expected = list(WORK_CENTERS)
-            for rows in (created['operations'], detail.json()['operations'], operations.json()):
-                assert [row['station_code'] for row in rows] == expected
+        client = ASGIClient(app)
+        response = client.post('/api/v1/work-orders', json_body={**fields, 'target_qty': 1})
+        assert response.status_code == 201, response.text
+        created = json.loads(response.text)
+        detail = client.get(f"/api/v1/work-orders/{created['id']}")
+        operations = client.get(f"/api/v1/work-orders/{created['id']}/operations")
+        assert detail.status_code == operations.status_code == 200
+        expected = list(WORK_CENTERS)
+        for rows in (created['operations'], json.loads(detail.text)['operations'], json.loads(operations.text)):
+            assert [row['station_code'] for row in rows] == expected
     finally:
         engine.dispose()
 

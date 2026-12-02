@@ -1,11 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Başlangıç · ERP Üretim{% endblock %}
-{% block topbar %}
-<form method="post" action="/logout" class="logout-form">
-  <input type="hidden" name="csrf_token" value="{{ request.session.get('csrf_token', '') }}">
-  <button class="link-button topbar-button" type="submit">Çıkış</button>
-</form>
-{% endblock %}
 {% block content %}
 <div class="page-content home-page">
   <header class="page-heading">

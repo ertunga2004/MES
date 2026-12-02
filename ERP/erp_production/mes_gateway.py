@@ -80,7 +80,6 @@ class MockMesGateway:
                     "request_id": request_id,
                     "result": "APPLIED" if result == "TIMEOUT" else result,
                     "mes_job_id": payload.get("mes_job_id"),
-                    "work_order_no": payload.get("work_order_no"),
                     **({"error": {"code": code, "message": message}} if result == "REJECTED" else {}),
                 },
             )
@@ -125,11 +124,6 @@ class MockMesGateway:
             }
 
 
-class NoMesRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 class HttpMesGateway:
     """HTTPS adapter using the contract's default JSON field names."""
 
@@ -157,7 +151,7 @@ class HttpMesGateway:
                 if not isinstance(error_body, dict):
                     error_body = {"code": f"HTTP_{exc.code}", "message": "MES isteği reddedildi."}
                 error = error_body.get("error") if isinstance(error_body.get("error"), dict) else error_body
-                return {**error_body, "result": "REJECTED", "error": error}
+                return {"result": "REJECTED", "error": error}
             raise ConnectionError(f"MES HTTP {method} başarısız: HTTP_{exc.code}") from exc
         except (URLError, TimeoutError) as exc:
             raise ConnectionError(f"MES HTTP {method} başarısız: {type(exc).__name__}") from exc
@@ -189,8 +183,10 @@ class HttpMesGateway:
         response = self._command(self.config.mes_release_route_path, payload)
         body = response.payload or {}
         if response.result == "APPLIED" and (
-            body.get("contract_version") != "3" or body.get("request_id") != payload["request_id"]
-            or body.get("work_order_no") != payload["work_order_no"] or body.get("work_order_state") != "RELEASED"
+            body.get("contract_version") != "3"
+            or body.get("request_id") != payload["request_id"]
+            or body.get("work_order_no") != payload["work_order_no"]
+            or body.get("work_order_state") != "RELEASED"
         ):
             raise ValueError("MES rota onayı gönderilen komutla eşleşmiyor.")
         return response
@@ -209,6 +205,11 @@ class HttpMesGateway:
             raise
         except Exception as exc:
             raise ConnectionError("MES progress sorgusu başarısız.") from exc
+
+
+class NoMesRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 mock_mes_gateway = MockMesGateway()

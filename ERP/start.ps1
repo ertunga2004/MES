@@ -36,7 +36,7 @@ if ($InstalledRequirementsHash -ne $RequirementsHash) {
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host ".env oluşturuldu. Güçlü bir ERP_PASSWORD ve ERP_SESSION_SECRET belirleyip start.ps1 dosyasını yeniden çalıştırın."
+    Write-Host ".env oluşturuldu. ERP_SESSION_SECRET ve ERP_MES_EVENT_SECRET için uzun, birbirinden ayrı sırlar belirleyip start.ps1 dosyasını yeniden çalıştırın."
     exit 1
 }
 

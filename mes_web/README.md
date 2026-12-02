@@ -313,6 +313,8 @@ python -m unittest discover -s tests -p "test_mes_web_*.py"
 | `/atolye-onizleme` | Mühendis ve admin. İstasyon şablonları tasarlanır ve yayınlanır. |
 | `/mes-oturum` | Personel girişi. |
 
+Ana panel **Hat Durumu** ile açılır. **İş Emirleri** sekmesinde yönetici kuyruğu sıralar. Hat boşken atanmış bir üretim tableti, vardiya açıldıktan sonra uygun bir emri başlatabilir. Sıranın dışındaki bir emir için gerekçe istenir. **Geçmiş ve Tanılama** sekmesinde başlatılan emir, öncelikli emir, istasyon, operatör, zaman ve gerekçe görülür.
+
 Ana panel `18780` üzerinde çalışırken her tablet kendi portunun `/` adresinden açılır. `MES_WEB_PORT=18780` ile `python -m mes_web` ana paneli ve aşağıdaki tabletleri tek uygulama olarak başlatır. Başka bir ana panel portu kullanılıyorsa istasyon portlarını `MES_WEB_STATION_PORTS_ENABLED=1` ile açabilirsiniz.
 
 | Port | İstasyon |
@@ -417,4 +419,4 @@ Ana MES’te iş emrini etkinleştirin, Giyotin tabletinde vardiyayı açın ve 
 
 MES izin numarasını, iş emri eşlemesini ve çevrim kaydını `MES_WEB_OEE_RUNTIME_STATE_PATH` dosyasında tutar. Her tekil `CUT_DONE` mevcut iki bant/kutu reçetesinde bir çevrim ve bir bant olarak işlenir. Renk ve kalite bilgisi Nano telemetrisinde bulunmaz. Yerel örnek elle kesim akışı, Protocol 4 devre dışıyken kullanılabilir.
 
-Giyotin tablet işlem API’si `giyotin-status` ve `giyotin-ping` sorgularını destekler. Yöneticiler `giyotin-calibrate` işlemini `home_angle`, `cycle_angle` ve `servo_speed_dps` tam sayı alanlarıyla kullanabilir. Kalibrasyon sonucu tablet API’sinin `protocol4.calibration` alanında izlenir.
+Giyotin tablet işlem API’si `giyotin-status` ve `giyotin-ping` sorgularını destekler. **Parametreler** cihazın bildirdiği üç kalibrasyon değerini salt okunur gösterir. Atölyedeki Nano sürümü ve mekanik sınırlar doğrulanana kadar web üzerinden kalibrasyon kapalıdır.

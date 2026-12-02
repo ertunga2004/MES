@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .cutting_workflow import TAPES_PER_BOX, apply_cutting_action
+from .erp_contract import delivery_summary
 from .manual_coating import manual_coating_order_key, manual_coating_progress
 from .station_workflow import COLORS, confirmed, cutting, number, packing, require, taping, taping_steps, text
 
@@ -20,6 +21,12 @@ DOWNSTREAM = {"konveyor", "paketleme"}
 
 def has_packing_route(order):
     return bool(order and TABLET_ACTIONS.keys() <= order.get("stationOrders", {}).keys())
+
+
+def can_start_tablet_order(order):
+    return (order.get("status") == "queued" and order.get("productColor") in COLORS
+            and order.get("unit", "").strip().casefold() in {"", "adet"} and order.get("quantity", 0) > 0
+            and order.get("stationOrders", {}).keys() == TABLET_ACTIONS.keys())
 
 
 def routed_order(state, station, *, show_closed=False):
@@ -67,6 +74,7 @@ def tablet_view(order, progress, route, run, station):
             "key": progress["order_key"], "stationOrderId": station_order["station_order_id"],
             "color": color, "open": progress["cutting"]["order_open"] and color in COLORS,
             "revision": run["revision"], "cutTapes": progress["cutting"]["cut_tapes"],
+            "cutTapesTarget": progress["cutting"]["target_tapes"],
         },
         "goals": goals,
         "cut": cut,
@@ -99,13 +107,9 @@ def board_for_order(state, station):
     if station == "paketleme" and board["erpDelivery"] and order["orderId"] in state["erpIntegration"]["routes"]:
         events = [event for event in state["erpIntegration"]["events"].values()
                   if event["work_order_no"] == order["orderId"]]
-        if not events or any(event["status"] == "pending" for event in events):
-            status = "http_pending"
-        elif any(event["status"] == "attention" for event in events):
-            status = "http_attention"
-        else:
-            status = "http_delivered"
-        board["erpDelivery"] = {"status": status}
+        status, _ = delivery_summary(events)
+        board["erpDelivery"] = {"status": {"pending": "http_pending", "error": "http_attention",
+                                           "processed": "http_delivered"}[status]}
     if station == "konveyor":
         board["lineMeasurements"] = [
             {key: row[key] for key in ("item_id", "measure_id", "color")}

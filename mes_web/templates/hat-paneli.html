@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atölye MES</title>
+  <link rel="stylesheet" href="/static/hat-paneli.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">▥</span> Atölye MES</a>
+    <a class="management" href="/?tab=management" data-management hidden>Yönetim</a>
+  </header>
+  <nav class="navigation" aria-label="Ana menü">
+    <a href="/" data-tab="line">Hat Durumu</a>
+    <a href="/?tab=work-orders" data-tab="work-orders">İş Emirleri</a>
+    <a href="/?tab=stations" data-tab="stations">İstasyonlar</a>
+    <a href="/?tab=parameters" data-tab="parameters">Parametreler</a>
+    <a href="/?tab=history" data-tab="history">Geçmiş ve Tanılama</a>
+  </nav>
+  <main>
+    <header class="page-header">
+      <h1 id="page-title">Hat Durumu</h1>
+      <p id="page-context">Fiziksel hat</p>
+    </header>
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+    <div id="workspace"><p>MES verisi yükleniyor…</p></div>
+  </main>
+  <script type="module" src="/static/hat-paneli.mjs?v=1"></script>
+</body>
+</html>

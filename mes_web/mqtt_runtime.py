@@ -150,9 +150,11 @@ class MqttIngestClient:
         stamp = utc_now_text()
         retained = bool(getattr(message, "retain", False))
         if topic == topics["status"]:
-            if not retained:
+            if retained:
+                self.store.apply_status_line(module_id, payload, received_at=stamp, retained=True)
+            else:
                 self.conveyor.receive_mega(payload, status=True)
-            self.store.apply_status_line(module_id, payload, received_at=stamp)
+                self.store.apply_status_line(module_id, payload, received_at=stamp)
             return
         if topic == topics["logs"]:
             if retained:

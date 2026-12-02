@@ -27,7 +27,7 @@ from .parsers import (
     parse_vision_tracks,
 )
 from .station_workflow import require
-from .tablet_production import has_packing_route, observe_tablet_exit, receive_empty_boxes, record_tablet_action
+from .tablet_production import TABLET_ACTIONS, can_start_tablet_order, has_packing_route, observe_tablet_exit, receive_empty_boxes, record_tablet_action
 
 
 SHIFT_PRESETS: dict[str, dict[str, str]] = {
@@ -3103,6 +3103,11 @@ class OeeRuntimeStateManager:
             return default_runtime_state()
         return payload
 
+    @_state_locked
+    def with_locked_state(self, operation: Any) -> Any:
+        """Run an operation while concurrent station and work-order edits are excluded."""
+        return operation(self.read_state(strict=True))
+
     def write_state(self, state: dict[str, Any], *, durable: bool = False) -> None:
         integration = state.get("erpIntegration")
         if integration and integration["routes"]:
@@ -3185,9 +3190,10 @@ class OeeRuntimeStateManager:
             return
         event["attempts"] += 1
         event["outcome"] = outcome
+        event["last_attempt_at"] = utc_text(datetime.fromtimestamp(now, timezone.utc))
         if outcome in {"PROCESSED", "DUPLICATE", "IGNORED_STALE", "UNKNOWN_JOB", "WARNING"}:
             event["status"] = "attention" if outcome in {"UNKNOWN_JOB", "WARNING"} else "delivered"
-            event["received_at"] = utc_text(datetime.fromtimestamp(now, timezone.utc))
+            event["received_at"] = event["last_attempt_at"]
         else:
             event["next_attempt"] = now + min(60, 2 ** min(event["attempts"] - 1, 6))
         self.write_state(state, durable=True)
@@ -4220,17 +4226,18 @@ class OeeRuntimeStateManager:
         )
 
     @_state_locked
-    def reorder_work_orders(self, ordered_ids: Any, *, now: datetime | None = None) -> dict[str, Any]:
+    def reorder_work_orders(self, ordered_ids: Any, *, expected_ids=None, now: datetime | None = None) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
-        state = self.read_state()
+        state = self.read_state(strict=expected_ids is not None)
         work_orders = _work_orders_state(state)
         sequence = _work_order_sequence(state)
         orders = _work_order_orders(state)
         requested = [str(value or "").strip() for value in (ordered_ids if isinstance(ordered_ids, list) else [])]
         queued_current = [order_id for order_id in sequence if str(orders.get(order_id, {}).get("status") or "") == "queued"]
+        if expected_ids is not None and queued_current != expected_ids:
+            raise ValueError("WORK_ORDER_QUEUE_CHANGED")
         queued_set = {order_id for order_id in queued_current}
-        requested_set = {order_id for order_id in requested if order_id}
-        if queued_set != requested_set:
+        if len(requested) != len(queued_current) or queued_set != set(requested):
             raise ValueError("INVALID_WORK_ORDER_REORDER")
         next_sequence: list[str] = []
         queued_iter = iter(requested)
@@ -4272,12 +4279,14 @@ class OeeRuntimeStateManager:
         operator_name: str = "",
         transition_reason: str = "",
         started_at: str = "",
+        kiosk_station: str = "",
+        kiosk_priority: str = "",
         now: datetime | None = None,
     ) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
         if stamp.tzinfo is None:
             stamp = stamp.astimezone()
-        state = self.read_state()
+        state = self.read_state(strict=bool(kiosk_station))
         work_orders = _work_orders_state(state)
         orders = _work_order_orders(state)
         normalized_order_id = str(order_id or "").strip()
@@ -4289,6 +4298,18 @@ class OeeRuntimeStateManager:
         if str(order.get("status") or "") == "completed":
             raise ValueError("WORK_ORDER_ALREADY_COMPLETED")
 
+        cleaned_reason = str(transition_reason or "").strip()
+        priority = ""
+        if kiosk_station:
+            require(kiosk_station in TABLET_ACTIONS and can_start_tablet_order(order),
+                    "Bu iş emri istasyonda başlatılamaz.")
+            shift = state.get("stationWorkspace", {}).get("shifts", {}).get(kiosk_station)
+            require(shift and shift.get("operator"), "İş emri başlatmak için istasyon vardiyasını açın.")
+            priority = next((key for key in _work_order_sequence(state) if orders[key]["status"] == "queued"), "")
+            require(priority == kiosk_priority, "Kuyruk değişti. Güncel sırayı kontrol edin.")
+            require(normalized_order_id == priority or cleaned_reason, "Sıra dışı başlangıç için gerekçe girin.", 422)
+            operator_name, operator_code, started_at = shift["operator"], kiosk_station, ""
+
         start_dt = _parse_iso(started_at) or stamp
         if start_dt.tzinfo is None:
             start_dt = start_dt.astimezone()
@@ -4299,7 +4320,6 @@ class OeeRuntimeStateManager:
         )
         last_completed_order_id = str(work_orders.get("lastCompletedOrderId") or "").strip()
         last_completed_at = _parse_iso(str(work_orders.get("lastCompletedAt") or ""))
-        cleaned_reason = str(transition_reason or "").strip()
         if last_completed_order_id and last_completed_at is not None and tolerance_ms > 0:
             elapsed_ms = max(0, int((start_dt - last_completed_at).total_seconds() * 1000))
             if elapsed_ms > tolerance_ms and not cleaned_reason:
@@ -4320,15 +4340,13 @@ class OeeRuntimeStateManager:
         work_orders["activeOrderId"] = normalized_order_id
         inventory_used = 0 if has_packing_route(order) else _consume_inventory_for_order(state, order, now=start_dt)
         _persist_work_order_metrics(state, order, now=start_dt)
-        work_orders["transitionLog"] = _prepend_capped(
-            work_orders["transitionLog"],
-            _work_order_log_row(
-                order,
-                event_type="started",
-                stamp=start_text,
-                note=cleaned_reason or (f"Depodan {inventory_used} adet dusuldu." if inventory_used else "Operator baslatti."),
-            ),
+        log_entry = _work_order_log_row(
+            order, event_type="started", stamp=start_text,
+            note=cleaned_reason or (f"Depodan {inventory_used} adet dusuldu." if inventory_used else "Operator baslatti."),
         )
+        if kiosk_station:
+            log_entry.update(station=kiosk_station, priorityOrderId=priority, outOfOrder=priority != normalized_order_id)
+        work_orders["transitionLog"] = _prepend_capped(work_orders["transitionLog"], log_entry)
         if str(order.get("status") or "") == "pending_approval":
             _set_summary(
                 state,
@@ -4341,7 +4359,7 @@ class OeeRuntimeStateManager:
                 f"{normalized_order_id} baslatildi. Kalan {order.get('remainingQty')} adet.",
                 now=start_dt,
             )
-        self.write_state(state)
+        self.write_state(state, durable=bool(kiosk_station))
         return {
             "state": state,
             "summary": state["lastEventSummary"],

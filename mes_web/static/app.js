@@ -84,6 +84,10 @@ const OEE_TREND_CHART = {
   gridValues: [100, 75, 50, 25, 0],
 };
 
+if (new URLSearchParams(window.location.search).get("detail") === "1") {
+  document.body.dataset.workspaceDetail = "1";
+}
+
 const state = {
   moduleId: new URLSearchParams(window.location.search).get("module") || DEFAULT_MODULE_ID,
   activeTab: new URLSearchParams(window.location.search).get("tab") || "operations",
@@ -843,7 +847,7 @@ function setActiveTab(tabName) {
   els.digitalTwinTab.classList.toggle("hidden", !showDigitalTwin);
   simulationMes.activate(state.activeTab);
   if (showDigitalTwin && !digitalTwinModule) {
-    import("/static/digital-twin.js?v=11").then(module => {
+    import("/static/digital-twin.js?v=12").then(module => {
       digitalTwinModule = module;
       simulationMes.attachTwin(module);
       if (state.snapshot) module.acceptDashboardSnapshot(state.snapshot);

@@ -1,6 +1,6 @@
 # Konveyörün saha MQTT bağlantısı
 
-Konveyör tableti `18785`, MES ana paneli `18780` portunda çalışır. Fiziksel komut akışı MES → MQTT → ESP32 → UART → Arduino Mega şeklindedir. MQTT konu kökü `sau/iot/mega/konveyor`. Başlatma ve durdurma, Mega’nın komut kaydı ile ardından gelen hat durumu üzerinden doğrulanır.
+Konveyör tableti `18785`, MES ana paneli `18780` portunda çalışır. Fiziksel komut akışı MES → MQTT → ESP32 → UART → Arduino Mega şeklindedir. MQTT konu kökü `sau/iot/mega/konveyor`. Başlatma ve durdurma, Mega’nın komut kaydı ile ardından gelen hat durumu üzerinden doğrulanır. Başlat onayı otomatik modun kabul edildiğini bildirir. Bant durumu kioskta ayrı gösterilir. Bağlantı koptuğunda veya durum verisi eskidiğinde önceki onay temizlenir.
 
 ## Atölye brokerı
 

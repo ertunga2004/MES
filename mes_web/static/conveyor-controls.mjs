@@ -10,14 +10,14 @@ export function conveyorLineState(control) {
 export function conveyorControls(control, { canCommand, orderKey, sending = false, connected = true, feedback = '' } = {}) {
   const link = online => !connected ? 'Bilinmiyor' : online ? 'Bağlı' : 'Çevrimdışı';
   const lineState = connected ? conveyorLineState(control) : 'unknown';
-  const motor = { unknown: 'Bilinmiyor', running: 'Hareket ediyor', stopped: 'Duruyor' }[lineState];
-  const mode = connected && control.megaOnline && control.mode === 'auto' ? ' · Otomatik mod' : '';
+  const motor = { unknown: 'Bilinmiyor', running: 'Çalışıyor', stopped: 'Duruyor' }[lineState];
+  const mode = connected && control.megaOnline ? ({ auto: 'Otomatik', manual: 'Manuel' }[control.mode] || 'Bilinmiyor') : 'Bilinmiyor';
   const result = control.result;
   const message = sending ? 'Komut gönderiliyor…'
     : control.pending ? 'Cihaz yanıtı bekleniyor.'
     : result?.state === 'unconfirmed' ? 'Cihaz yanıtı doğrulanamadı.'
     : result?.state === 'confirmed' && control.megaOnline
-      ? (result.command === 'start' ? 'Başlatma Mega tarafından doğrulandı.' : 'Durdurma Mega tarafından doğrulandı.') : '';
+      ? (result.command === 'start' ? 'Mega otomatik modu onayladı.' : 'Mega bandın durduğunu bildirdi.') : '';
   const reason = connected ? (control.startReason || '') : 'MES bağlantısı kesildi.';
   const status = feedback || (connected ? message || reason : reason);
   const button = (command, label, enabled) => `<form data-task="conveyor-${command}">
@@ -27,7 +27,7 @@ export function conveyorControls(control, { canCommand, orderKey, sending = fals
 
   return `<dl class="conveyor-readings">${[
     ['MQTT broker', link(control.brokerOnline)], ['ESP32', link(control.esp32Online)],
-    ['Mega', link(control.megaOnline)], ['Hat', motor + mode],
+    ['Mega', link(control.megaOnline)], ['Bant durumu (Mega)', motor], ['Mod (Mega)', mode],
   ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
   ${canCommand ? `<div class="conveyor-buttons">
     ${button('start', 'Başlat', control.canStart && Boolean(orderKey))}

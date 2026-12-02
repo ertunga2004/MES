@@ -96,6 +96,31 @@ class ConveyorMqttTests(unittest.TestCase):
         self.control.tick()
         self.assertEqual(list(self.publishes()), ["start", "stop", "status"])
 
+    def test_prior_confirmation_is_discarded_before_new_connection_status(self):
+        for interruption in ('broker', 'esp32', 'status_timeout', 'new_mode'):
+            with self.subTest(interruption=interruption):
+                self.receive('heartbeat', 'boot')
+                self.mega(1, 'STATUS|AUTO=0|CONVEYOR=STOP')
+                self.assertEqual(self.control.command('start'), 'sent')
+                self.mega(2, 'AUTO|CMD=START', age=0)
+                self.mega(3, 'STATUS|AUTO=1|CONVEYOR=STOP')
+                self.assertEqual(self.control.board()['result'], {'command': 'start', 'state': 'confirmed'})
+                self.assertEqual(self.control.board()['motor'], 'stop')
+
+                if interruption == 'broker':
+                    self.mqtt._on_disconnect(self.mqtt.client, None)
+                    self.mqtt._on_connect(self.mqtt.client, None, None, 0)
+                    self.receive('heartbeat', 'ok')
+                elif interruption == 'esp32':
+                    self.receive('heartbeat', 'boot')
+                elif interruption == 'status_timeout':
+                    self.now += self.control.STATUS_TIMEOUT
+                if interruption != 'new_mode':
+                    self.mega(4, 'STATUS|AUTO=1|CONVEYOR=STOP')
+                    self.assertIsNone(self.control.board()['result'])
+                self.mega(5, 'STATUS|AUTO=0|CONVEYOR=STOP')
+                self.assertIsNone(self.control.board()['result'])
+
     def test_public_broker_cannot_enable_conveyor_controls(self):
         config = AppConfig(conveyor_control_enabled=True, mqtt_username="mes", mqtt_password="test")
         mqtt = MqttIngestClient(config, self.store)

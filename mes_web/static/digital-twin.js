@@ -24,7 +24,8 @@ const telemetryStatus = panel.querySelector("[data-twin-status]");
 const selector = panel.querySelector("#digital-twin-scenario");
 const source = panel.querySelector("#digital-twin-source");
 const giyotinStatus = panel.querySelector("[data-twin-giyotin-status]");
-source.value = document.body.dataset.mesSource === "anylogic" ? "anylogic" : "demo";
+const liveRequested = new URLSearchParams(location.search).get("twin") === "live";
+source.value = document.body.dataset.mesSource === "anylogic" ? "anylogic" : liveRequested ? "live" : "demo";
 const lineLabel = panel.querySelector("[data-twin-line]");
 const initialScenario = normalRun ?? scenarios[0];
 const updateAnalysis = createAnalysisView(panel);
@@ -220,6 +221,8 @@ async function mountModel() {
   const time = panel.querySelector("[data-twin-time]");
   const views = panel.querySelector(".digital-twin-views");
   const viewButtons = views.querySelectorAll("[data-twin-view]");
+  const pose = panel.querySelector("[data-twin-pose]");
+  const poseNote = pose.querySelector("[data-twin-pose-note]");
   const cameraHint = "Sürükle: döndür · sağ tuş: kaydır · tekerlek: yakınlaş";
   let rangeStart;
   let rangeEnd;
@@ -269,6 +272,7 @@ async function mountModel() {
   }
 
   function seek(position, status) {
+    poseNote.textContent = "";
     setPlayback(false, status);
     replay.seek(position);
     drawDemoGiyotin();
@@ -329,11 +333,27 @@ async function mountModel() {
   selector.addEventListener("change", () => selectScenario(selected()));
   play.addEventListener("click", () => {
     if (replay.position >= rangeEnd) selectScenario(selected());
+    poseNote.textContent = "";
     setPlayback(true, "Oynatılıyor");
   });
   pause.addEventListener("click", () => { setPlayback(false, "Duraklatıldı"); drawDemo(true); });
   restart.addEventListener("click", () => seek(rangeStart, "Hazır"));
   timeline.addEventListener("input", () => seek(rangeStart + Number(timeline.value), "Duraklatıldı"));
+  pose.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (source.value !== 'demo') return;
+    const values = [...new FormData(event.currentTarget).values()].map(Number);
+    if (values.length !== 4 || values.some(value => !Number.isInteger(value) || value < 0 || value > 180)) return;
+    const [base, shoulder, elbow] = values.map(value => (value - 90) * Math.PI / 180);
+    setPlayback(false, 'Robot poz simülasyonu');
+    factory.base.rotation.y = base;
+    factory.shoulder.rotation.z = shoulder;
+    factory.elbow.rotation.z = elbow;
+    const opening = .04 + .12 * values[3] / 180;
+    factory.fingers.forEach((finger, index) => { finger.position.z = index ? opening : -opening; });
+    views.querySelector('[data-twin-view="robot"]').click();
+    poseNote.textContent = values.map((value, index) => `S${index + 1} ${value}°`).join(' · ');
+  });
 
   for (const button of viewButtons) {
     button.addEventListener("click", () => {
@@ -349,6 +369,7 @@ async function mountModel() {
   });
 
   diagram.hidden = true;
+  pose.hidden = false;
   views.hidden = false;
   selector.disabled = false;
   playback.disabled = false;
@@ -463,7 +484,7 @@ source.addEventListener("change", () => {
   giyotinRequest = undefined;
   setGiyotinStatus(source.value === "demo" ? false : undefined);
   panel.querySelector("[data-twin-demo-controls]").hidden = source.value !== "demo";
-  panel.querySelector("[data-twin-source-badge]").textContent = isLive ? "FİZİKSEL HAT" : "ÖRNEK VERİ";
+  panel.querySelector("[data-twin-source-badge]").textContent = isLive ? "FİZİKSEL HAT" : isAnyLogic ? "ANYLOGIC SİMÜLASYONU" : "ÖRNEK VERİ";
   panel.querySelector("[data-twin-source-badge]").classList.toggle("is-live", isLive);
   lineLabel.textContent = isAnyLogic ? "AnyLogic konveyör modeli" : sourceBasis.line;
   if (isLive) {
@@ -489,7 +510,7 @@ window.addEventListener("pagehide", event => {
   giyotinRequest?.abort();
 });
 
-setGiyotinStatus(source.value === "demo" ? false : undefined);
+source.dispatchEvent(new Event("change"));
 if (source.value === "demo") showSample(samples[initialScenario.from]);
 try {
   await mountModel();

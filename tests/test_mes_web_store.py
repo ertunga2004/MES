@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mes_web.config import AppConfig
+from mes_web.line_dashboard import parameter_cards
 from mes_web.store import DashboardStore, utc_now_text
 
 
@@ -84,6 +85,35 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertFalse(grace_snapshot["connection"]["mqtt"]["connected"])
         self.assertEqual(grace_snapshot["connection"]["mqtt"]["state"], "reconnecting")
         self.assertEqual(expired_snapshot["connection"]["mqtt"]["state"], "offline")
+
+    def test_parameter_cards_preserve_last_device_reading_without_claiming_freshness(self) -> None:
+        now = datetime(2026, 4, 2, 10, 0, tzinfo=timezone.utc)
+        stamp = utc_now_text(now)
+        self.store.set_mqtt_connection(True, received_at=stamp)
+        self.store.apply_heartbeat(self.module_id, received_at=stamp)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=128', received_at=stamp)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=200', received_at=stamp, retained=True)
+        for log in ('MEGA|ROBOT|SERVO|S1=20|S2=40|S3=80|S4=100', 'MEGA|TCS3200|CAL_STATUS|READY=1',
+                    'MEGA|TCS3200|CAL_PROFILE|LABEL=MAVI'):
+            self.store.apply_log_line(self.module_id, log, received_at=stamp)
+        cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=now), None)
+        self.assertTrue(cards['konveyor']['fresh'])
+        self.assertEqual(cards['konveyor']['values']['pwm'], 128)
+        self.assertEqual(cards['robot']['values'], {'S1': 20, 'S2': 40, 'S3': 80, 'S4': 100})
+        self.assertEqual(cards['color']['values'], {'ready': True, 'profiles': ['MAVI']})
+        self.assertNotIn('values', cards['giyotin'])
+        self.store.apply_log_line(self.module_id, 'MEGA|ROBOT|S3=45', received_at=stamp)
+        cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=now), None)
+        self.assertEqual(cards['robot']['values'], {'S3': 45})
+
+        later = now + timedelta(seconds=2)
+        self.store.set_mqtt_connection(False, received_at=utc_now_text(later))
+        self.store.set_mqtt_connection(True, received_at=utc_now_text(later + timedelta(seconds=1)))
+        self.store.apply_heartbeat(self.module_id, received_at=utc_now_text(later + timedelta(seconds=1)))
+        cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=later + timedelta(seconds=1)), None)
+        self.assertTrue(cards['konveyor']['online'])
+        self.assertFalse(cards['konveyor']['fresh'])
+        self.assertEqual(cards['konveyor']['values']['pwm'], 128)
 
     def test_status_fields_flow_into_snapshot(self) -> None:
         self.store.apply_status_line(

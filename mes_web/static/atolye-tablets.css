@@ -78,6 +78,16 @@
 .station-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
 .station-shift-compact { width: min(100%, 27rem); margin-inline-start: auto; }
 .station-work { margin-top: 14px; }
+.tablet-details {
+  min-width: 0;
+  margin: .6rem 0;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line, #294054);
+  border-radius: .6rem;
+}
+.tablet-details summary { cursor: pointer; min-height: 36px; padding-block: .35rem; font-weight: 650; }
+.tablet-details[open] summary { margin-bottom: .5rem; }
+.tablet-station-heading p { margin-block: .35rem; overflow-wrap: anywhere; }
 .station-controls[disabled] :is(.tablet-form input, .tablet-form textarea, .tablet-form select, .tablet-button):not([disabled]) {
   opacity: 1;
   cursor: default;

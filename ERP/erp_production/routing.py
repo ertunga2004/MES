@@ -238,7 +238,7 @@ def snapshot_operations(db: Session, order: WorkOrder, template: RouteTemplate |
 def operation_read(operation: WorkOrderOperation) -> dict:
     return {
         "id": operation.id, "seq": operation.seq, "mes_job_id": operation.mes_job_id,
-        "station_id": operation.station_id, "work_center_code": operation.station.code,
+        "station_id": operation.station_id, "station_code": operation.station.code,
         "station_name": operation.station.name, "operation_name": operation.operation_name,
         "instructions": operation.instructions, "step_type": operation.step_type,
         "input_item_id": operation.input_item_id,

@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -186,6 +187,71 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertIsNone(runner.frame()['frame'])
         runner.process = None
         self.assertIsNone(runner.frame()['frame'])
+
+    def test_tablet_queue_start_requires_assignment_reason_and_an_idle_line(self):
+        stations = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
+        order_ids = ['ORDER-A', 'ORDER-B', 'ORDER-C']
+        self.manager.import_work_orders([
+            {'order_id': order_id, 'quantity': 1, 'product_color': 'blue', 'unit': 'adet',
+             'station_orders': [{'station_code': station, 'station_order_id': f'{order_id}-{station}',
+                                 'target_qty': 2 if station == 'giyotin' else 1, 'unit': 'adet'}
+                                for station in stations]}
+            for order_id in order_ids
+        ])
+        line = '/api/workspace/line'
+        self.assertEqual(self.client().get(line).status_code, 401)
+        self.assertEqual(self.actor('sef').post(f'{line}/queue', json={
+            'expected': order_ids, 'orderIds': order_ids[::-1]}).status_code, 403)
+        self.assertEqual(self.admin.post(f'{line}/queue', json={
+            'expected': order_ids, 'orderIds': ['ORDER-C', 'ORDER-A', 'ORDER-B']}).status_code, 200)
+        self.assertEqual(self.admin.post(f'{line}/queue', json={
+            'expected': order_ids, 'orderIds': order_ids[::-1]}).status_code, 409)
+        self.assertEqual([row['id'] for row in self.admin.get(line).json()['queue']], ['ORDER-C', 'ORDER-A', 'ORDER-B'])
+
+        giyotin, bantlama = (self.station_client(station) for station in stations[:2])
+        self.action(giyotin, 'giyotin', 'shift-start', operator='Ayşe')
+        self.action(bantlama, 'bantlama', 'shift-start', operator='Deniz')
+        board_path = '/api/workspace/tablet/giyotin'
+        fields = {'orderId': 'ORDER-A', 'priorityOrderId': 'ORDER-C'}
+        preview = self.admin.get(board_path + '?preview=1').json()
+        self.assertFalse(preview['canOperate'])
+        self.assertNotIn('workOrderStart', preview)
+        self.assertIn('data-mode="tablet-preview"', self.admin.get('/operations/giyotin?preview=1').text)
+        self.assertEqual(self.admin.post(board_path + '/actions?preview=1', json={
+            'action': 'shift-end'}).status_code, 403)
+        self.action(self.admin, 'giyotin', 'work-order-start', expected=403, **fields)
+        wrong_port = self.client(self.tablet_ips['giyotin'], station='bantlama')
+        self.action(wrong_port, 'bantlama', 'work-order-start', expected=403, **fields)
+        self.assertEqual(giyotin.get(board_path).json()['workOrderStart']['priorityOrderId'], 'ORDER-C')
+        self.action(giyotin, 'giyotin', 'work-order-start', expected=422, **fields, reason='  ')
+        self.action(giyotin, 'giyotin', 'work-order-start', expected=409, **{**fields, 'priorityOrderId': 'ORDER-B'}, reason='Acil')
+        self.assertIsNone(self.admin.get(line).json()['active'])
+
+        def start(client, station):
+            return client.post(f'/api/workspace/tablet/{station}/actions', json={
+                'action': 'work-order-start', 'fields': {**fields, 'reason': 'Acil numune', 'operator': 'Sahte'}}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = [workers.submit(start, giyotin, 'giyotin'), workers.submit(start, bantlama, 'bantlama')]
+            self.assertEqual(sorted(result.result() for result in results), [200, 409])
+        snapshot = self.admin.get(line).json()
+        self.assertEqual(snapshot['active']['id'], 'ORDER-A')
+        self.assertEqual([row['id'] for row in snapshot['queue']], ['ORDER-C', 'ORDER-B'])
+        self.assertEqual(len(snapshot['history']), 1)
+        log = snapshot['history'][0]
+        self.assertTrue(log['outOfOrder'])
+        self.assertEqual((log['orderId'], log['priorityOrderId'], log['note']), ('ORDER-A', 'ORDER-C', 'Acil numune'))
+        self.assertEqual(log['startedByName'], {'giyotin': 'Ayşe', 'bantlama': 'Deniz'}[log['station']])
+        self.assertTrue(log['time'])
+        self.assertIsNone(giyotin.get(board_path).json()['workOrderStart'])
+        state = self.manager.read_state()
+        order = state['workOrders']['ordersById']['ORDER-A']
+        order.update(status='pending_approval', completedQty=order['quantity'])
+        for requirement in order['requirements']:
+            requirement['completedQty'] = requirement['quantity']
+        self.manager.write_state(state)
+        self.action(giyotin, 'giyotin', 'work-order-start', expected=409, orderId='ORDER-C', priorityOrderId='ORDER-C')
+        self.assertIn('kapanış onayı', self.admin.get(line).json()['reason'])
 
     def test_station_ports_open_only_their_assigned_station(self):
         root = self.admin.get('/')
@@ -732,7 +798,20 @@ class StationWorkspaceTests(unittest.TestCase):
         mqtt_config = AppConfig(conveyor_control_enabled=True, mqtt_host='127.0.0.1',
                                 mqtt_username='mes', mqtt_password='test')
         sent = []
-        control = ConveyorControl(mqtt_config, sent.append)
+        other_thread = self.enterContext(ThreadPoolExecutor(max_workers=1))
+
+        def can_edit_runtime():
+            if not self.manager._lock.acquire(blocking=False):
+                return False
+            self.manager._lock.release()
+            return True
+
+        def publish(command):
+            # A shift closure uses this same manager lock. Try it from a distinct thread.
+            self.assertEqual(other_thread.submit(can_edit_runtime).result(timeout=5), command == 'stop')
+            sent.append(command)
+
+        control = ConveyorControl(mqtt_config, publish)
         control.broker_connection(True)
         control.heartbeat('ok')
         control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_AGE_MS=0', status=True)
@@ -747,6 +826,10 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertEqual(wrong_tablet.post(f'{url}/actions', json=start).status_code, 403)
         self.assertEqual(self.admin.post(legacy, json={'kind': 'manual', 'value': 'START'}).status_code, 409)
         self.assertEqual(self.admin.post(legacy, json={'kind': 'manual', 'value': 'status\nstart'}).status_code, 400)
+        for kind, value in [('manual', 'SPEED 100'), ('manual', 'servo 10 20 30 40'),
+                            ('manual', 's3 30'), ('preset', 'cal x')]:
+            response = self.admin.post(legacy, json={'kind': kind, 'value': value})
+            self.assertEqual((response.status_code, response.json()['detail']), (409, 'DEVICE_SETTINGS_READ_ONLY'))
         self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')
         self.action(tablet, 'konveyor', 'shift-start', operator='Operatör')
         self.action(tablet, 'konveyor', 'conveyor-start', 409, orderKey='stale-order')

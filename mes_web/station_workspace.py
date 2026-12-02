@@ -14,10 +14,12 @@ from .anylogic_runner import SimulationError
 from .conveyor_control import ConveyorCommandError
 from .giyotin_runtime import GiyotinError, GiyotinRuntime
 from .kiosk_designer import Section, Step, _clean_design, Design
-from .station_access import DESIGNERS, STAFF, STATIONS, WorkspaceAccess, WorkspaceBoundary, listener_station, workspace_url
-from .station_workflow import StationWorkflow, require
+from .line_dashboard import LINE_STATIONS, line_snapshot, queued_orders, station_progress, station_step
+from .oee_state import WorkOrderTransitionReasonRequired
+from .station_access import DESIGNERS, STAFF, STATIONS, WorkspaceAccess, WorkspaceBoundary, listener_station
+from .station_workflow import StationWorkflow, require, text
 from .station_monitoring import monitoring_snapshot
-from .tablet_production import TABLET_ACTIONS, board_for_order, material_order, production_monitoring, unavailable_order
+from .tablet_production import TABLET_ACTIONS, board_for_order, can_start_tablet_order, material_order, production_monitoring, unavailable_order
 from .store import utc_now_text
 
 
@@ -57,6 +59,11 @@ class StationAction(BaseModel):
 class StaffConveyorCommand(BaseModel):
     action: Literal['start', 'stop']
     orderKey: str | None = Field(default=None, max_length=160)
+
+
+class StaffQueueChange(BaseModel):
+    expected: list[str]
+    orderIds: list[str]
 
 
 class AnyLogicCommand(BaseModel):
@@ -119,7 +126,7 @@ def json_write(request: Request):
 
 class StationWorkspace:
     def __init__(self, app, static_dir, config, oee_manager, publish_giyotin, on_production, on_packing_closure,
-                 *, conveyor=None):
+                 *, conveyor=None, equipment_snapshot, on_order_changed):
         self.static_dir = static_dir
         self.access = WorkspaceAccess(config.kiosk_design_password)
         self.workflow = StationWorkflow(oee_manager, demo=os.environ.get('MES_WEB_WORKSPACE_DEMO_DATA') == '1')
@@ -150,7 +157,7 @@ class StationWorkspace:
         @router.post('/api/workspace/login', dependencies=[Depends(json_write)])
         def login(payload: Credentials, request: Request):
             token = self.access.login(request, payload.username.strip().lower(), payload.password)
-            response = JSONResponse({'path': workspace_url('monitoring')}, headers=HEADERS)
+            response = JSONResponse({'path': '/'}, headers=HEADERS)
             self.access.set_cookie(response, request, token, 8 * 60 * 60)
             return response
 
@@ -179,15 +186,43 @@ class StationWorkspace:
         @router.get('/api/workspace/tablet/{station}')
         def tablet_data(station: str, request: Request):
             identity = self.access.tablet(request, station, write=False)
-            board = self.board(self.workflow.read(), station)
-            board['canOperate'] = identity['canOperate']
+            runtime = self.oee_manager.read_state()
+            state = self.workflow.read() if self.workflow.demo else self.workflow.view(runtime)
+            board = self.board(state, station, runtime)
+            preview = request.query_params.get('preview') == '1'
+            board['canOperate'] = identity['canOperate'] and not preview
+            if not preview and self.can_start_at_tablet(request, station):
+                board['workOrderStart'] = self.tablet_order_start_options(runtime, board)
             if station == 'konveyor':
-                board['staffConveyorCommands'] = identity['role'] in STAFF and listener_station(request) is None
+                board['staffConveyorCommands'] = not preview and identity['role'] in STAFF and listener_station(request) is None
             return JSONResponse(board, headers=HEADERS)
 
         @router.post('/api/workspace/tablet/{station}/actions', dependencies=[Depends(json_write)])
         def tablet_action(station: str, payload: StationAction, request: Request):
+            require(request.query_params.get('preview') != '1', 'Bu ekran salt okunur.', 403)
             identity = self.access.tablet(request, station)
+            if payload.action == 'work-order-start':
+                require(self.can_start_at_tablet(request, station), 'İş emrini atanmış üretim tabletinden başlatın.', 403)
+                order_id = text(payload.fields, 'orderId', 'İş emrini', 160)
+                priority = text(payload.fields, 'priorityOrderId', 'Sıradaki iş emrini', 160)
+                reason = payload.fields.get('reason', '')
+                require(isinstance(reason, str) and len(reason.strip()) <= 240, 'Gerekçe en fazla 240 karakter olabilir.', 422)
+                try:
+                    result = self.oee_manager.start_work_order(order_id, transition_reason=reason,
+                                                               kiosk_station=station, kiosk_priority=priority)
+                except WorkOrderTransitionReasonRequired as error:
+                    raise HTTPException(409, 'Emirler arasındaki bekleme için gerekçe girin.') from error
+                except ValueError as error:
+                    message = ('Önce açık iş emrini kapatın.' if str(error) == 'ACTIVE_WORK_ORDER_EXISTS'
+                               else 'Seçilen iş emri artık başlatılamıyor.')
+                    raise HTTPException(409, message) from error
+                except OSError as error:
+                    raise HTTPException(503, 'İş emri kaydedilemedi.') from error
+                on_order_changed()
+                runtime = result['state']
+                board = self.board(self.workflow.view(runtime), station, runtime)
+                board['workOrderStart'] = None
+                return JSONResponse({'message': f'{order_id} iş emri başlatıldı.', 'board': board}, headers=HEADERS)
             if station == 'konveyor' and payload.action in {'conveyor-start', 'conveyor-stop'}:
                 command = payload.action.removeprefix('conveyor-')
                 order_key = payload.fields.get('orderKey')
@@ -237,6 +272,28 @@ class StationWorkspace:
                 if message is None:
                     message, state = self.workflow.action(station, payload.action, payload.fields)
             return JSONResponse({'message': message, 'board': self.board(state, station)}, headers=HEADERS)
+
+        @router.get('/api/workspace/line')
+        def line_data(request: Request):
+            identity = self.access.authorize(request, STAFF)
+            runtime = self.oee_manager.read_state(strict=True)
+            state = self.workflow.view(runtime)
+            boards = {station: self.board(state, station, runtime) for station in LINE_STATIONS}
+            snapshot = line_snapshot(runtime, state, boards, equipment_snapshot(), request.url,
+                                     self.giyotin.reported_settings() if self.giyotin is not None else None)
+            return JSONResponse({'role': identity['role'], **snapshot}, headers=HEADERS)
+
+        @router.post('/api/workspace/line/queue', dependencies=[Depends(json_write)])
+        def line_reorder(request: Request, payload: StaffQueueChange):
+            self.access.authorize(request, {'admin'})
+            try:
+                self.oee_manager.reorder_work_orders(payload.orderIds, expected_ids=payload.expected)
+            except ValueError as error:
+                raise HTTPException(409, 'Kuyruk değişti. Güncel sırayı kontrol edin.') from error
+            except OSError as error:
+                raise HTTPException(503, 'Yeni kuyruk sırası kaydedilemedi.') from error
+            on_order_changed()
+            return JSONResponse({'message': 'Kuyruk sırası kaydedildi.'}, headers=HEADERS)
 
         @router.get('/api/workspace/monitoring')
         def monitor_data(request: Request):
@@ -369,6 +426,22 @@ class StationWorkspace:
             return {}
         return board_for_order(runtime, station)
 
+    def can_start_at_tablet(self, request, station):
+        return not self.workflow.demo and station in TABLET_ACTIONS and self.access.is_assigned_tablet(request, station)
+
+    @staticmethod
+    def tablet_order_start_options(runtime, board):
+        work_orders = runtime['workOrders']
+        if not board['shift'] or work_orders['activeOrderId']:
+            return None
+        queue = queued_orders(runtime)
+        candidates = [order for order in queue if can_start_tablet_order(order)]
+        if not candidates:
+            return None
+        return {'priorityOrderId': queue[0]['orderId'],
+                'orders': [{'id': order['orderId'], 'name': order['stockName'], 'quantity': order['quantity']}
+                           for order in candidates]}
+
     def board(self, state, station, runtime=None):
         board = self.workflow.station_board(state, station)
         board['demo'] = self.workflow.demo
@@ -389,6 +462,12 @@ class StationWorkspace:
             board['conveyorControl'] = self.conveyor.board(self.conveyor_start_block(state, board.get('erpOrder'))) if self.conveyor else {
                 'enabled': False, 'startReason': 'Fiziksel konveyör kontrolü kapalı.',
             }
+        if station in TABLET_ACTIONS and not self.workflow.demo:
+            work = runtime['workOrders']
+            active = work['ordersById'].get(work['activeOrderId'])
+            board['stationProgress'] = progress = station_progress(station, board, active)
+            tone, label, reason = station_step(station, board, progress)
+            board['stationStep'] = {'tone': tone, 'label': label, 'reason': reason}
         return board
 
     @staticmethod
@@ -419,17 +498,20 @@ class StationWorkspace:
 
     def _dispatch_conveyor(self, command, *, order_key=None):
         require(self.conveyor is not None, 'Fiziksel konveyör kontrolü kapalı.')
-        start_block = None
-        if command == 'start':
-            runtime = self.oee_manager.read_state()
+
+        def start(runtime):
             order = self.production_board(runtime, 'konveyor').get('erpOrder')
             start_block = self.conveyor_start_block(self.workflow.view(runtime), order)
             if start_block is None and order_key is not None and order_key != order['key']:
                 raise HTTPException(409, 'Aktif iş emri değişti. Ekranı yenileyin.')
+            return self.conveyor.command('start', start_block=start_block)
+
         try:
-            dispatch = self.conveyor.command(command, start_block=start_block)
+            dispatch = self.oee_manager.with_locked_state(start) if command == 'start' else self.conveyor.command(command)
         except ConveyorCommandError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(503, 'Konveyör komutu için çalışma durumu doğrulanamadı.') from exc
         if dispatch == 'already_applied':
             return ('Hat zaten otomatik modda.' if command == 'start' else 'Konveyör zaten duruyor.'), dispatch
         return 'Cihaz yanıtı bekleniyor.', dispatch
@@ -445,6 +527,7 @@ class StationWorkspace:
                 return message, state
             if action == 'giyotin-calibrate':
                 require(identity['role'] == 'admin', 'Kalibrasyon için yönetici yetkisi gerekli.', 403)
+                raise HTTPException(409, 'Giyotin ayarları saha doğrulamasına kadar salt okunur.')
             try:
                 self.giyotin.control(action, fields)
             except GiyotinError as exc:
@@ -463,7 +546,7 @@ class StationWorkspace:
 
     def tablet_page(self, request, station) -> Response:
         identity = self.access.tablet(request, station, write=False)
-        mode = 'tablet' if identity['canOperate'] else 'tablet-view'
+        mode = 'tablet-preview' if request.query_params.get('preview') == '1' else 'tablet' if identity['canOperate'] else 'tablet-view'
         return self.html('atolye-istasyon.html', {'title': STATIONS[station], 'mode': mode, 'station': station})
 
     def monitor_page(self, request) -> Response:

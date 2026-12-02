@@ -76,3 +76,7 @@ Windows'ta veritabanı `%LOCALAPPDATA%\ERPProduction\erp.sqlite3` konumundadır.
 
 `ERP_USERNAME`, `ERP_PASSWORD` ve `ERP_SESSION_SECRET` `.env` dosyasında tutulur. `.env` ve yerel veriler Git dışında bırakılır. `ERP_DATA_DIR` veritabanı dizinini isteğe bağlı olarak değiştirebilir.
 
+## İş emri JSON API’si
+
+`POST /api/v1/work-orders`, emir detayı ve operasyon listesi, operasyon istasyon kodunu `station_code` alanında döndürür. Eski bir oluşturma isteği HTTP 500 ile sonuçlandıysa tekrar göndermeden önce iş emri listesinde kaydı kontrol edin. Oluşturma işlemi yanıt hazırlanırken hata verse bile kayıt veritabanına yazılmış olabilir.
+

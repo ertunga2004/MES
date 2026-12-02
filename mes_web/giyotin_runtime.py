@@ -95,6 +95,9 @@ class GiyotinRuntime:
         self.revoke = False
         self.reason = None
         self.calibration = None
+        self.reported_calibration = None
+        self.confirmed_calibration = None
+        self.last_nano_status_at = None
         self.rejection = None
         self.pong_at = None
         self.initialized = False
@@ -162,6 +165,7 @@ class GiyotinRuntime:
             finally:
                 self.session = self.heartbeat_at = self.bridge_at = self.status_at = None
                 self.bridge = self.status = {}
+                self.confirmed_calibration = None
                 self.links_were_ready = False
                 self.revoke_after = float("-inf")
                 self.uncertain_seen = False
@@ -267,13 +271,13 @@ class GiyotinRuntime:
             elif topic in {"bridge_status", "status"}:
                 if payload.get("session_id", self.session) != self.session:
                     return
-                self._telemetry(topic, payload)
+                self._telemetry(topic, payload, received_at)
             self._advance()
 
     def _heartbeat_fresh(self):
         return self.heartbeat_at is not None and self.clock() - self.heartbeat_at <= self.config.heartbeat_timeout_sec
 
-    def _telemetry(self, topic, payload):
+    def _telemetry(self, topic, payload, received_at):
         if topic == "bridge_status":
             old, new = self.bridge.get("dropped_publish"), payload.get("dropped_publish")
             self.bridge, self.bridge_at = payload, self.clock()
@@ -286,7 +290,12 @@ class GiyotinRuntime:
             self._device_reset()
         self.status = payload
         self.status_at = self.clock()
+        self.last_nano_status_at = received_at
         self.status_version += 1
+        settings = {key: payload[key] for key in ("home_angle", "cycle_angle", "servo_speed_dps")
+                    if type(payload.get(key)) is int}
+        if settings:
+            self.reported_calibration = {"values": settings, "at": received_at}
         uncertain = payload.get("nano_state") == "CYCLE_UNCERTAIN"
         if uncertain and not self.uncertain_seen:
             self._halt("cycle_uncertain", review=True)
@@ -303,6 +312,7 @@ class GiyotinRuntime:
     def _device_reset(self):
         data = self.manager.read_state()["cuttingWorkflow"]["protocol4"]
         self.status_at = None
+        self.confirmed_calibration = None
         self._halt("nano_reset", review=bool(data.get("pending")))
 
     def _log(self, payload, stamp):
@@ -458,6 +468,7 @@ class GiyotinRuntime:
             if (write.ack and after and str(self.status.get("config_revision")) == write.revision
                     and all(self.status.get(key) == value for key, value in write.calibration.items())):
                 self.calibration, self.write = "confirmed", None
+                self.confirmed_calibration = {"config_revision": self.status["config_revision"], **write.calibration}
             elif expired:
                 self.calibration, self.write = "unconfirmed", None
         elif write.permit == 0:
@@ -642,6 +653,17 @@ class GiyotinRuntime:
                                                       in {"issued", "started", "closed"})} if review else None,
                 "calibration": self.calibration, "rejection": self.rejection, "pongAt": self.pong_at, "events": events[:12],
             }
+
+    def reported_settings(self):
+        with self.lock:
+            reported = self.reported_calibration
+            fresh = bool(reported and self._transport() and self._fresh_status()
+                         and all(self.status.get(key) == value for key, value in reported['values'].items()))
+            confirmed = bool(fresh and self.calibration == 'confirmed' and self.confirmed_calibration
+                             and all(self.status.get(key) == value for key, value in self.confirmed_calibration.items()))
+            return {**(reported or {}), 'fresh': fresh, 'confirmed': confirmed,
+                    'online': bool(self._transport()), 'confirmation': self.calibration,
+                    'last_seen_at': self.last_nano_status_at}
 
     def production_records(self):
         data = self.manager.read_state()["cuttingWorkflow"]["protocol4"]

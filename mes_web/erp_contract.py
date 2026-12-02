@@ -21,6 +21,17 @@ PRODUCTION_EVENTS = {
 }
 
 
+def delivery_summary(events):
+    errors = [row for row in events if row['status'] == 'attention' or (
+        row['status'] == 'pending' and row.get('attempts', 0) > 0
+    ) or row.get('outcome') == 'IGNORED_STALE']
+    if errors:
+        return 'error', errors
+    if not events or any(row['status'] == 'pending' for row in events):
+        return 'pending', []
+    return 'processed', []
+
+
 class RouteRejected(ValueError):
     def __init__(self, code, message, *, status=422, **details):
         super().__init__(message)

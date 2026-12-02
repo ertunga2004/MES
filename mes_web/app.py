@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
 
-from .command_policy import is_local_only_command
+from .command_policy import is_device_setting_write, is_local_only_command
 from .config import AppConfig
 from .conveyor_handoff import handoff_view
 from .erp_contract import RouteRejected
@@ -759,9 +759,16 @@ def create_app() -> FastAPI:
             raise HTTPException(409, "Önceki ERP aktarımının durumunu doğrulayın.")
 
     publish_giyotin = runtime_service.mqtt_client.publish_giyotin if config.giyotin_protocol4_enabled else None
+
+    def on_order_changed() -> None:
+        store.refresh_oee_runtime_state(config.module_id, force=True)
+        record_physical_station_state(utc_now_text())
+
     workspace = StationWorkspace(app, static_dir, config, oee_state_manager, publish_giyotin,
                                  record_physical_station_state, record_packing_closure,
-                                 conveyor=getattr(getattr(runtime_service, "mqtt_client", None), "conveyor", None))
+                                 conveyor=getattr(getattr(runtime_service, "mqtt_client", None), "conveyor", None),
+                                 equipment_snapshot=lambda: store.get_dashboard_snapshot(config.module_id),
+                                 on_order_changed=on_order_changed)
 
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:
         if workspace.giyotin is not None:
@@ -928,6 +935,10 @@ def create_app() -> FastAPI:
             return workspace.monitor_page(request)
         if tab == "designer":
             return workspace.designer_redirect(request)
+        if tab in {"", "line", "work-orders", "stations", "parameters", "history", "management"}:
+            if tab == "management":
+                workspace.access.authorize(request, {'admin'})
+            return workspace.html('hat-paneli.html', {})
         return FileResponse(
             static_dir / "index.html",
             headers={
@@ -1819,6 +1830,8 @@ def create_app() -> FastAPI:
         value = str(payload.get("value") or "").strip()
         if kind not in {"preset", "manual"} or not value or any(char in value for char in "\r\n\0"):
             raise HTTPException(status_code=400, detail="INVALID_COMMAND_PAYLOAD")
+        if is_device_setting_write(value):
+            raise HTTPException(status_code=409, detail="DEVICE_SETTINGS_READ_ONLY")
 
         permissions = store.command_permissions()
         if kind == "preset" and value not in permissions["allowed_presets"]:

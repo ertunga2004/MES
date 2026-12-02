@@ -1,9 +1,12 @@
+import re
+from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
@@ -13,7 +16,7 @@ from erp_production.db import Base
 from erp_production.inventory import create_bom
 from erp_production.mes_events import process_event
 from erp_production.mes_gateway import MockMesGateway
-from erp_production.models import Item, MesOutbox, MesReconciliation, Station, StockBalance, StockMove
+from erp_production.models import Item, MesOutbox, MesReconciliation, RouteTemplate, Station, StockBalance, StockMove
 from erp_production.pilot_route import PILOT_STATIONS
 from erp_production.reconciliation import reconcile_work_order
 from erp_production.routing import create_route_template, release_operation
@@ -86,6 +89,46 @@ def pilot_db(tmp_path, monkeypatch):
     with sessions() as db:
         yield db
     engine.dispose()
+
+
+def test_work_order_http_response_uses_station_code(tmp_path, monkeypatch):
+    from erp_production.app import app
+    from erp_production.db import get_db
+
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'http.sqlite3'}")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(engine)
+    monkeypatch.setitem(settings.__dict__, 'username', 'operator')
+    monkeypatch.setitem(settings.__dict__, 'password', 'test-only-password')
+
+    def database():
+        with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, database)
+    try:
+        with sessions() as db:
+            existing, _ = seed_pilot(db)
+            route_id = db.scalar(select(RouteTemplate.id).where(RouteTemplate.product_item_id == existing.product_item_id))
+            fields = {'product_item_id': existing.product_item_id, 'bom_id': existing.bom_id, 'route_template_id': route_id}
+        with closing(TestClient(app, raise_server_exceptions=False)) as client:
+            # This test owns its database and uses the real login, session and JSON routes.
+            form = client.get('/login')
+            csrf = re.search('name="csrf_token" value="([^"]+)"', form.text).group(1)
+            login = client.post('/login', data={'username': settings.username, 'password': settings.password,
+                                                'csrf_token': csrf}, follow_redirects=False)
+            assert login.status_code == 303
+            response = client.post('/api/v1/work-orders', json={**fields, 'target_qty': 1})
+            assert response.status_code == 201, response.text
+            created = response.json()
+            detail = client.get(f"/api/v1/work-orders/{created['id']}")
+            operations = client.get(f"/api/v1/work-orders/{created['id']}/operations")
+            assert detail.status_code == operations.status_code == 200
+            expected = list(WORK_CENTERS)
+            for rows in (created['operations'], detail.json()['operations'], operations.json()):
+                assert [row['station_code'] for row in rows] == expected
+    finally:
+        engine.dispose()
 
 
 def for_operation(order, op, total, *, target=True, unit="adet"):

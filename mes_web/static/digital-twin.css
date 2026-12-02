@@ -284,6 +284,8 @@
   gap: 8px;
 }
 
+.digital-twin-demo-controls[hidden] { display: none; }
+
 .digital-twin-timeline {
   flex: 1 0 100%;
   width: 100%;
@@ -367,3 +369,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.digital-twin-pose {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+  padding-block: .55rem;
+}
+
+.digital-twin-pose input { display: block; width: 100%; }
+.digital-twin-pose button, .digital-twin-pose p { grid-column: 1 / -1; }
+.digital-twin-pose p:empty { display: none; }

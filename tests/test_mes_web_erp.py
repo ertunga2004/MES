@@ -245,6 +245,7 @@ class ErpDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(accept_event)) as client:
             self.assertTrue(await deliver_next_event(SETTINGS, manager, client, clock=lambda: now))
+            self.assertEqual(board_for_order(manager.read_state(), "paketleme")["erpDelivery"]["status"], "http_attention")
             self.assertFalse(await deliver_next_event(SETTINGS, manager, client, clock=lambda: now))
             manager = OeeRuntimeStateManager(path)
             now += 5

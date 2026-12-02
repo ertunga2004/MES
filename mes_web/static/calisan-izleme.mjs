@@ -1,5 +1,5 @@
 import { esc } from './atolye-onizleme-core.js?v=5';
-import { conveyorControls, conveyorLineState, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=1';
+import { conveyorControls, conveyorLineState, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=2';
 
 const stations = {
   konveyor: { name: 'Konveyör' },

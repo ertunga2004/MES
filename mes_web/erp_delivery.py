@@ -99,7 +99,7 @@ async def deliver_next_event(settings, manager, client, *, clock=time.time):
             if (isinstance(result, str) and result in ACKNOWLEDGED_RESULTS
                     and ack.get("source_event_id") == source_id):
                 original = ack.get("original_result")
-                outcome = original if result == "DUPLICATE" and original in ("UNKNOWN_JOB", "WARNING") else result
+                outcome = original if result == "DUPLICATE" and original in ("IGNORED_STALE", "UNKNOWN_JOB", "WARNING") else result
             else:
                 outcome = "INVALID_ACK"
     await asyncio.to_thread(manager.record_erp_delivery, source_id, outcome=outcome, now=clock())

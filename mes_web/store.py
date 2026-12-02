@@ -11,6 +11,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, Callable
 
+from .command_policy import is_device_setting_write
 from .config import AppConfig
 from .conveyor_handoff import handoff_view
 from .manual_coating import manual_coating_progress
@@ -19,6 +20,7 @@ from .plant_projection import equipment, runtime_projection
 from .telemetry_journal import TelemetryJournal, camera_record
 from .parsers import (
     parse_bridge_status_line,
+    parse_key_value_line,
     parse_mega_event_from_log,
     parse_status_line,
     parse_tablet_fault_line,
@@ -429,6 +431,7 @@ class DashboardStore:
                 "last_reset_at": None,
             },
             "recent_logs": deque(maxlen=self.config.log_store_size),
+            "parameter_readings": {},
             "vision": self._default_vision_state(),
             "oee": self._default_oee_state(),
             "work_orders": self._default_work_order_state(),
@@ -1049,7 +1052,7 @@ class DashboardStore:
         module["last_message_at"] = received_at
         return module
 
-    def apply_status_line(self, module_id: str, line: str, *, received_at: str | None = None) -> None:
+    def apply_status_line(self, module_id: str, line: str, *, received_at: str | None = None, retained: bool = False) -> None:
         parsed = parse_status_line(line)
         if parsed is None:
             return
@@ -1058,6 +1061,8 @@ class DashboardStore:
         with self._lock:
             module = self._touch_message(module_id, stamp)
             module["last_status_at"] = stamp
+            if not retained and parsed['pwm'] is not None and 0 <= parsed['pwm'] <= 255:
+                module['parameter_readings']['konveyor'] = {'values': {'pwm': parsed['pwm']}, 'at': stamp}
             module["system_status"].update(
                 {
                     "mode": parsed["mode"],
@@ -1102,6 +1107,26 @@ class DashboardStore:
                 "received_at": received_at,
             }
         )
+
+    @staticmethod
+    def _update_parameter_readings(readings, line, stamp):
+        if line.startswith(('MEGA|ROBOT|SERVO|', 'MEGA|ROBOT|S1=', 'MEGA|ROBOT|S2=', 'MEGA|ROBOT|S3=', 'MEGA|ROBOT|S4=')):
+            _, fields = parse_key_value_line(line, min_parts=2)
+            targets = {axis: int(fields[axis]) for axis in ('S1', 'S2', 'S3', 'S4')
+                       if fields.get(axis, '').isdecimal() and fields[axis].isascii()
+                       and len(fields[axis]) <= 3 and int(fields[axis]) <= 180}
+            if targets:
+                readings['robot'] = {'values': targets, 'at': stamp}
+        elif line.startswith('MEGA|TCS3200|CAL_STATUS|'):
+            _, fields = parse_key_value_line(line, min_parts=3)
+            if fields.get('READY') in {'0', '1'}:
+                readings['color'] = {'values': {'ready': fields['READY'] == '1', 'profiles': []}, 'at': stamp}
+        elif line.startswith('MEGA|TCS3200|CAL_PROFILE|') and 'color' in readings:
+            _, fields = parse_key_value_line(line, min_parts=3)
+            profile = fields.get('LABEL')
+            values = readings['color']['values']
+            if values['ready'] and profile in {'KIRMIZI', 'SARI', 'MAVI'} and profile not in values['profiles']:
+                values['profiles'].append(profile)
 
     def append_system_log(
         self,
@@ -1149,6 +1174,8 @@ class DashboardStore:
             module["last_log_at"] = stamp
             normalized = str(line or "").strip()
             self._append_recent_log(module, topic_name, normalized, stamp)
+            if topic_name == self.config.topics['logs']:
+                self._update_parameter_readings(module['parameter_readings'], normalized, stamp)
 
             if normalized == "__reset_counts__":
                 module["counts"]["red"] = 0
@@ -1324,7 +1351,7 @@ class DashboardStore:
             "mode": mode,
             "publish_enabled": publish_enabled,
             "manual_command_enabled": manual_command_enabled,
-            "allowed_presets": list(self.config.allowed_presets),
+            "allowed_presets": [value for value in self.config.allowed_presets if not is_device_setting_write(value)],
             "transport_topic": self.config.topics["command"],
         }
 
@@ -1426,6 +1453,7 @@ class DashboardStore:
                 },
                 "counts": counts,
                 "recent_logs": recent_logs,
+                "parameter_readings": copy.deepcopy(module['parameter_readings']),
                 "command_permissions": self.command_permissions(),
                 "timestamps": {
                     "snapshot_at": snapshot_at,

@@ -54,14 +54,22 @@ class ConveyorControl:
             self.deadline = None
             self.ack_sequence = None
 
+    def _clear_confirmation(self):
+        if self.result and self.result["state"] == "confirmed":
+            self.result = None
+
     def _reset_devices(self):
         self._unconfirmed()
+        self._clear_confirmation()
         self.bridge_at = self.status_at = self.last_sequence = self.probe_at = None
         self.mode = self.motor = None
 
     def _expire(self, now):
         if self.bridge_at is not None and now - self.bridge_at >= self.BRIDGE_TIMEOUT:
             self._reset_devices()
+        if self.status_at is not None and not self._mega_live(now):
+            self.status_at = None
+            self._clear_confirmation()
         if self.deadline is not None and now >= self.deadline:
             self._unconfirmed()
             self.status_at = None
@@ -108,6 +116,8 @@ class ConveyorControl:
             self.status_at = now
             self.mode = parsed["mode"]
             self.motor = parsed["conveyor_state"]
+            if self.result and not self._already_applied(self.result["command"]):
+                self._clear_confirmation()
             if self.ack_sequence is not None and sequence is not None and sequence > self.ack_sequence:
                 if self._already_applied(self.pending):
                     self.result = {"command": self.pending, "state": "confirmed"}

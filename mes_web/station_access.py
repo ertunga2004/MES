@@ -153,6 +153,17 @@ class WorkspaceAccess:
             raise HTTPException(401 if identity['role'] in {'anonymous', 'invalid'} else 403, 'Bu çalışma alanına erişim izniniz yok.')
         return identity
 
+    def is_assigned_tablet(self, connection, station):
+        if listener_station(connection) != station or not connection.scope.get(DIRECT_STATION) or not connection.client:
+            return False
+        try:
+            address = tablet_ip(connection.client.host)
+        except ValueError:
+            return False
+        return self.tablet_devices.get(address) == station or (
+            self.preview and str(address) in LOOPBACK and connection.url.hostname in LOOPBACK
+        )
+
     def tablet(self, connection, station, *, write=True):
         if station not in STATIONS:
             raise HTTPException(404, 'İstasyon bulunamadı.')

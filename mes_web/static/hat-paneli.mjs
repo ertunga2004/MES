@@ -1,0 +1,248 @@
+const workspace = document.querySelector('#workspace');
+const feedback = document.querySelector('#feedback');
+const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: 'İstasyonlar',
+  parameters: 'Parametreler', history: 'Geçmiş ve Tanılama', management: 'Yönetim' };
+const requestedTab = new URLSearchParams(location.search).getAll('tab').at(-1);
+const tab = Object.hasOwn(titles, requestedTab) ? requestedTab : 'line';
+const orderStates = { active: 'Aktif', pending_approval: 'Kapanış onayı bekliyor', queued: 'Sırada', completed: 'Tamamlandı' };
+const erpStates = { pending: 'Bekliyor', processed: 'İşlendi', error: 'Hata', unavailable: 'HTTP kaydı yok' };
+const ferpStates = { queued: 'Dosya hazır', pending: 'Bekliyor', error: 'Hata', unknown: 'Bilinmiyor' };
+const connectionStates = { online: 'Bağlı', offline: 'Bağlantı yok', reconnecting: 'Bağlantı yeniden kuruluyor' };
+const devices = { mqtt: 'MQTT broker', esp32: 'Konveyör ESP32', mega: 'Mega', giyotin: 'Giyotin Nano' };
+const unknown = 'Bilinmiyor';
+let data;
+let painted = '';
+let busy = false;
+let refreshTask;
+let connectionLost = false;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function when(value) {
+  const date = value && new Date(value);
+  return date && Number.isFinite(+date) ? date.toLocaleString('tr-TR') : '—';
+}
+
+function badge(label, tone = '') {
+  return `<span class="status" data-tone="${esc(tone)}">${esc(label)}</span>`;
+}
+
+function orderText(order, empty) {
+  return order ? `<strong>${esc(order.id)}</strong><span class="muted">${esc(order.name)}</span>` : esc(empty);
+}
+
+function renderLine(snapshot) {
+  const { active, queue, flow, reason } = snapshot;
+  const kioskUrls = new Map(snapshot.stations.map(station => [station.id, station.url]));
+  return `<div class="summary">
+      <section class="card"><h2>Aktif iş emri</h2>${orderText(active, 'Açık emir yok.')}
+        ${active ? `<p>İyi ${esc(active.good ?? '—')} · Hatalı ${esc(active.bad ?? '—')} · Kalan ${esc(active.remaining)}</p>` : ''}</section>
+      <section class="card reason"><h2>Hat şu anda</h2><p>${esc(reason)}</p></section>
+      <section class="card"><h2>Sıradaki iş</h2>${orderText(queue[0], 'Kuyruk boş.')}<p><a href="/?tab=work-orders">İş emirlerini aç</a></p></section>
+    </div>
+    <h2 class="section-title">Üretim akışı</h2>
+    <div class="flow">${flow.map(station => `<section class="card"><h3>${esc(station.name)}</h3>
+      ${badge(station.status, station.tone)}
+      ${station.reason && (active || station.tone === 'blocked') ? `<p class="muted">${esc(station.reason)}</p>` : ''}
+      <a href="${esc(kioskUrls.get(station.id))}" target="_blank" rel="noopener">${esc(station.name)} kiosku</a></section>`).join('')}</div>
+    <div class="actions"><a class="action" href="/?tab=digital-twin&amp;twin=live&amp;detail=1">Dijital İkiz · Fiziksel telemetri</a>
+      <a class="action" href="/?tab=anylogic&amp;detail=1">AnyLogic · Simülasyon</a></div>`;
+}
+
+function orderRow(order, controls = '') {
+  return `<div class="order-row"><div>${orderText(order)}<span class="muted"> · ${esc(order.target)} hedef / ${esc(order.remaining)} kalan</span></div>
+    <div class="actions">${badge(orderStates[order.status])}${badge(`ERP · ${erpStates[order.erp]}`, order.erp)}
+    ${order.ferp ? badge(`FERP · ${ferpStates[order.ferp] ?? unknown}`) : ''}${controls}</div></div>`;
+}
+
+function renderOrders(snapshot) {
+  const { active, queue, completed, role } = snapshot;
+  const controls = (order, index) => role === 'admin' ? [
+    ['up', 'Yukarı', index === 0], ['down', 'Aşağı', index === queue.length - 1], ['first', 'Sıradaki yap', index === 0],
+  ].map(([action, label, disabled]) => `<button type="button" data-move="${action}" data-order="${esc(order.id)}"
+    aria-label="${esc(order.id)} · ${label}"${disabled ? ' disabled' : ''}>${label}</button>`).join('') : '';
+  return `<section class="card"><h2>Aktif iş emri</h2>${active ? orderRow(active) : '<p>Açık emir yok.</p>'}</section>
+    <h2 class="section-title">İş emri kuyruğu</h2><section class="card" aria-label="İş emri kuyruğu">
+      ${queue.map((order, index) => orderRow(order, controls(order, index))).join('') || '<p>Kuyruk boş.</p>'}</section>
+    <details id="completed"><summary>Tamamlananlar (${completed.length})</summary>
+      ${completed.map(order => orderRow(order)).join('') || '<p>Tamamlanan emir yok.</p>'}</details>`;
+}
+
+function renderStations(snapshot) {
+  return `<div class="cards">${snapshot.stations.map(station => `<section class="card"><h2>${esc(station.name)}</h2>
+    <p class="muted">${esc(station.url)}</p><div class="actions">
+      <a class="action" href="${esc(station.url)}" target="_blank" rel="noopener">Aç</a>
+      <button type="button" data-copy="${esc(station.url)}" aria-label="${esc(station.name)} bağlantısını kopyala">Bağlantıyı kopyala</button>
+      <a class="action" href="${esc(station.preview)}" target="_blank" rel="noopener">Önizle</a>
+    </div></section>`).join('')}</div>
+    ${['admin', 'engineer'].includes(snapshot.role) ? `<details id="advanced"><summary>Gelişmiş</summary>
+      <p>İstasyon şablonu için taslak oluşturun, önizleyin veya yayınlayın.</p>
+      <a class="action" href="/atolye-onizleme">Kiosk Tasarımcı</a></details>` : ''}`;
+}
+
+function reading(value, unit = '') {
+  return value == null ? unknown : `${value}${unit}`;
+}
+
+function renderParameters({ parameters }) {
+  const giyotin = parameters.giyotin.values ?? {};
+  const robot = parameters.robot.values ?? {};
+  const color = parameters.color.values ?? {};
+  const labels = { KIRMIZI: 'Kırmızı', SARI: 'Sarı', MAVI: 'Mavi' };
+  const rows = [
+    ['Giyotin', parameters.giyotin, [['Üst / bekleme açısı', reading(giyotin.home_angle, '°')],
+      ['Alt / çevrim açısı', reading(giyotin.cycle_angle, '°')], ['Servo hareket hızı', reading(giyotin.servo_speed_dps, '°/sn')]]],
+    ['Konveyör', parameters.konveyor, [['Bant sürüş ayarı (PWM)', reading(parameters.konveyor.values?.pwm)]]],
+    ['Robot Kolu', parameters.robot, [...['S1', 'S2', 'S3', 'S4'].map(axis => [`${axis} bildirilen hedef açı`, reading(robot[axis], '°')]),
+      ['Ölçülmüş konum', 'Sensör verisi yok']]],
+    ['Renk Sensörü', parameters.color, [['Kalibrasyon profili', color.profiles?.map(key => labels[key]).join(', ') || unknown],
+      ['Hazır durumu', color.ready == null ? unknown : color.ready ? 'Hazır' : 'Hazır değil']]],
+  ];
+  return `<div class="cards">${rows.map(([title, device, fields]) => `<section class="card"><h2>${title}</h2>
+      <p>${badge(device.values ? device.fresh ? 'Cihaz bildirimi' : 'Güncel değil' : unknown, device.fresh ? 'ready' : '')}
+        ${badge(device.online ? 'Bağlı' : 'Bağlantı yok')}</p>
+      <dl>${fields.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}
+        <dt>Önerilen değer</dt><dd>—</dd><dt>Son cihaz bildirimi</dt><dd>${when(device.at)}</dd>
+        <dt>Onay</dt><dd>${device.confirmed ? 'Uygulandı' : device.confirmation === 'pending' ? 'Onay bekleniyor' : 'Uygulama onayı yok'}</dd>
+      </dl>${title === 'Robot Kolu' ? '<p><a href="/?tab=digital-twin&amp;detail=1">Robot pozunu simülasyonda dene</a></p>' : ''}</section>`).join('')}</div>`;
+}
+
+function records(rows, empty) {
+  return rows.length ? `<ul class="records">${rows.map(row => `<li>${row}</li>`).join('')}</ul>` : `<p>${empty}</p>`;
+}
+
+function renderHistory(snapshot) {
+  const history = snapshot.history.map(row => `<strong>${esc(row.orderId)}</strong> · ${esc(({ started: 'Başlatıldı', completed: 'Tamamlandı',
+    accepted: 'Kapanış onaylandı', auto_completed: 'Hedefe ulaştı', returned: 'Kuyruğa döndü' })[row.eventType] || row.eventType)}
+    ${row.outOfOrder ? badge('Sıra dışı başlangıç') : ''}<br>${esc(row.startedByName || row.startedBy)}
+    ${row.station ? ` · ${esc(snapshot.stations.find(station => station.id === row.station)?.name)}` : ''}
+    ${row.outOfOrder ? ` · İlk sıradaki emir ${esc(row.priorityOrderId)}` : ''}${row.note ? `<br>${esc(row.note)}` : ''}
+    <time>${when(row.time)}</time>`);
+  const errors = snapshot.erpErrors.map(row => `<strong>${esc(row.order)} · ${esc(row.operation || 'Operasyon bilinmiyor')}</strong>
+    <br>${esc(row.status)} · ${esc(row.attempts)} deneme${row.at ? `<time>${when(row.at)}</time>` : ''}`);
+  const logs = snapshot.logs.map(row => `${esc(row.message)}<time>${when(row.received_at)} · ${esc(row.source)}</time>`);
+  return `<div class="cards">${Object.entries(snapshot.connections).map(([key, row]) => `<section class="card"><h2>${devices[key]}</h2>
+      <p>${badge(connectionStates[row.state] || row.state)}</p><p class="muted">Son görülme ${when(row.last_seen_at || row.last_message_at)}</p></section>`).join('')}</div>
+    <section class="card"><h2>İş emri hareketleri</h2>${records(history, 'Henüz iş emri hareketi yok.')}</section>
+    <details id="erp-errors"${errors.length ? ' open' : ''}><summary>ERP hataları (${errors.length})</summary>${records(errors, 'ERP hatası yok.')}</details>
+    <details id="logs"><summary>Ayrıntılı cihaz ve sistem logları</summary>${records(logs, 'Henüz log yok.')}</details>
+    <div class="actions"><a class="action" href="/?tab=system-status&amp;detail=1">MQTT ve sistem olayları</a>
+      <a class="action" href="/?tab=oee&amp;detail=1">OEE raporu</a><a class="action" href="/?tab=monitoring">Çalışan İzleme</a></div>`;
+}
+
+function renderManagement() {
+  return `<div class="cards">
+    <section class="card"><h2>Kullanıcı yetkileri</h2><dl><dt>Yönetici</dt><dd>Kuyruk, yönetim ve yayın</dd>
+      <dt>Mühendis</dt><dd>İzleme, taslak ve yayın</dd><dt>Şef</dt><dd>İzleme</dd>
+      <dt>Atanmış tablet</dt><dd>Kendi istasyonundaki operatör işlemleri</dd></dl></section>
+    <section class="card"><h2>Bağlantı yapılandırması</h2><p>Tablet IP atamalarını, ERP bağlantısını ve MQTT ayarlarını MES başlatıcısı üzerinden yönetin.</p>
+      <p><a href="/?tab=history">Bağlantı durumunu ve hataları aç</a></p></section>
+    <section class="card"><h2>Yedekleme</h2><p>MES’i durdurup çalışma durumu dosyası, istasyon verisi ve ERP aktarım kayıtlarını aynı anda yedekleyin.</p>
+      <p>ERP için <code>python -m erp_production backup</code> komutunu ERP klasöründen çalıştırın.</p></section>
+    </div><details id="reset"><summary class="danger">İş emirlerini ve depoyu sıfırla</summary>
+      <form id="reset-orders"><p>Devam etmek için SIFIRLA yazın.</p><label>Onay <input name="confirm" required pattern="SIFIRLA" autocomplete="off"></label>
+        <button type="submit" class="danger">İş emirlerini ve depoyu sıfırla</button></form></details>`;
+}
+
+const renderers = { line: renderLine, 'work-orders': renderOrders, stations: renderStations,
+  parameters: renderParameters, history: renderHistory, management: renderManagement };
+document.querySelector('#page-title').textContent = titles[tab];
+document.querySelector('#page-context').textContent = tab === 'line' ? 'Fiziksel hat' : '';
+document.querySelector(`[data-tab="${tab}"]`)?.setAttribute('aria-current', 'page');
+
+async function request(path, body) {
+  const options = { cache: 'no-store' };
+  if (body) Object.assign(options, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(path, options);
+  if (response.status === 401) location.replace('/mes-oturum');
+  const result = await response.json();
+  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'İşlem tamamlanamadı.');
+  return result;
+}
+
+function notify(message, error = false) {
+  feedback.textContent = message;
+  feedback.toggleAttribute('data-error', error);
+}
+
+function refresh(force = false) {
+  if (!force && (busy || workspace.contains(document.activeElement))) return;
+  if (refreshTask) return force ? refreshTask.then(() => refresh(true)) : refreshTask;
+  refreshTask = readWorkspace();
+  return refreshTask;
+}
+
+async function readWorkspace() {
+  try {
+    const next = await request('/api/workspace/line');
+    const html = renderers[tab](next);
+    if (html !== painted) {
+      const open = new Map([...workspace.querySelectorAll('details')].map(item => [item.id, item.open]));
+      workspace.innerHTML = html;
+      workspace.querySelectorAll('details').forEach(item => { if (open.has(item.id)) item.open = open.get(item.id); });
+      painted = html;
+    }
+    data = next;
+    document.querySelector('[data-management]').hidden = next.role !== 'admin';
+    if (connectionLost) notify('');
+    connectionLost = false;
+  } catch (error) {
+    connectionLost = true;
+    notify(data ? 'MES bağlantısı kesildi. Gösterilen bilgiler güncel olmayabilir.' : error.message, true);
+  } finally {
+    refreshTask = undefined;
+  }
+}
+
+workspace.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button || busy) return;
+  if (button.dataset.copy) {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      notify('Kiosk bağlantısı kopyalandı.');
+    } catch {
+      const url = window.prompt('Kiosk bağlantısını kopyalayın.', button.dataset.copy);
+      if (url == null) return;
+    }
+  }
+  if (!button.dataset.move || !data) return;
+  const expected = data.queue.map(order => order.id);
+  const index = expected.indexOf(button.dataset.order);
+  if (index < 0) return;
+  const orderIds = [...expected];
+  const [order] = orderIds.splice(index, 1);
+  const target = { up: index - 1, down: index + 1, first: 0 }[button.dataset.move];
+  orderIds.splice(target, 0, order);
+  await change('/api/workspace/line/queue', { expected, orderIds }, 'Kuyruk sırası kaydedildi.', button);
+});
+
+async function change(path, body, message, button) {
+  busy = true;
+  button.disabled = true;
+  try {
+    await request(path, body);
+    notify(message);
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    button.disabled = false;
+    busy = false;
+    await refresh(true);
+    const replacement = [...workspace.querySelectorAll('[data-move]')].find(item =>
+      item.dataset.order === button.dataset.order && item.dataset.move === button.dataset.move && !item.disabled);
+    replacement?.focus();
+  }
+}
+
+workspace.addEventListener('submit', async event => {
+  if (event.target.id !== 'reset-orders') return;
+  event.preventDefault();
+  if (busy || event.target.elements.confirm.value !== 'SIFIRLA') return;
+  await change('/api/modules/konveyor_main/work-orders/reset', {}, 'Sıfırlama tamamlandı.', event.submitter);
+});
+
+refresh();
+setInterval(() => refresh(), 3500);

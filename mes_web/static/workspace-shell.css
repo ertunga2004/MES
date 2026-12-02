@@ -1,0 +1,119 @@
+.workspace-shell {
+  --page: #0b1320;
+  --surface: #111e2d;
+  --border: #294054;
+  --text: #ecf3fa;
+  --muted: #aabdd0;
+  --accent: #62dfcb;
+  --danger: #ffaea8;
+  --control: #192b3d;
+  --inset: #0e1927;
+  --card-radius: .75rem;
+  --card-padding: 1rem;
+  --card-gap: .85rem;
+  --bg-top: var(--page);
+  --bg-bottom: var(--inset);
+  --panel: var(--surface);
+  --panel-border: var(--border);
+  --text-main: var(--text);
+  --text-soft: var(--muted);
+  margin: 0;
+  color: var(--text);
+  color-scheme: dark;
+  background: var(--page);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+.workspace-shell *, .workspace-shell *::before, .workspace-shell *::after { box-sizing: border-box; }
+.workspace-shell [hidden] { display: none !important; }
+.workspace-shell a { color: var(--accent); }
+.workspace-shell :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.workspace-topbar, .workspace-shell .workspace-navigation {
+  padding-inline: max(1.15rem, calc((100% - 1220px) / 2));
+}
+
+.workspace-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 65px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-topbar[hidden] { display: none; }
+.workspace-topbar .brand { color: var(--text); font-size: 1.1rem; font-weight: 750; text-decoration: none; }
+.workspace-topbar .brand-icon { color: var(--accent); margin-right: .35rem; }
+.workspace-topbar .management { padding: .45rem .65rem; text-underline-offset: .2em; }
+.workspace-shell .workspace-main { width: min(1220px, calc(100% - 2.3rem)); margin: 1.8rem auto 3rem; padding: 0; }
+.workspace-shell .workspace-page-header h1 { font-size: clamp(1.65rem, 4vw, 2.2rem); line-height: 1.15; margin: 0; }
+.workspace-shell .workspace-page-header p { color: var(--muted); margin: .35rem 0 1rem; }
+.workspace-shell .workspace-page-header p:empty { display: none; }
+
+.workspace-shell :is(.card, .panel), .workspace-shell #workspace details {
+  min-width: 0;
+  padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.workspace-shell :is(.card, .panel-head, .anylogic-heading) h2 { font-size: 1.1rem; }
+.workspace-shell :is(.card, .panel-head) h3 { font-size: 1rem; }
+.workspace-shell .panel-head :is(h2, h3), .workspace-shell .anylogic-heading h2 { margin: 0; line-height: 1.25; }
+.workspace-shell button, .workspace-shell input, .workspace-shell select { font: inherit; }
+
+.workspace-shell #workspace :is(button, .action),
+.workspace-shell :is(.tab-button, .oee-choice-button, .oee-primary-button, .oee-danger-button, .oee-input-row button) {
+  min-height: 44px;
+  padding: .45rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  color: var(--text);
+  background: var(--control);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.workspace-shell #workspace :is(button, .action):hover:not(:disabled),
+.workspace-shell :is(.tab-button, .oee-choice-button, .oee-primary-button, .oee-danger-button, .oee-input-row button):hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.workspace-shell :is(.tab-button.is-active, .oee-choice-button.is-active, .oee-primary-button, .anylogic-speed-options [aria-pressed="true"]) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.workspace-shell .oee-danger-button { color: var(--danger); }
+.workspace-shell #workspace button:disabled { opacity: .45; cursor: default; }
+.workspace-shell :is(.tab-bar, .legacy-page-heading) { display: none; }
+.workspace-shell .hero { flex-wrap: wrap; gap: .75rem 1rem; margin-bottom: 1rem; }
+.workspace-shell .hero-status { gap: .4rem; }
+.workspace-shell .runtime-badge { padding: .25rem .55rem; border-radius: .4rem; }
+.workspace-shell :is(.dashboard-grid, .digital-twin, .digital-twin-layout, .digital-twin-analysis-grid) { gap: var(--card-gap); }
+.workspace-shell .panel-head { flex-wrap: wrap; gap: .55rem; margin-bottom: .75rem; }
+
+.workspace-shell :is(.oee-summary-card, .oee-kpi-card, .oee-color-card, .oee-trend-card, .oee-mini-stat, .oee-input-card, .plant-kpi, .plant-stage, .digital-twin-kpis > div) {
+  border-color: var(--border);
+  border-radius: .6rem;
+  background: var(--inset);
+}
+
+.workspace-shell :is(.digital-twin select, .anylogic-form select, .mes-source-picker select, .oee-input-row input, .digital-twin-pose input) {
+  min-height: 44px;
+  min-width: 0;
+  padding: .45rem .55rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  color: var(--text);
+  background: var(--inset);
+}
+
+@media (max-width: 430px) {
+  .workspace-shell { --card-padding: .85rem; }
+}

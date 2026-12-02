@@ -4,19 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MES Kontrol Paneli</title>
-    <link rel="stylesheet" href="/static/styles.css?v=at-zeze-tablet-4" />
+    <link rel="stylesheet" href="/static/styles.css?v=at-zeze-tablet-5" />
     <link rel="stylesheet" href="/static/digital-twin.css?v=8" />
     <link rel="stylesheet" href="/static/plant-panels.css?v=1" />
     <link rel="stylesheet" href="/static/anylogic-panel.css?v=6" />
+    <link rel="stylesheet" href="/static/workspace-shell.css?v=1" />
+    <link rel="stylesheet" href="/static/workspace-navigation.css?v=2" />
   </head>
   <body>
-    <div class="app-shell">
+    <header class="workspace-topbar" data-workspace-topbar hidden>
+      <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">▥</span> Atölye MES</a>
+      <a class="management" href="/?tab=management" data-management hidden>Yönetim</a>
+    </header>
+    <nav class="workspace-navigation" data-workspace-navigation aria-label="Ana menü" hidden></nav>
+    <div class="app-shell workspace-main">
       <header class="hero">
-        <div>
+        <div class="legacy-page-heading">
           <p class="eyebrow">MES Kontrol Paneli</p>
           <h1 id="module-title">Konveyor Ana Hat</h1>
           <p id="module-subtitle" class="subtitle">Canli operator paneli ve kalici veri kaydi.</p>
         </div>
+        <div class="workspace-page-header" data-workspace-heading hidden><h1 id="workspace-title"></h1></div>
         <label class="mes-source-picker">MES veri kaynağı
           <select id="mes-source">
             <option value="physical">Fiziksel hat</option>
@@ -48,7 +56,7 @@
         <section id="tab-anylogic" class="dashboard-grid tab-panel hidden" aria-labelledby="anylogic-title">
           <section class="panel panel-span-12 anylogic-control">
             <header class="anylogic-heading">
-              <div><h2 id="anylogic-title">AnyLogic</h2><p>Konveyör modelinde Excel testlerini ve sentetik üretim akışını çalıştır.</p></div>
+              <div><h2 id="anylogic-title">Simülasyon kontrolü</h2><p>Konveyör modelinde Excel testlerini ve sentetik üretim akışını çalıştır.</p></div>
               <span id="anylogic-engine" class="plant-led" data-tone="idle">Motor sorgulanıyor</span>
             </header>
             <div class="anylogic-form">
@@ -422,7 +430,7 @@
         </section>
         <section id="tab-digital-twin" class="digital-twin tab-panel hidden" aria-labelledby="digital-twin-title">
           <div class="panel-head digital-twin-heading">
-            <h2 id="digital-twin-title">Dijital İkiz</h2>
+            <h2 id="digital-twin-title">Hat modeli ve analiz</h2>
             <div class="digital-twin-heading-actions">
               <a class="tab-button" href="#digital-twin-kpi-title" data-twin-physical-analysis>Analize geç</a>
               <a class="tab-button mes-sim-panel" href="#twin-anylogic-control">Simülasyon kontrolüne geç</a>
@@ -590,6 +598,6 @@
       </main>
     </div>
 
-    <script type="module" src="/static/app.js?v=anylogic-17"></script>
+    <script type="module" src="/static/app.js?v=anylogic-19"></script>
   </body>
 </html>

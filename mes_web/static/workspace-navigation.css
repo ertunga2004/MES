@@ -1,0 +1,22 @@
+.workspace-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  border-bottom: 1px solid var(--border);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.workspace-navigation[hidden] { display: none; }
+
+.workspace-navigation a {
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  padding: .7rem .2rem;
+  text-decoration: none;
+}
+
+.workspace-navigation a[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+
+@media (max-width: 430px) {
+  .workspace-navigation { column-gap: .7rem; font-size: .9rem; }
+}

@@ -2,6 +2,7 @@ import { bindPlantPanels } from './plant-panels.mjs?v=1';
 import { bindAnyLogic } from './anylogic-panel.mjs?v=6';
 import { bindSimulationMes } from './simulation-mes.mjs?v=9';
 import { esc } from './atolye-onizleme-core.js?v=5';
+import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=2';
 
 const DEFAULT_MODULE_ID = "konveyor_main";
 const RECONNECT_DELAYS = [1000, 2000, 5000, 10000, 15000];
@@ -830,6 +831,18 @@ function setRuntime(nextRuntime) {
 function setActiveTab(tabName) {
   state.activeTab = ["oee", "work-orders", "digital-twin", "system-status", "camera-records", "anylogic"].includes(tabName) ? tabName : "operations";
   document.body.dataset.tab = state.activeTab;
+  const navigation = document.querySelector('[data-workspace-navigation]');
+  const showWorkspaceShell = document.body.dataset.workspaceDetail === '1' || ['oee', 'digital-twin', 'anylogic'].includes(state.activeTab);
+  document.body.classList.toggle('workspace-shell', showWorkspaceShell);
+  document.querySelector('[data-workspace-topbar]').hidden = !showWorkspaceShell;
+  document.querySelector('[data-workspace-heading]').hidden = !showWorkspaceShell;
+  if (showWorkspaceShell) {
+    const diagnostics = state.activeTab === 'system-status';
+    const title = showWorkspaceNavigation(navigation, diagnostics ? 'history' : state.activeTab);
+    document.querySelector('#workspace-title').textContent = diagnostics ? 'Sistem Durumu' : title || 'MES Operasyonu';
+  } else {
+    navigation.hidden = true;
+  }
   els.tabButtons.forEach((button) => {
     const selected = button.dataset.tab === state.activeTab;
     button.classList.toggle("is-active", selected);
@@ -1299,6 +1312,7 @@ fetch("/api/workspace/identity", { cache: "no-store" })
   .then(response => response.ok ? response.json() : {})
   .then(({ role }) => {
     if (kioskDesignerLink) kioskDesignerLink.hidden = !["admin", "engineer"].includes(role);
+    document.querySelector('[data-management]').hidden = role !== 'admin';
   })
   .catch(() => {});
 

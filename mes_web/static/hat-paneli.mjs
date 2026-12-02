@@ -1,3 +1,5 @@
+import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=2';
+
 const workspace = document.querySelector('#workspace');
 const feedback = document.querySelector('#feedback');
 const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: 'İstasyonlar',
@@ -46,9 +48,7 @@ function renderLine(snapshot) {
     <div class="flow">${flow.map(station => `<section class="card"><h3>${esc(station.name)}</h3>
       ${badge(station.status, station.tone)}
       ${station.reason && (active || station.tone === 'blocked') ? `<p class="muted">${esc(station.reason)}</p>` : ''}
-      <a href="${esc(kioskUrls.get(station.id))}" target="_blank" rel="noopener">${esc(station.name)} kiosku</a></section>`).join('')}</div>
-    <div class="actions"><a class="action" href="/?tab=digital-twin&amp;twin=live&amp;detail=1">Dijital İkiz · Fiziksel telemetri</a>
-      <a class="action" href="/?tab=anylogic&amp;detail=1">AnyLogic · Simülasyon</a></div>`;
+      <a href="${esc(kioskUrls.get(station.id))}" target="_blank" rel="noopener">${esc(station.name)} kiosku</a></section>`).join('')}</div>`;
 }
 
 function orderRow(order, controls = '') {
@@ -129,7 +129,7 @@ function renderHistory(snapshot) {
     <details id="erp-errors"${errors.length ? ' open' : ''}><summary>ERP hataları (${errors.length})</summary>${records(errors, 'ERP hatası yok.')}</details>
     <details id="logs"><summary>Ayrıntılı cihaz ve sistem logları</summary>${records(logs, 'Henüz log yok.')}</details>
     <div class="actions"><a class="action" href="/?tab=system-status&amp;detail=1">MQTT ve sistem olayları</a>
-      <a class="action" href="/?tab=oee&amp;detail=1">OEE raporu</a><a class="action" href="/?tab=monitoring">Çalışan İzleme</a></div>`;
+      <a class="action" href="/?tab=monitoring">Çalışan İzleme</a></div>`;
 }
 
 function renderManagement() {
@@ -150,7 +150,7 @@ const renderers = { line: renderLine, 'work-orders': renderOrders, stations: ren
   parameters: renderParameters, history: renderHistory, management: renderManagement };
 document.querySelector('#page-title').textContent = titles[tab];
 document.querySelector('#page-context').textContent = tab === 'line' ? 'Fiziksel hat' : '';
-document.querySelector(`[data-tab="${tab}"]`)?.setAttribute('aria-current', 'page');
+showWorkspaceNavigation(document.querySelector('[data-workspace-navigation]'), tab);
 
 async function request(path, body) {
   const options = { cache: 'no-store' };

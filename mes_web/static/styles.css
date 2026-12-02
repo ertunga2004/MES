@@ -1362,10 +1362,6 @@ body {
     flex-wrap: wrap;
   }
 }
-:where(body[data-workspace-detail="1"]) nav[aria-label="MES panelleri"] > :not(#line-panel-link) {
-  display: none;
-}
-
 body[data-workspace-detail="1"] .mes-source-picker {
   display: none;
 }

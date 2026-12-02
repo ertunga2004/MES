@@ -2,7 +2,7 @@
 
 **Sözleşme sürümleri:** `1` (tek istasyon), `2` (operasyon rotası), `3` (tam rota bırakma pilotu)
 
-**Durum:** ERP ve MES, onaylı pilot kataloğuyla v3 `RELEASE_ROUTE` komutunu destekler. Yerel bir kutuluk yazılım pilotu tamamlandı. Üretimde etkinleştirmeden önce saha stok eşlemesi ve iki bilgisayarlı kabul doğrulanır. [Kurulum ve kabul](../../docs/ERP_HTTP_PILOT.md)
+**Durum:** ERP ve MES, onaylı pilot kataloğuyla v3 `RELEASE_ROUTE` komutunu destekler. Yerel bir kutuluk yazılım pilotu tamamlandı. Üretimde etkinleştirmeden önce saha stok eşlemesi ve iki bilgisayarlı kabul doğrulanır. [Kurulum ve kabul](ERP_HTTP_PILOT.md)
 
 **İlgili tasarım:** [`erp-production-design.md`](erp-production-design.md)
 
@@ -496,3 +496,4 @@ Pilot hedefleri bir sağlam kutu başına Giyotin `2 adet`, Bantlama `1 adet`, K
 v2 `STATION_STATE` olayı iş emri olmasa da gönderilebilir ve `work_center_code` zorunludur. `payload.state` `online` veya `offline` olur. ERP her istasyon için en yeni olay zamanını saklar; daha eski istasyon olayları yok sayılır. Ana sayfa bu durum, aktif operasyon ve iş emri ilerlemesini gösterir.
 
 Operasyon ıskartası ERP'de gerekçe ve idempotency kimliğiyle kaydedilir, stoktan düşülür ve iyi miktar hesabına yansır. Çok adımlı rotalarda eski iş emri düzeyi progress-reconciliation sorgusu kullanılamaz; bu akışta MES operasyon olayları referanstır. v1, mevcut tek merkezli iş emirleriyle geriye uyumluluk için korunur.
+

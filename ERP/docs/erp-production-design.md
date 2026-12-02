@@ -22,7 +22,7 @@ ERP, MES'in üstünde duran bağımsız üretim planlama ve stok uygulamasıdır
 | Veritabanı | Yerel SQLite dosyası; WAL, `busy_timeout` ve `foreign_keys=ON`; ilk sürüm outbox işçisi tek süreç/tek işçi. Windows varsayılanı `%LOCALAPPDATA%\ERPProduction\erp.sqlite3`; değer yoksa proje `data/` klasörüne düşer |
 | Arayüz | Sunucu taraflı Jinja2 şablonları, gerekirse HTMX; SPA yok |
 | Test/kalite | `requirements.txt` içinde doğrudan bağımlılıklar sürüme sabitlenir; pytest, httpx ve ruff; Windows'ta da tüm testler çalıştırılır. Demo ve testler varsayılan olarak `MockMesGateway` kullanır |
-| Giriş | Yerel tek kullanıcı için ortam değişkeninden kullanıcı adı/parola ile basit oturum girişi; rol/yetki sistemi yok |
+| Erişim | Kullanıcı girişi ve rol/yetki sistemi yoktur; UI/API erişimini ağ yapılandırması sınırlar. Form eylemleri CSRF token ile korunur |
 | Zaman | Veritabanında UTC; ekranda Europe/Istanbul yerel saati; Windows'ta IANA timezone verisi için `tzdata` bağımlılığı |
 | Dosya/encoding | Yol işlemleri yalnız `pathlib`; metin ve kaynak dosyaları UTF-8; CSV dışa aktarma Türkçe Excel uyumluluğu için UTF-8 BOM kullanır |
 | Yapılandırma | Ortam değişkenleri ve `.env.example`; sırlar depoya girmez |
@@ -74,9 +74,10 @@ Alan tipleri uygulamada taşınabilir SQL tipleriyle saklanır. Miktarlar kayan 
 | `Item` | `id`, `code UNIQUE`, `name`, `uom`, `item_type` (`raw|semi|finished`), `active`; pasif kalem yeni BOM/emirde seçilemez |
 | `Bom` | `id`, `product_item_id FK`, `version`, `active`; aynı ürün/sürüm benzersiz, ürün başına en fazla bir aktif BOM |
 | `BomLine` | `id`, `bom_id FK`, `component_item_id FK`, `qty_per_unit > 0`, `operation_seq NULL veya rota adımı`, `position`; BOM ve bileşen çifti benzersiz |
-| `BomAudit` | `id`, `bom_id`, mamul/bileşen kimlikleri, `action`, eski/yeni adet, kullanıcı (`actor`), `created_at`; satır ekleme, düzenleme, silme ve sıralama değişiklikleri eklemeli kaydedilir |
-| `Station` | `id`, `code UNIQUE`, `name`, `mes_station_key UNIQUE`, `default_operation_name NULL`; başlangıç kaydı `GIYOTIN-01` |
-| `RouteTemplateStep` | `route_template_id FK`, 10'ar artan `seq`, `station_id FK`, zorunlu `operation_name` (80), `instructions NULL` (2000), `TRANSFORM|PASS_THROUGH`, girdi/çıktı kalemleri, karttan gelen UOM'lar ve ayrı miktarlar |
+| `BomAudit` | `id`, `bom_id`, mamul/bileşen kimlikleri, `action`, eski/yeni adet, aktör (`actor`), `created_at`; satır ekleme, düzenleme, silme ve sıralama değişiklikleri eklemeli kaydedilir |
+| `Station` | `id`, `code UNIQUE`, `name`, `mes_station_key UNIQUE`, `active`; başlangıç kaydı `GIYOTIN-01` |
+| `StationOperation` | `id`, `station_id FK`, sistem genelinde benzersiz `name`, `active`; her operasyon tek istasyona aittir |
+| `RouteTemplateStep` | `route_template_id FK`, 10'ar artan `seq`, `operation_id FK` (rota başına benzersiz); istasyon ve operasyon adı katalog ilişkisinden türetilir. Ayrıca `instructions NULL` (2000), `TRANSFORM|PASS_THROUGH`, girdi/çıktı kalemleri, karttan gelen UOM'lar ve ayrı miktarlar |
 | `WorkOrderOperation` | Rota adımı oluşturulurken istasyon, iş tanımı, talimat ve ayrı girdi/çıktı miktarları iş emrine snapshot edilir; her adımın `mes_job_id` değeri ayrıdır |
 | `StockBalance` | `item_id PK/FK`, `on_hand`; bakiye stok hareketlerinin toplamıyla tutarlı tutulur |
 | `StockMove` | `id`, `item_id FK`, `qty`, `move_type`, `ref_type`, `ref_id`, `reason`, `created_at`, `idempotency_key UNIQUE NULL`; indeks `(item_id, created_at)` ve `(ref_type, ref_id)` |
@@ -91,7 +92,7 @@ Manuel stok düzeltmesinde `reason` zorunludur ve negatif bakiyeye yol açan dü
 
 ### BOM ürün ağacı
 
-`/boms` kökte mamulü, altında stok kartından seçilmiş bileşenleri gösterir. Bileşen miktarı birim başınadır; birimi stok kartından gelir. BOM tek seviyelidir. Aktif rota varsa `operation_seq` adımlara göre gruplandırılır; boş değer önceki davranıştaki gibi ilk operasyonda tüketilir. Yarı mamulün aktif BOM'una yalnızca bağlantı verilir, ağaç otomatik açılmaz. Bileşen ekleme/düzenleme/silme ve sıralama değişiklikleri `bom_audits` tablosuna kullanıcı, mamul, bileşen ve eski/yeni adet bilgisiyle yazılır. Açık iş emirleri BOM satırlarının anlık halini tüketim anında okur; BOM revizyonu mevcut iş emri davranışını değiştirmez.
+`/boms` kökte mamulü, altında stok kartından seçilmiş bileşenleri gösterir. Bileşen miktarı birim başınadır; birimi stok kartından gelir. Ağaçta en fazla dört seviye bulunur; yalnızca operasyon atanmış yarı mamul satırı alt bileşen alabilir. Aktif rota varsa `operation_seq` adımlara göre gruplandırılır; boş değer önceki davranıştaki gibi ilk operasyonda tüketilir. Yarı mamulün aktif BOM'una bağlantı verilir; mevcut ağaç bu bağlantıyı otomatik açmaz. Kök veya bileşen satırı seçildiğinde o satıra ait sade eylem menüsü açılır. Kök menüsünde bileşen ekleme; uygun bileşen menüsünde aynı seviyeye/alt seviyeye ekleme, düzenleme, sıralama ve silme bulunur. Ekleme ve düzenleme formları seçili satırın altında açılır; mevcut POST uçları ve servis doğrulamaları kullanılır. Ağaçtaki miktar, stok ve eksik değerleri birim eki olmadan gösterilir. Ekleme/düzenleme formlarının stok kartı birim yardımı ve API birim alanları korunur. Bileşen ekleme/düzenleme/silme ve sıralama değişiklikleri `bom_audits` tablosuna kullanıcı, mamul, bileşen ve eski/yeni adet bilgisiyle yazılır. Açık iş emirleri BOM satırlarının anlık halini tüketim anında okur; BOM revizyonu mevcut iş emri davranışını değiştirmez.
 
 ## 5. İş emri durum makinesi
 
@@ -173,8 +174,9 @@ ERP↔MES sözleşmesinin mevcut kapsamı v1/v2'dir. v2, operasyon başına ayr�
 - ERP'de “izin ver”, “çevrim başlat”, MQTT publish, cihaz session/permit/command id veya fiziksel kontrol endpoint'i yoktur.
 - MES'e RELEASE yalnızca iş emrini çalıştırılabilir kılar. Operatör ve yerel istasyon koşullarına göre fiziksel çevrim kararını MES/Nano verir.
 - Hedef, istasyon, BOM, iş emri durumu ve `version` kontrolleri sunucuda zorunludur.
-- Oturum çerezi güvenli ayarlarla korunur; form eylemlerinde CSRF koruması uygulanır. MES webhook'ları HMAC ve timestamp ile doğrulanır; sır ortam değişkenindedir.
-- `MES_BASE_URL`, API anahtarı, HMAC sırrı, oturum parolası repoya girmez. HTTP adaptörünün gerçek bağlantısı varsayılan olarak kapalıdır.
+- Uygulamada kullanıcı girişi yoktur. Uygulamaya erişebilen herkes veriyi görüntüleyebilir ve değiştirebilir. `ERP_HOST=127.0.0.1` yalnız sunucu bilgisayara erişim sağlar; `ERP_HOST=0.0.0.0` yalnız güvenilir, kapalı yerel ağda kullanılmalı ve internete açılmamalıdır.
+- `SessionMiddleware` form CSRF token'larını oturum çerezinde tutar. MES webhook'ları HMAC ve timestamp ile doğrulanır; sır ortam değişkenindedir.
+- `MES_BASE_URL`, API anahtarı, HMAC sırrı ve `ERP_SESSION_SECRET` repoya girmez. HTTP adaptörünün gerçek bağlantısı varsayılan olarak kapalıdır.
 - `broker.emqx.io` ortak, kimlik doğrulamasız test broker'ıdır; gerçek üretim kimlikleri bu broker'a gönderilmez.
 - Entegrasyon, bıçaksız servo prototipi içindir. Bu tasarım ve yazılım sertifikalı makine emniyeti çözümü, risk analizi, acil durdurma veya operatör güvenlik önlemi değildir.
 - Geliştirme simülatörü `ENVIRONMENT=test` ile sınırlıdır. Production'da `/dev/mes-simulator` `404` verir ve mock komut yanıtlarını uygulama yüzeyinden değiştirmek mümkün olmaz.
@@ -183,7 +185,7 @@ ERP↔MES sözleşmesinin mevcut kapsamı v1/v2'dir. v2, operasyon başına ayr�
 
 | Dilim | Kapsam | Kabul/test ölçütü |
 |---|---|---|
-| 1 | Paket, sabitlenmiş bağımlılıklar, Windows/PowerShell başlangıç iskeleti, config, SQLite/WAL, Alembic, giriş, `GIYOTIN-01` | Windows 10/11'de PowerShell/VS Code terminalinde `py` ve `python -m erp_production` çalışır; `start.ps1`, `backup.ps1`; `.venv`; `%LOCALAPPDATA%` varsayılanı ve `.gitignore`; migrasyon/örnek istasyon; sırlar env'den |
+| 1 | Paket, sabitlenmiş bağımlılıklar, Windows/PowerShell başlangıç iskeleti, config, SQLite/WAL, Alembic, ana ekran, `GIYOTIN-01` | Windows 10/11'de PowerShell/VS Code terminalinde `py` ve `python -m erp_production` çalışır; `start.ps1`, `backup.ps1`; `.venv`; `%LOCALAPPDATA%` varsayılanı ve `.gitignore`; migrasyon/örnek istasyon; sırlar env'den |
 | 2 | Ürün, BOM, stok, hareket API/UI | CRUD ve FK/unique doğrulamaları; nedenli düzeltme; manuel işlem negatif stok oluşturamaz |
 | 3 | İş emri durum makinesi, malzeme kontrolü, audit | Geçerli/geçersiz geçişler; eksik malzeme listesi; version çakışması; her geçiş audit |
 | 4 | Gateway, Mock, outbox, retry/FAILED | Mock ile release tek komut; retry idempotent; red/FAILED önceki duruma döner; outbox atomik |
@@ -207,7 +209,7 @@ Windows kabulü ayrıca PowerShell/VS Code terminalinde pytest ve ruff çalışt
 - **A2.** Webhook kimliği paylaşılan sırla HMAC-SHA256 ve timestamp başlığı kullanır.
 - **A3.** Üretim tüketimi, MES'ten gelen toplam sayaç artışı başına BOM miktarı kadar gerçekleşir; mamul girişi de aynı artışta yazılır.
 - **A4.** İlk istasyon `GIYOTIN-01`'dir; veri modeli birden çok istasyona açık kalır.
-- **A5.** Tek yerel kullanıcı oturum girişi yeterlidir; rol/yetki sistemi istenmiyor.
+- **A5.** Kullanıcı girişi ve rol/yetki sistemi yoktur; UI/API erişimi ağ yapılandırmasıyla sınırlandırılır ve audit kayıtlarında aktör `local-user` olur.
 - **A6.** SQLite ilk dağıtım veritabanıdır; SQLite WAL ile tek süreç/tek outbox worker kullanılır.
 - **A7.** UI yerel saat dilimi Europe/Istanbul'dur; depolama/kontrat UTC kullanır.
 - **A8.** Her olay zarfında `mes_job_id` alanı bulunur. `STATION_STATE` iş emrine bağlı değilse alan `null` olabilir; diğer event türlerinde zorunlu ve doludur.

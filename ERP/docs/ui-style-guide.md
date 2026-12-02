@@ -17,7 +17,8 @@
 - Dar ekranda formlar tek sütuna iner; geniş tablolar kendi kapsayıcısında kaydırılır.
 
 
-Ürün rotaları JSON metniyle değil, sade ve düz bir adım listesiyle düzenlenir. Satırlarda sıra, istasyon, iş tanımı, işlem türü, girdi/çıktı kalemi ve ayrı miktarlar bulunur; miktar birimleri stok kartından gösterilir. Mevcut rota sürümleri yeni sürüm oluşturarak düzenlenir veya silinir. İstasyon ekranında varsayılan iş tanımı dışında yeni alan eklenmez.
+Ürün rotaları JSON metniyle değil, sade ve düz bir adım listesiyle düzenlenir. Satırlarda sıra, istasyon, iş tanımı, işlem türü, girdi/çıktı kalemi ve ayrı miktarlar bulunur; miktar birimleri stok kartından gösterilir. Tanımlı rota, her operasyonun numarasını daire içinde gösteren dikey bir zaman çizelgesidir; adımlar ince çizgiyle bağlanır, girdi/çıktı akışı kısa bir metinle anlatılır ve talimatlar satır altında açılır. Rota ekranında kart sarmalayıcı kullanılmaz; nötr yüzey, ince ayırıcı ve tek mavi vurgu korunur. Dar ekranda satır içeriği dikey yığılır.
 
-- BOM satırları hiyerarşik listede sunulur; alt bileşenler ilgili yarı mamulün altında iç içe girintilenir.
-- Ürün rotaları kart kullanmayan dikey zaman çizelgesi/adım listesi biçiminde gösterilir; miktarlar Türkçe ondalık biçimde ve gereksiz sıfırlar olmadan yazılır.
+BOM ve iş emri malzeme ihtiyaçları iç içe listeler olarak sunulur. Üretilen yarı mamul satırı kendi üretim operasyonunu belirtir; yaprak satır tüketim operasyonunu üst satırından devralır. Gerekli, mevcut ve eksik miktarlar sağa hizalanır; üretilen yarı mamulde eksik stok değeri gösterilmez. Rota oranı uyarıları ilgili bileşen satırının altında sarı, kısa bir bilgi şeridiyle görünür ve işlem eylemlerini gizlemez.
+
+Mevcut rota sürümleri yeni sürüm oluşturarak düzenlenir veya silinir. İstasyon ekranında varsayılan iş tanımı dışında yeni alan eklenmez.

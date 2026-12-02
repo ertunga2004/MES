@@ -1,3 +1,4 @@
+from dataclasses import replace
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -124,6 +125,20 @@ class ConveyorMqttTests(unittest.TestCase):
     def test_public_broker_cannot_enable_conveyor_controls(self):
         config = AppConfig(conveyor_control_enabled=True, mqtt_username="mes", mqtt_password="test")
         mqtt = MqttIngestClient(config, self.store)
-        self.assertFalse(mqtt.conveyor.board()["enabled"])
+        board = mqtt.conveyor.board()
+        self.assertFalse(board["enabled"])
+        self.assertFalse(board["canStart"])
+        self.assertIn("Genel MQTT brokerında", board["startReason"])
+        with self.assertRaisesRegex(ConveyorCommandError, "Genel MQTT brokerında"):
+            mqtt.conveyor.command("start")
         self.assertFalse(mqtt.start())
         self.assertIsNone(mqtt.client)
+
+    def test_read_only_session_explains_why_movement_is_unavailable(self):
+        mqtt = MqttIngestClient(replace(self.config, command_mode="read_only"), self.store)
+        board = mqtt.conveyor.board()
+        self.assertFalse(board["canStart"])
+        self.assertFalse(board["canStop"])
+        self.assertIn("salt okunur", board["startReason"])
+        with self.assertRaisesRegex(ConveyorCommandError, "salt okunur"):
+            mqtt.conveyor.command("start")

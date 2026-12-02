@@ -241,7 +241,17 @@ function conveyor(state) {
   const waiting = routed ? [...handoff, ...transit].map(box => `<div class="tablet-row"><div><strong>${esc(box.id)}</strong>
     <span class="tablet-muted">${esc(box.orderId || state.orders[0].id)}</span></div>${colorMark(box.color)}
     ${pill(box.stage === 'handoff' ? 'Konveyöre teslim bekliyor' : 'Robot bırakma kaydı bekleniyor', 'amber')}</div>`).join('') : '';
-  const log = exits.map(box => `<div class="tablet-row"><div><strong>${esc(box.id)}</strong>${colorMark(box.color)}</div><span>${esc(box.measurement)}</span>${pill('Çıkış doğrulandı', 'green')}</div>`).join('');
+  const log = exits.map(box => {
+    const manual = box.exitEvent?.event_type_code === 'conveyor_exit_manual';
+    return `<div class="tablet-row"><div><strong>${esc(box.id)}</strong>${colorMark(box.color)}</div><span>${esc(manual ? box.exitEvent.operator : box.measurement)}</span>${pill(manual ? 'Operatör kaydı' : 'Çıkış doğrulandı', 'green')}</div>`;
+  }).join('');
+  const manualExit = state.manualConveyor && routed ? panel('Operatör teslim kaydı', handoff.length
+    ? actionForm('manual-exit', `<p class="tablet-muted">Paketleme alanına fiziksel olarak teslim ettiğiniz kutuyu kaydedin.</p>
+      <label>Teslim edilen kutu<select name="box" required>${boxOptions(handoff)}</select></label>
+      <label>Gözlenen renk<select name="observedColor" required>${options(colorEntries, 'Rengi seçin')}</select></label>
+      <label>Elle kayıt nedeni<textarea name="reason" rows="2" maxlength="240" required></textarea></label>
+      ${checkField('Kutu paketleme alanına teslim edildi', 'delivered')}`, 'Teslimi kaydet', { primary: true })
+    : blank('Bantlamadan sağlam kutu bekleniyor.')) : '';
   const check = actionForm('check', `${field('Gözlenen hız', 'speed', 'number', 'min="0" step="any"')}
     ${checkField('Sensör temizliği kontrol edildi', 'sensor')}${checkField('Acil durdurma kontrolü tamamlandı', 'stop')}`,
   'Kontrolü kaydet', { primary: !state.conveyorCheck });
@@ -251,6 +261,7 @@ function conveyor(state) {
       <label>Teslim edilen kutu<select name="box" required>${boxOptions(handoff)}</select></label>
       ${measurementField}</div>${routed ? `<p class="tablet-muted" data-waiting-measurement${measurements.length ? ' hidden' : ''}>Sensör ölçümü bekleniyor.</p>` : ''}`, 'Hat girişini eşleştir',
       { primary: true, disabled: routed && !measurements.length }) : blank('Eşleşecek kutu bekleniyor.'))}
+    ${manualExit}
     ${routed ? '' : panel('Hat çıkışını doğrula', transit.length ? actionForm('exit', `<label>Hat üzerindeki kutu<select name="box" required>${boxOptions(transit)}</select></label>`, 'Çıkışı doğrula', { primary: true }) : blank('Hat üzerinde kutu yok.'))}
     ${details('Hat kuyruğu ve son doğrulamalar', `${stats([['Teslim bekliyor', handoff.length], ['Hat üzerinde', transit.length], ['Doğrulanan çıkış', exits.length]])}
       <div class="tablet-list">${waiting}${log}</div>`, 'conveyor-history')}
@@ -525,22 +536,20 @@ function mountWorkspace(root, mode, lockedStation) {
   let queue = Promise.resolve();
   const path = monitoring ? '/api/workspace/monitoring' : `/api/workspace/tablet/${lockedStation}`;
 
-  root.innerHTML = `${monitoring ? `<div class="monitor-page-nav"><a class="tab-button" href="/">MES Kontrol Paneli</a><a class="tab-button" data-designer-link href="/atolye-onizleme" hidden>Kiosk Tasarımcı</a></div><div id="monitor-summary"></div>` : ''}
+  root.innerHTML = `${monitoring ? `<div class="monitor-page-nav"><a class="tab-button" href="/">MES Kontrol Paneli</a><a class="tab-button" data-designer-link href="/atolye-onizleme">Kiosk Tasarımcı</a></div><div id="monitor-summary"></div>` : ''}
     <div class="station-toolbar">${monitoring ? `<label class="station-picker" for="station-select">İstasyon
       <select id="station-select">${Object.entries(areas).map(([id, area]) => `<option value="${id}"${id === current ? ' selected' : ''}>${area.title}</option>`).join('')}</select></label>` : ''}
-      ${readOnly ? `<span class="badge gray" data-tablet-permissions>${preview ? 'Salt okunur önizleme' : 'Salt okunur izleme'}</span>` : ''}<p class="station-sample-note"><strong>Deneme ortamı</strong> · Örnek iş emirleri ve operatör girişleri</p></div>
+      ${preview ? '<span class="badge gray">Önizleme</span>' : ''}<p class="station-sample-note"><strong>Deneme ortamı</strong> · Örnek iş emirleri ve operatör girişleri</p></div>
     <p class="tablet-feedback" role="status" aria-live="polite" tabindex="-1"></p>
     <div id="tablet-container"><p class="station-loading" role="status">İstasyon verisi yükleniyor…</p></div>${monitoring ? '<div id="monitor-records"></div>' : ''}`;
   const outlet = root.querySelector('#tablet-container');
   const feedback = root.querySelector('.tablet-feedback');
   const picker = root.querySelector('#station-select');
-  const permissionBadge = root.querySelector('[data-tablet-permissions]');
   const stationState = () => monitoring ? data?.stations[current] : data;
 
   function paint() {
     const board = stationState();
     if (!board) return;
-    if (permissionBadge && !preview) permissionBadge.textContent = board.staffConveyorCommands ? 'Konveyör komut yetkisi' : 'Salt okunur izleme';
     const sampleNote = root.querySelector('.station-sample-note');
     sampleNote.hidden = !board.demo || (Boolean(board.protocol4 || board.erpOrder) && !readOnly);
     if (current === 'bantlama') {
@@ -552,7 +561,6 @@ function mountWorkspace(root, mode, lockedStation) {
     if (monitoring) {
       root.querySelector('#monitor-summary').innerHTML = monitoringSummary(data);
       root.querySelector('#monitor-records').innerHTML = monitoringRecords(data);
-      root.querySelector('[data-designer-link]').hidden = !['admin', 'engineer'].includes(data.role);
     }
   }
 
@@ -617,8 +625,7 @@ function mountWorkspace(root, mode, lockedStation) {
         if (task) panel.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
       }
     } catch (error) {
-      if (error.status === 401 && monitoring) location.replace('/mes-oturum');
-      else if ([401, 403].includes(error.status)) {
+      if ([401, 403].includes(error.status)) {
         data = undefined;
         dirty = false;
         outlet.replaceChildren();
@@ -639,7 +646,6 @@ function mountWorkspace(root, mode, lockedStation) {
     if (!section || !board?.conveyorControl) return;
     const task = section.contains(document.activeElement) ? document.activeElement.closest('form')?.dataset.task : null;
     board.conveyorControl = control;
-    if (permissionBadge) permissionBadge.textContent = board.staffConveyorCommands ? 'Konveyör komut yetkisi' : 'Salt okunur izleme';
     section.innerHTML = conveyorPanel(control, !readOnly || board.staffConveyorCommands, orderKey);
     if (task) section.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
   }
@@ -670,7 +676,7 @@ function mountWorkspace(root, mode, lockedStation) {
     const button = form?.querySelector('button');
     const lineCommand = isConveyorCommand(action);
     if (button?.disabled || button?.hidden || (pending && ['step', 'finish', 'cut'].includes(action))) return;
-    if (stationState()?.erpOrder && ['cut', 'start', 'step', 'pause', 'resume', 'finish', 'match', 'pack', 'park', 'seal', 'retry-erp'].includes(action)) {
+    if (stationState()?.erpOrder && ['cut', 'start', 'step', 'pause', 'resume', 'finish', 'match', 'manual-exit', 'pack', 'park', 'seal', 'retry-erp'].includes(action)) {
       fields.orderKey = stationState().erpOrder.key;
     }
     if (action === 'receive-empty-boxes') fields.orderKey = stationState().materialOrder.key;

@@ -45,7 +45,7 @@ constexpr const char* CONVEYOR_MQTT_PASSWORD = "<esp32-mqtt-parolasi>";
 
 ## Saha kabulü
 
-1. Konveyör tabletinin sabit IP’sini `MES_WEB_WORKSPACE_TABLET_IPS` içinde `konveyor` istasyonuna kaydet. Tablette doğrudan `18785/` adresini aç ve MQTT broker, ESP32 ve Mega için **Bağlı** durumunu gör.
+1. Konveyör tabletinde doğrudan `18785/` adresini aç ve MQTT broker, ESP32 ve Mega için **Bağlı** durumunu gör.
 2. Konveyör adımı olan iş emrini etkinleştir. Tablet vardiyasını aç ve sensör ile acil durdurma kontrolünü kaydet. Boş hat ve operatör gözetiminde **Başlat** ve **Durdur** komutlarını sınayarak tablet ve fiziksel durumun uyumunu doğrula.
 3. Hat dururken broker bağlantısını kes ve geri getir. Kioskta cihazların durumunu kontrol et. Hat komut verilene kadar duruyor olmalı.
 

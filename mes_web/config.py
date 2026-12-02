@@ -52,7 +52,6 @@ class AppConfig:
     giyotin_topic_root: str = "sau/iot/giyotin"
     conveyor_handoff_enabled: bool = False
     conveyor_control_enabled: bool = False
-    kiosk_design_password: str = field(default="", repr=False)
     module_type: str = "conveyor"
     module_title: str = "Konveyor Ana Hat"
     ui_phase: str = "live_ops"
@@ -234,7 +233,6 @@ class AppConfig:
             giyotin_topic_root=os.getenv("MES_WEB_GIYOTIN_TOPIC_ROOT") or "sau/iot/giyotin",
             conveyor_handoff_enabled=_env_bool("MES_WEB_CONVEYOR_HANDOFF_ENABLED", False),
             conveyor_control_enabled=_env_bool("MES_WEB_CONVEYOR_CONTROL_ENABLED", False),
-            kiosk_design_password=os.getenv("MES_WEB_KIOSK_DESIGN_PASSWORD", ""),
             module_type=os.getenv("MES_WEB_MODULE_TYPE", "conveyor"),
             module_title=os.getenv("MES_WEB_MODULE_TITLE", "Konveyor Ana Hat"),
             ui_phase=os.getenv("MES_WEB_UI_PHASE", "live_ops"),

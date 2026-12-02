@@ -20,12 +20,8 @@ class ConveyorControl:
     MAX_UART_AGE_MS = 2000
 
     def __init__(self, config, publish, *, clock=monotonic):
-        self.enabled = bool(
-            config.conveyor_control_enabled and config.publish_enabled
-            and config.command_mode.strip().lower() != "read_only"
-            and config.mqtt_host.strip() and not config.mqtt_uses_legacy_public_broker
-            and config.mqtt_username and config.mqtt_password
-        )
+        self.configuration_block = self._configuration_block(config)
+        self.enabled = self.configuration_block is None
         self.allowed = config.allowed_presets
         self.publish = publish
         self.clock = clock
@@ -41,6 +37,18 @@ class ConveyorControl:
         self.deadline = None
         self.ack_sequence = None
         self.result = None
+
+    @staticmethod
+    def _configuration_block(config):
+        if config.command_mode.strip().lower() == "read_only":
+            return "Bu MES oturumu salt okunur."
+        if config.mqtt_uses_legacy_public_broker:
+            return "Genel MQTT brokerında fiziksel konveyör kontrolü kapalı. Yetkili atölye brokerı gerekiyor."
+        if not config.mqtt_host.strip() or not config.mqtt_username or not config.mqtt_password:
+            return "Atölye MQTT brokerı ve MES erişim bilgileri yapılandırılmamış."
+        if not config.conveyor_control_enabled or not config.publish_enabled:
+            return "Fiziksel konveyör kontrolü MES ayarlarında kapalı."
+        return None
 
     def broker_connection(self, connected):
         with self.lock:
@@ -166,8 +174,10 @@ class ConveyorControl:
             }
 
     def _start_reason(self, now, start_block):
-        if not self.enabled or "start" not in self.allowed:
-            return "Fiziksel konveyör kontrolü kapalı."
+        if self.configuration_block:
+            return self.configuration_block
+        if "start" not in self.allowed:
+            return "MES ayarları Başlat komutuna izin vermiyor."
         if not self.broker:
             return "MQTT broker bağlantısı yok."
         if self.bridge_at is None:
@@ -180,8 +190,10 @@ class ConveyorControl:
         with self.lock:
             now = self.clock()
             self._expire(now)
-            if not self.enabled or command not in self.allowed or command not in {"start", "stop"}:
-                raise ConveyorCommandError(409, "Fiziksel konveyör kontrolü kapalı.")
+            if self.configuration_block:
+                raise ConveyorCommandError(409, self.configuration_block)
+            if command not in self.allowed or command not in {"start", "stop"}:
+                raise ConveyorCommandError(409, "Bu konveyör komutuna izin verilmiyor.")
             if not self.broker:
                 raise ConveyorCommandError(503, "MQTT broker bağlantısı yok.")
             if command == "start":

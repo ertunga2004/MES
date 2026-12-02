@@ -35,6 +35,24 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .records time { display: block; color: var(--muted); font-size: .82rem; }
 #workspace .danger { color: var(--danger); }
 form input { width: min(100%, 19rem); margin: .3rem .4rem .3rem 0; padding: .45rem; border: 1px solid var(--border); border-radius: .4rem; }
+.local-order-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .75rem;
+  align-items: end;
+  margin-top: .75rem;
+}
+.local-order-fields input, .local-order-fields select {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: .25rem 0 0;
+  padding: .45rem;
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+  font: inherit;
+}
+.local-order-fields button { min-height: 2.75rem; }
 @media (max-width: 800px) {
   .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary { grid-template-columns: 1fr; }

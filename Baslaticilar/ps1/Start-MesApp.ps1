@@ -3,7 +3,8 @@ param(
     [string]$App,
     [switch]$ListApps,
     [switch]$PrintCommand,
-    [switch]$OpenBrowser
+    [switch]$OpenBrowser,
+    [switch]$WorkshopPc
 )
 
 Set-StrictMode -Version Latest
@@ -154,7 +155,7 @@ function Get-AppCatalog {
             )
             OpenUrls = @("http://127.0.0.1:18780")
             Env = @{
-                "MES_WEB_HOST" = $(if ($env:MES_WEB_HOST) { $env:MES_WEB_HOST } else { "0.0.0.0" })
+                "MES_WEB_HOST" = $(if ($env:MES_WEB_HOST) { $env:MES_WEB_HOST } else { "127.0.0.1" })
                 "MES_WEB_PORT" = "18780"
                 "MES_WEB_STATION_PORTS_ENABLED" = "1"
             }
@@ -268,6 +269,20 @@ $syncClock = if ($config.Contains("SyncClock")) { [bool]$config["SyncClock"] } e
 $urlHints = if ($config.Contains("UrlHints")) { [string[]]$config["UrlHints"] } else { @() }
 $openUrls = if ($config.Contains("OpenUrls")) { [string[]]$config["OpenUrls"] } elseif ($url) { @($url) } else { @() }
 $envMap = if ($config.Contains("Env")) { [hashtable]$config["Env"] } else { @{} }
+if ($WorkshopPc) {
+    if ($App -ne 'mes_web') { throw "WorkshopPc sadece Atolye MES icin kullanilabilir." }
+    $envMap["MES_WEB_HOST"] = "127.0.0.1"
+    $envMap["MES_WEB_WORKSPACE_LOCAL_PREVIEW"] = "0"
+    $envMap["MES_WEB_WORKSPACE_DEMO_DATA"] = "0"
+    $envMap["MES_WEB_WORKSPACE_PC_MODE"] = "1"
+    $envMap["MES_WEB_MANUAL_COMMAND_ENABLED"] = "0"
+    if (-not $env:MES_WEB_MQTT_HOST) { $envMap["MES_WEB_MQTT_HOST"] = "127.0.0.1" }
+    if (-not $env:MES_WEB_CONVEYOR_CONTROL_ENABLED) { $envMap["MES_WEB_CONVEYOR_CONTROL_ENABLED"] = "1" }
+    $openUrls = @("malzeme", "giyotin", "bantlama", "konveyor", "paketleme", "kalite", "tekniker") |
+        ForEach-Object { "$url/operations/$_" }
+    $openUrls += "$url/"
+    $urlHints = @("Atolye ana paneli ve kiosklar: $url")
+}
 $bindHost = if ($envMap.Contains("MES_WEB_HOST")) { [string]$envMap["MES_WEB_HOST"] } else { "" }
 $bindPort = if ($envMap.Contains("MES_WEB_PORT")) { [string]$envMap["MES_WEB_PORT"] } else { "" }
 $bindAddress = if ($bindHost -and $bindPort) { "{0}:{1}" -f $bindHost, $bindPort } else { "" }

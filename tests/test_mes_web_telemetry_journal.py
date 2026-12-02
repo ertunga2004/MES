@@ -67,13 +67,16 @@ class TelemetryJournalTests(unittest.TestCase):
 
     def test_system_connection_events_record_loss_and_recovery_once(self):
         now = datetime(2026, 11, 27, 13, tzinfo=timezone.utc)
+        status = 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP'
         self.store.set_mqtt_connection(True, received_at=now.isoformat())
         self.store.apply_heartbeat(self.module, received_at=now.isoformat())
+        self.store.apply_status_line(self.module, status, received_at=now.isoformat())
         self.store.observe_equipment(self.module, now)
         disconnected = now + timedelta(seconds=self.config.heartbeat_timeout_sec + 1)
         self.store.observe_equipment(self.module, disconnected)
         self.store.observe_equipment(self.module, disconnected)
         self.store.apply_heartbeat(self.module, received_at=disconnected.isoformat())
+        self.store.apply_status_line(self.module, status, received_at=disconnected.isoformat())
         self.store.observe_equipment(self.module, disconnected)
         payload = self.client.get(f'/api/modules/{self.module}/system-status').json()
         self.assertEqual(payload['database'], 'online')

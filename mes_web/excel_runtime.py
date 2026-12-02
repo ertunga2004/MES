@@ -573,6 +573,7 @@ class WorkbookProjector:
             "empty_box_consumed": "Depodan alınan boş kutu bantlama için kullanıldı",
             "conveyor_matched": "Kutu hat ölçümüyle eşleştirildi",
             "conveyor_exit_verified": "Konveyör çıkışı doğrulandı",
+            "conveyor_exit_manual": "Konveyör çıkışı operatör tarafından doğrulandı",
             "packing_closed": "Paketleme operatör onayıyla kapandı",
         }
         rows = []

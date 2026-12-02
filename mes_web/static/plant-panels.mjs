@@ -57,8 +57,7 @@ function readProduction(snapshot) {
   const order = orders.active_order;
   const oee = snapshot.oee;
   const system = snapshot.system_status;
-  const heartbeat = snapshot.connection.mega_heartbeat;
-  const live = heartbeat.state === 'online' && fresh(snapshot.timestamps.last_status_at, heartbeat.timeout_sec);
+  const live = snapshot.connection.mega_status.state === 'online';
   const dayMatches = plant.local_day && day(`${plant.local_day}T12:00:00+03:00`) === trDay.format(new Date());
   const done = dayMatches ? plant.daily_completed : null;
   const product = order?.stock_name || order?.product_code || order?.stock_code || unknown;

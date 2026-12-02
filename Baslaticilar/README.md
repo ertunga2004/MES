@@ -4,6 +4,7 @@ Bu klasordeki `.cmd` dosyalari Windows Explorer'dan cift tiklanarak kullanilabil
 
 Hazir baslaticilar:
 
+- `Atolye MES.cmd`
 - `MES Web.cmd`
 - `Pick To Light.cmd`
 - `Giyotin Kontrol.cmd`
@@ -38,9 +39,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Baslaticilar\ps1\Start
 
 ## MES Web Ozel Notlari
 
+`Atolye MES.cmd`, bu PC’de Hat Durumu’nu ve yedi kiosk sekmesini açar. Paneller giriş bilgisi istemeden açılır. Pencere kapanınca sunucu da kapanır. Kontrollü kapatmak için `Ctrl+C` kullan.
+
+İş Emirleri’nden yerel bir dört istasyon emri oluşturulabilir. Üretim kioskundaki vardiyayı açıp emri etkinleştirin. Malzeme girişi, gözlenen kesim, bantlama ve paketleme kayıtlarını ilgili kioskta girin. Fiziksel konveyör kontrolü yapılandırılmadığında konveyör kiosku, Paketleme’ye teslim edilen kutu için gözlenen renk ve gerekçeyle operatör teslim kaydı alır. Yerel emrin koli kapanışında FERP dosyası hazırlanır. ERP’den gelen emirler mevcut HTTP gönderim kuyruğunu kullanır.
+
+Bu başlatıcı HTTP’yi bu PC’ye bağlar. Fiziksel cihaz komutları için [saha MQTT kurulumu](../docs/conveyor-mqtt-site.md) kullanılır. Atölye ağındaki başka cihazlar için `MES Web.cmd` öncesinde `MES_WEB_HOST` değişkenine sunucunun atölye IP adresini verin.
+
 `MES Web.cmd` su environment ile acilir:
 
-- `MES_WEB_HOST=0.0.0.0` (ortamda başka bir adres tanımlanabilir)
+- `MES_WEB_HOST=127.0.0.1` (ortamda başka bir adres tanımlanabilir)
 - `MES_WEB_PORT=18780`
 - `MES_WEB_STATION_PORTS_ENABLED=1`
 

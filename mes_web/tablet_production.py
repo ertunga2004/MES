@@ -13,7 +13,7 @@ from .station_workflow import COLORS, confirmed, cutting, number, packing, requi
 TABLET_ACTIONS = {
     "giyotin": {"cut"},
     "bantlama": {"start", "step", "pause", "resume", "finish"},
-    "konveyor": {"match", "exit"},
+    "konveyor": {"match", "exit", "manual-exit"},
     "paketleme": {"pack", "park", "resume", "seal"},
 }
 DOWNSTREAM = {"konveyor", "paketleme"}
@@ -263,6 +263,25 @@ def match_conveyor_box(state, order, run, action, fields, shift):
     return f'{box["id"]} hat ölçümüyle eşleştirildi.', True
 
 
+def record_manual_conveyor_exit(order, run, fields, shift):
+    box = next((row for row in run["boxes"] if row["id"] == fields.get("box")), None)
+    require(box is not None and box["outcome"] == "good", "Kutu konveyör teslimine hazır değil.")
+    color = fields.get("observedColor")
+    require(color == box["color"], "Gözlenen renk kutunun iş emrine uymuyor.")
+    confirmed(fields, "delivered", "Paketleme teslimi")
+    reason = text(fields, "reason", "Elle doğrulama nedenini")
+    prior = box.get("exitEvent") or {}
+    if prior.get("event_type_code") == "conveyor_exit_manual":
+        require(prior["notes"] == reason, "Kutu için farklı bir elle çıkış kaydı var.")
+        return f'{box["id"]} için elle çıkış daha önce kaydedildi.', False
+    require(box["stage"] == "handoff" and not box.get("lineMatch"), "Bu kutu elle çıkış için uygun değil.")
+    now = datetime.now(timezone.utc)
+    box.update(stage="exited", completedAt=int(now.timestamp() * 1000))
+    box["exitEvent"] = station_event(order, "konveyor", "conveyor_exit_manual", box, shift, now.isoformat(),
+                                     color_code=color, notes=reason)
+    return f'{box["id"]} için operatörün çıkış kaydı alındı.', True
+
+
 def reserve_cut_events(workflow, order_id, order_key, boxes):
     used = Counter()
     for box in boxes:
@@ -357,7 +376,10 @@ def record_tablet_action(state, station, action, fields, shift, finalize_order):
                                                   *(f"{uid} ({count})" for uid, count in completed["cutEvents"].items())])),
             }
     elif station == "konveyor":
-        message, changed = match_conveyor_box(state, order, run, action, fields, shift)
+        if action == "manual-exit":
+            message, changed = record_manual_conveyor_exit(order, run, fields, shift)
+        else:
+            message, changed = match_conveyor_box(state, order, run, action, fields, shift)
         if not changed:
             return message, False
     else:
@@ -370,7 +392,7 @@ def record_tablet_action(state, station, action, fields, shift, finalize_order):
             stamp = datetime.now(timezone.utc).isoformat()
             for box in packed:
                 box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp,
-                                                   measure_id=box["measurement"], color_code=box["color"])
+                                                   measure_id=box.get("measurement", ""), color_code=box["color"])
             finalize_order(state, order, run, packed, stamp)
     run["revision"] += 1
     return message, True

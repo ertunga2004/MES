@@ -16,7 +16,7 @@ JOB_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,39}")
 PRODUCTION_EVENTS = {
     "giyotin": {"giyotin_cut_completed", "manual_cut_recorded"},
     "bantlama": {"taping_completed"},
-    "konveyor": {"conveyor_exit_verified"},
+    "konveyor": {"conveyor_exit_verified", "conveyor_exit_manual"},
     "paketleme": {"packing_closed"},
 }
 

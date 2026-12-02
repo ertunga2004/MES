@@ -3272,6 +3272,16 @@ class OeeRuntimeStateManager:
         now = datetime.fromisoformat(stamp)
         items = state["itemsById"]
         for box in boxes:
+            exit_event = box.get("exitEvent")
+            require(exit_event is not None, "Kutunun çıkış kaydı bulunamadı.")
+            if exit_event.get("event_type_code") == "conveyor_exit_manual":
+                require(exit_event["color_code"] == box["color"] and box["outcome"] == "good",
+                        "Kutunun elle doğrulanan rengi paketlemeye uygun değil.")
+                _route_completed_item_to_work_orders(
+                    state, box["id"], {"item_id": box["id"], "final_color": box["color"], "classification": "GOOD"},
+                    received_at=stamp, now=now,
+                )
+                continue
             match = box["lineMatch"]
             matches = [(key, item) for key, item in items.items() if (measured := item.get("tabletMeasurement"))
                        and all(measured[k] == match[k] for k in ("item_id", "measure_id", "recorded_at", "color"))
@@ -4057,15 +4067,16 @@ class OeeRuntimeStateManager:
         source_folder: str = "",
         source_file: str = "",
         now: datetime | None = None,
+        require_new: bool = False,
     ) -> dict[str, Any]:
-        state = self.read_state()
+        state = self.read_state(strict=require_new)
         result = self._import_work_orders(state, payload, replace_existing=replace_existing, source_folder=source_folder,
-                                          source_file=source_file, now=now)
+                                          source_file=source_file, now=now, require_new=require_new)
         self.write_state(state)
         return result
 
     def _import_work_orders(
-        self, state, payload, *, replace_existing, source_folder="", source_file="", now=None,
+        self, state, payload, *, replace_existing, source_folder="", source_file="", now=None, require_new=False,
     ):
         stamp = now or datetime.now().astimezone()
         work_orders = _work_orders_state(state)
@@ -4091,6 +4102,8 @@ class OeeRuntimeStateManager:
             order_id = str(normalized.get("orderId") or "").strip()
             if not order_id:
                 raise ValueError("WORK_ORDER_ID_REQUIRED")
+            if require_new and (order_id in existing_orders or order_id in incoming_ids):
+                raise ValueError("WORK_ORDER_EXISTS")
             if order_id in erp_routes or order_id in reserved_erp_jobs:
                 raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
             existing = next_orders.get(order_id) if order_id in incoming_ids else existing_orders.get(order_id)

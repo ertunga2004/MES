@@ -1307,15 +1307,6 @@ function renderWorkOrderReasonPanel() {
   }
 }
 
-const kioskDesignerLink = document.getElementById("kiosk-designer-link");
-fetch("/api/workspace/identity", { cache: "no-store" })
-  .then(response => response.ok ? response.json() : {})
-  .then(({ role }) => {
-    if (kioskDesignerLink) kioskDesignerLink.hidden = !["admin", "engineer"].includes(role);
-    document.querySelector('[data-management]').hidden = role !== 'admin';
-  })
-  .catch(() => {});
-
 function renderWorkOrders(snapshot) {
   const workOrders = snapshot.work_orders || {};
   const summary = workOrders.summary || {};

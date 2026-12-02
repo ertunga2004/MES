@@ -111,7 +111,6 @@ const grid = document.querySelector('[data-watch-grid]');
 const detail = document.querySelector('[data-watch-detail]');
 const notice = document.querySelector('[data-watch-notice]');
 const dateLabel = document.querySelector('[data-watch-date]');
-const designer = document.querySelector('[data-watch-designer]');
 let current = new URLSearchParams(location.search).get('istasyon');
 current = Object.hasOwn(stations, current) ? current : null;
 let snapshot;
@@ -149,7 +148,6 @@ function renderConveyor(region, data) {
 function render() {
   if (!snapshot) return;
   dateLabel.textContent = date.format(new Date(`${snapshot.date}T00:00:00Z`));
-  designer.hidden = !['admin', 'engineer'].includes(snapshot.role);
   grid.hidden = Boolean(current);
   detail.hidden = !current;
   if (!current) {
@@ -253,7 +251,6 @@ async function refresh() {
   const sequence = commandSequence;
   try {
     const response = await fetch('/api/workspace/monitoring/dashboard', { cache: 'no-store', signal: AbortSignal.timeout(9000) });
-    if (response.status === 401) return location.replace('/mes-oturum');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const next = await response.json();
     if (sequence !== commandSequence) return;

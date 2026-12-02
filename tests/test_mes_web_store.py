@@ -74,6 +74,28 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertEqual(online_snapshot["connection"]["mega_heartbeat"]["state"], "online")
         self.assertEqual(offline_snapshot["connection"]["mega_heartbeat"]["state"], "offline")
 
+    def test_mega_connection_requires_current_status_separate_from_esp32_heartbeat(self) -> None:
+        now = datetime(2026, 4, 2, 10, 0, tzinfo=timezone.utc)
+        stamp = utc_now_text(now)
+        status = 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP'
+        self.store.set_mqtt_connection(True, received_at=stamp)
+        self.store.apply_heartbeat(self.module_id, received_at=stamp)
+        self.store.apply_status_line(self.module_id, status, received_at=stamp, retained=True)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=128', received_at=stamp)
+        connection = self.store.get_dashboard_snapshot(self.module_id, now=now)['connection']
+        self.assertEqual(connection['mega_heartbeat']['state'], 'online')
+        self.assertEqual(connection['mega_status'], {'state': 'unknown', 'last_seen_at': None})
+
+        self.store.apply_status_line(self.module_id, status, received_at=stamp)
+        connection = self.store.get_dashboard_snapshot(self.module_id, now=now)['connection']
+        self.assertEqual(connection['mega_status'], {'state': 'online', 'last_seen_at': stamp})
+
+        later = now + timedelta(seconds=self.config.heartbeat_timeout_sec + 1)
+        self.store.apply_heartbeat(self.module_id, received_at=utc_now_text(later))
+        connection = self.store.get_dashboard_snapshot(self.module_id, now=later)['connection']
+        self.assertEqual(connection['mega_heartbeat']['state'], 'online')
+        self.assertEqual(connection['mega_status'], {'state': 'unknown', 'last_seen_at': stamp})
+
     def test_mqtt_disconnect_uses_reconnecting_grace_window(self) -> None:
         base = datetime(2026, 4, 2, 10, 0, 0, tzinfo=timezone.utc)
         self.store.set_mqtt_connection(True, received_at=utc_now_text(base))
@@ -91,7 +113,7 @@ class DashboardStoreTests(unittest.TestCase):
         stamp = utc_now_text(now)
         self.store.set_mqtt_connection(True, received_at=stamp)
         self.store.apply_heartbeat(self.module_id, received_at=stamp)
-        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=128', received_at=stamp)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP|PWM=128', received_at=stamp)
         self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=200', received_at=stamp, retained=True)
         for log in ('MEGA|ROBOT|SERVO|S1=20|S2=40|S3=80|S4=100', 'MEGA|TCS3200|CAL_STATUS|READY=1',
                     'MEGA|TCS3200|CAL_PROFILE|LABEL=MAVI'):
@@ -111,7 +133,7 @@ class DashboardStoreTests(unittest.TestCase):
         self.store.set_mqtt_connection(True, received_at=utc_now_text(later + timedelta(seconds=1)))
         self.store.apply_heartbeat(self.module_id, received_at=utc_now_text(later + timedelta(seconds=1)))
         cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=later + timedelta(seconds=1)), None)
-        self.assertTrue(cards['konveyor']['online'])
+        self.assertFalse(cards['konveyor']['online'])
         self.assertFalse(cards['konveyor']['fresh'])
         self.assertEqual(cards['konveyor']['values']['pwm'], 128)
 

@@ -3,12 +3,10 @@ from __future__ import annotations
 import math
 import re
 from datetime import datetime, timezone
-from secrets import compare_digest
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 
 from .manual_coating import manual_coating_order_key
@@ -147,17 +145,8 @@ def _completed_values(values: list[Any], design: dict[str, Any], result: str) ->
 
 def create_kiosk_router(static_dir, get_context, require_local) -> APIRouter:
     router = APIRouter()
-    basic = HTTPBasic(auto_error=False, realm="MES Kiosk Tasarla")
     templates = static_dir.parent / "templates"
     html_headers = {"Cache-Control": "no-store", "Content-Security-Policy": "frame-ancestors 'none'"}
-
-    def engineer(request: Request, credentials: HTTPBasicCredentials | None = Depends(basic)) -> None:
-        require_local(request)
-        password = get_context()[0].kiosk_design_password
-        if not password:
-            raise HTTPException(503, "KIOSK_DESIGN_PASSWORD_NOT_SET")
-        if not credentials or credentials.username != "muhendis" or not compare_digest(credentials.password.encode(), password.encode()):
-            raise HTTPException(401, "KIOSK_ENGINEER_REQUIRED", headers={"WWW-Authenticate": 'Basic realm="MES Kiosk Tasarla"'})
 
     def require_json(request: Request) -> None:
         if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
@@ -172,15 +161,15 @@ def create_kiosk_router(static_dir, get_context, require_local) -> APIRouter:
         except OSError as exc:
             raise HTTPException(500, "KIOSK_WRITE_FAILED") from exc
 
-    @router.get("/kiosk-tasarla", dependencies=[Depends(engineer)])
+    @router.get("/kiosk-tasarla", dependencies=[Depends(require_local)])
     def designer_page() -> FileResponse:
         return FileResponse(templates / "kiosk-designer.html", headers=html_headers)
 
-    @router.get("/api/kiosk-designs", dependencies=[Depends(engineer)])
+    @router.get("/api/kiosk-designs", dependencies=[Depends(require_local)])
     def kiosk_designs() -> list[dict[str, Any]]:
         return [_draft_view(slug, kiosk) for slug, kiosk in sorted(read_state()["stationKiosks"].items())]
 
-    @router.put("/api/kiosk-designs/{slug}", dependencies=[Depends(engineer), Depends(require_json)])
+    @router.put("/api/kiosk-designs/{slug}", dependencies=[Depends(require_local), Depends(require_json)])
     def save_draft(slug: str, payload: Draft) -> dict[str, Any]:
         if not re.fullmatch(r"[a-z][a-z0-9-]{1,39}", slug):
             raise HTTPException(422, "KIOSK_INVALID_ADDRESS")
@@ -204,7 +193,7 @@ def create_kiosk_router(static_dir, get_context, require_local) -> APIRouter:
 
         return edit(apply)
 
-    @router.post("/api/kiosk-designs/{slug}/publish", dependencies=[Depends(engineer), Depends(require_json)])
+    @router.post("/api/kiosk-designs/{slug}/publish", dependencies=[Depends(require_local), Depends(require_json)])
     def publish(slug: str, payload: Revision) -> dict[str, Any]:
         def apply(state):
             kiosk = _get_kiosk(state, slug)

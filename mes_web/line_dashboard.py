@@ -91,6 +91,8 @@ def station_step(station, board, progress):
             return 'waiting', 'Kutu bekliyor', 'Bantlamadan kutu bekleniyor.'
         if board.get('lineMeasurements'):
             return 'ready', 'Ölçüm hazır', 'Ölçümü kutuyla eşleştirin.'
+        if board.get('manualConveyor'):
+            return 'ready', 'Operatör teslimi', 'Kutunun paketlemeye fiziksel teslimini kaydedin.'
         reason = control.get('startReason')
         return 'blocked', 'Bant duruyor', reason or 'Konveyörü başlatın ve renk ölçümünü bekleyin.'
     if 'exited' in stages:
@@ -161,13 +163,13 @@ def line_snapshot(runtime, state, boards, equipment, url, giyotin):
             'stations': links, 'parameters': parameter_cards(equipment, giyotin), 'erpErrors': error_details,
             'history': work['transitionLog'], 'logs': equipment['recent_logs'],
             'connections': {'mqtt': connections['mqtt'], 'esp32': connections['bridge'],
-                            'mega': connections['mega_heartbeat'], 'giyotin': {'last_seen_at': (giyotin or {}).get('last_seen_at'),
+                            'mega': connections['mega_status'], 'giyotin': {'last_seen_at': (giyotin or {}).get('last_seen_at'),
                                                                              'state': 'online' if (giyotin or {}).get('online') else 'offline'}}}
 
 
 def parameter_cards(equipment, giyotin):
     connection, readings = equipment['connection'], equipment['parameter_readings']
-    mega_online = connection['mqtt']['connected'] and connection['mega_heartbeat']['state'] == 'online'
+    mega_online = connection['mega_status']['state'] == 'online'
     online_at = parse_iso_text(connection['mqtt']['last_online_at'])
     now = parse_iso_text(equipment['timestamps']['snapshot_at'])
     timeout = timedelta(seconds=connection['mega_heartbeat']['timeout_sec'])

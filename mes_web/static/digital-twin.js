@@ -170,17 +170,17 @@ function updateLive() {
   const end = live.lastStamp ?? live.start;
   const start = Math.max(live.start, end - WINDOW_MS);
   const data = analyze(live.events, start, end);
-  const heartbeat = dashboard?.connection?.mega_heartbeat?.state === "online";
+  const megaOnline = dashboard?.connection?.mega_status?.state === "online";
   const beltStatus = dashboard?.system_status?.conveyor_state;
-  telemetryStatus.textContent = connected ? heartbeat ? `Cihaz bağlı · ${beltStatus === "run" ? "Konveyör çalışıyor" : beltStatus === "stop" ? "Konveyör duruyor" : "Bant durumu bekleniyor"}`
-    : "Broker bağlı · cihaz verisi bekleniyor" : "Fiziksel hat bağlantısı bekleniyor";
+  telemetryStatus.textContent = connected ? megaOnline ? `Mega bağlı · ${beltStatus === "run" ? "Konveyör çalışıyor" : beltStatus === "stop" ? "Konveyör duruyor" : "Bant durumu bekleniyor"}`
+    : "Broker bağlı · Mega’dan güncel durum bekleniyor" : "Fiziksel hat bağlantısı bekleniyor";
   for (const metric of metrics) {
     const value = dashboard?.counts?.total;
-    metric.textContent = connected && heartbeat && metric.dataset.twinValue === "count" && Number.isFinite(value)
+    metric.textContent = connected && megaOnline && metric.dataset.twinValue === "count" && Number.isFinite(value)
       ? number.format(value) : "—";
   }
   updateAnalysis({...data, ...live.kpis, energyKwh:live.meter?.value}, live.history, {
-    demo:false, start, end, stale:!connected || !heartbeat, energyAt:live.meter?.at,
+    demo:false, start, end, stale:!connected || !megaOnline, energyAt:live.meter?.at,
     source:connected ? "MES telemetrisi · vardiya OEE’si, ekipman olayları ve varsa enerji sayacı"
       : "Fiziksel hat için MES’in MQTT üzerinden cihaz verisi alması gerekiyor.",
   });

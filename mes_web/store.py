@@ -385,6 +385,7 @@ class DashboardStore:
             "mqtt_last_offline_at": None,
             "last_message_at": None,
             "last_status_at": None,
+            "last_live_mega_status_at": None,
             "last_log_at": None,
             "last_heartbeat_at": None,
             "last_bridge_status_at": None,
@@ -1061,6 +1062,8 @@ class DashboardStore:
         with self._lock:
             module = self._touch_message(module_id, stamp)
             module["last_status_at"] = stamp
+            if not retained and parsed["raw"].get("AUTO") in {"0", "1"} and parsed["conveyor_state"] in {"run", "stop"}:
+                module["last_live_mega_status_at"] = stamp
             if not retained and parsed['pwm'] is not None and 0 <= parsed['pwm'] <= 255:
                 module['parameter_readings']['konveyor'] = {'values': {'pwm': parsed['pwm']}, 'at': stamp}
             module["system_status"].update(
@@ -1375,12 +1378,19 @@ class DashboardStore:
         with self._lock:
             module = self._module(module_id)
             heartbeat_last_seen = parse_iso_text(module["last_heartbeat_at"])
+            mega_last_seen = parse_iso_text(module["last_live_mega_status_at"])
             bridge_last_seen = parse_iso_text(module["bridge"]["last_seen_at"])
+            mqtt_last_online_at = parse_iso_text(module["mqtt_last_online_at"])
             mqtt_last_offline_at = parse_iso_text(module["mqtt_last_offline_at"])
 
+            device_timeout = timedelta(seconds=self.config.heartbeat_timeout_sec)
             heartbeat_online = bool(
-                heartbeat_last_seen
-                and current - heartbeat_last_seen <= timedelta(seconds=self.config.heartbeat_timeout_sec)
+                heartbeat_last_seen and current - heartbeat_last_seen <= device_timeout
+            )
+            mega_online = bool(
+                module["mqtt_online"] and heartbeat_online and mega_last_seen and mqtt_last_online_at
+                and mqtt_last_online_at <= mega_last_seen <= current
+                and current - mega_last_seen <= device_timeout
             )
             mqtt_state = "online" if module["mqtt_online"] else "offline"
             if (
@@ -1430,6 +1440,10 @@ class DashboardStore:
                         "state": "online" if heartbeat_online else "offline",
                         "timeout_sec": self.config.heartbeat_timeout_sec,
                         "last_seen_at": module["last_heartbeat_at"],
+                    },
+                    "mega_status": {
+                        "state": "online" if mega_online else "unknown",
+                        "last_seen_at": module["last_live_mega_status_at"],
                     },
                     "bridge": {
                         "state": bridge_state,

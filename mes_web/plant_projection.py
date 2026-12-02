@@ -56,9 +56,9 @@ def equipment(snapshot, now, timeout):
     vision = snapshot['vision_ingest']
     runtime = snapshot['plant']
     b = connection['bridge']
-    hb = connection['mega_heartbeat']
-    status_at = timestamps['last_status_at']
-    line_live = fresh(status_at, now, timeout)
+    mega = connection['mega_status']
+    status_at = mega['last_seen_at']
+    line_live = mega['state'] == 'online'
     camera_at = timestamps['last_vision_ingest_at']
     camera_health = vision['runtime'].get('health_state')
     if camera_health in (None, '', 'offline'):
@@ -83,8 +83,8 @@ def equipment(snapshot, now, timeout):
 
     drops = (b['drop_uart'] or 0) + (b['drop_pub'] or 0)
     return [
-        row('Arduino Mega', 'ok' if hb['state'] == 'online' else 'error' if hb['last_seen_at'] else 'idle',
-            hb['last_seen_at'], link(hb['state'], hb['last_seen_at']), system['system_state'] if line_live else None),
+        row('Arduino Mega', 'ok' if line_live else 'error' if status_at else 'idle',
+            status_at, 'Bağlı' if line_live else 'Güncel durum bekleniyor', system['system_state'] if line_live else None),
         row('ESP32 köprüsü', 'idle' if not b['last_seen_at'] else 'error' if b['state'] == 'offline' else 'warn' if b['state'] == 'degraded' or drops else 'ok',
             b['last_seen_at'], 'Kısıtlı' if b['state'] == 'degraded' else link(b['state'], b['last_seen_at']), b['state'] if b['last_seen_at'] else None,
             f"UART kaybı {b['drop_uart']} · MQTT kaybı {b['drop_pub']}" if drops else None),

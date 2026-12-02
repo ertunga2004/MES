@@ -30,7 +30,7 @@ from .parsers import normalize_color
 from .plant_projection import equipment
 from .runtime import RuntimeService, SnapshotHub
 from .store import DashboardStore, parse_iso_text, utc_now_text
-from .station_access import DESIGNERS, RELEASE_ROUTE_PATH, listener_station, workspace_url
+from .station_access import RELEASE_ROUTE_PATH, listener_station, workspace_url
 from .station_workspace import StationWorkspace, json_write
 from .telemetry_journal import LOCAL_TIME, filter_query
 from .windows_asyncio import install_windows_connection_reset_filter
@@ -936,8 +936,6 @@ def create_app() -> FastAPI:
         if tab == "designer":
             return workspace.designer_redirect(request)
         if tab in {"", "line", "work-orders", "stations", "parameters", "history", "management"}:
-            if tab == "management":
-                workspace.access.authorize(request, {'admin'})
             return workspace.html('hat-paneli.html', {})
         return FileResponse(
             static_dir / "index.html",
@@ -1082,9 +1080,6 @@ def create_app() -> FastAPI:
             return workspace.tablet_page(request, istasyon)
         if tab == 'monitor':
             return workspace.monitor_page(request)
-        if workspace.access.identity(request)['role'] in {'anonymous', 'invalid'}:
-            return RedirectResponse('/mes-oturum?alan=designer', status_code=303, headers={"Cache-Control": "no-store"})
-        workspace.access.authorize(request, DESIGNERS)
         return FileResponse(
             static_dir.parent / "templates" / "atolye-onizleme.html",
             headers={

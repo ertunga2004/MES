@@ -7,9 +7,9 @@
     <div class="field"><label for="component-search-{{ form_id }}">Stok kartı</label><input id="component-search-{{ form_id }}" class="component-search" list="component-options" autocomplete="off" placeholder="Kod veya ad ara" required><input class="component-id" type="hidden" name="component_item_id"></div>
     <div class="field"><label for="quantity-{{ form_id }}">Miktar</label><input id="quantity-{{ form_id }}" name="qty_per_unit" type="number" min="0.0001" step="any" placeholder="Miktar" required></div>
     {% if child or parent_line_id is not none %}
-      <select name="operation_seq" aria-label="{{ 'Alt montaj operasyonu' if child else 'Bileşen üretim operasyonu' }}"><option value="">Operasyon seçin</option>{% for step in view.steps %}<option value="{{ step.seq }}">{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}</select>
+      <select name="operation_seq" aria-label="Alt bileşen operasyonu"><option value="">Operasyonsuz / hazır gelen ürün</option>{% for step in view.steps %}<option value="{{ step.seq }}">{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}</select>
     {% elif view.steps %}
-      <select name="operation_seq" aria-label="Tüketim operasyonu"><option value="">İlk operasyon</option>{% for step in view.steps %}<option value="{{ step.seq }}">{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}</select>
+      <select name="operation_seq" aria-label="Tüketim operasyonu"><option value="">Operasyonsuz / hazır gelen ürün</option>{% for step in view.steps %}<option value="{{ step.seq }}">{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}</select>
     {% else %}<input type="hidden" name="operation_seq" value="">{% endif %}
     <span class="component-uom muted" aria-live="polite">{{ 'Yarı mamul çocuk için üretim operasyonu seçin' if child else 'Birim stok kartından gelir' }}</span>
     <div class="bom-form-actions"><button type="submit">Ekle</button><button class="secondary" type="button" data-bom-panel-cancel>İptal</button></div>
@@ -19,6 +19,9 @@
 {% macro render_component(node, bom, view, csrf_token, components, balances, boms) %}
   {% set line = node.line %}
   {% set balance = node.available_qty %}
+  {% set operation_seq = node.production_seq if node.produced else node.consumption_seq %}
+  {% set operation_matches = view.steps|selectattr('seq', 'equalto', operation_seq)|list %}
+  {% set display_operation = operation_matches[0] if operation_matches else none %}
   {% set can_add_child = line.component.item_type == 'semi' and line.operation_seq is not none and node.depth < 4 %}
   <li class="component-row{% if node.produced %} component-produced{% endif %}" data-line-id="{{ line.id }}" data-bom-action-scope>
     <span class="component-branch" aria-hidden="true"></span>
@@ -27,9 +30,13 @@
         <span class="mono component-code">{{ line.component.code }}</span>
         <span class="component-name">{{ line.component.name }}</span>
         <span class="badge status-neutral">{{ 'Hammadde' if line.component.item_type == 'raw' else 'Yarı mamul' }}</span>
-        {% if node.produced %}<span class="produced-note">Üretilen · {{ node.production_seq }}. operasyon</span>
-        {% elif line.parent_line_id %}<span class="muted">Tüketim · {{ node.consumption_seq }}. operasyon</span>
+        {% if node.produced %}<span class="produced-note">Üretilen</span>
+        {% elif line.parent_line_id %}<span class="muted">Tüketim</span>
         {% endif %}
+      </span>
+      <span class="component-metric component-operation">
+        <span class="component-metric-label">Operasyon</span>
+        <span class="component-metric-value">{% if display_operation %}{{ display_operation.operation.name }}{% else %}—{% endif %}</span>
       </span>
       <span class="component-metrics">
         <span class="component-metric"><span class="component-metric-label">Miktar</span><span class="component-metric-value">{{ node.effective_qty_per_unit|qty }}</span></span>
@@ -53,13 +60,11 @@
         <input type="hidden" name="parent_line_id" value="{{ line.parent_line_id or '' }}">
         <div class="field"><label for="qty-{{ line.id }}">Miktar</label><input id="qty-{{ line.id }}" name="qty_per_unit" type="number" min="0.0001" step="any" value="{{ line.qty_per_unit|qty|replace(',', '.') }}" required></div>
         <span class="component-uom muted">Birim: {{ line.component.uom }}</span>
-        {% if line.component.item_type == 'semi' or line.parent_line_id is none %}
-          <div class="field"><label for="op-{{ line.id }}">{{ 'Üretim operasyonu' if node.produced or line.component.item_type == 'semi' else 'Tüketim operasyonu' }}</label>
-          <select id="op-{{ line.id }}" name="operation_seq" aria-label="{{ 'Üretim operasyonu' if node.produced or line.component.item_type == 'semi' else 'Tüketim operasyonu' }}">
-            <option value="">Operasyon seçin</option>
-            {% for step in view.steps %}<option value="{{ step.seq }}" {% if line.operation_seq == step.seq %}selected{% endif %}>{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}
-          </select></div>
-        {% else %}<input type="hidden" name="operation_seq" value="{{ line.operation_seq or '' }}">{% endif %}
+        <div class="field"><label for="op-{{ line.id }}">{{ 'Üretim operasyonu' if node.produced else 'Tüketim operasyonu' }}</label>
+        <select id="op-{{ line.id }}" name="operation_seq" aria-label="{{ 'Üretim operasyonu' if node.produced else 'Tüketim operasyonu' }}">
+          <option value="" {% if line.operation_seq is none %}selected{% endif %}>Operasyonsuz / hazır gelen ürün</option>
+          {% for step in view.steps %}<option value="{{ step.seq }}" {% if line.operation_seq == step.seq %}selected{% endif %}>{{ step.seq }} · {{ step.operation.name }}</option>{% endfor %}
+        </select></div>
         <div class="bom-form-actions"><button type="submit">Kaydet</button><button class="secondary" type="button" data-bom-panel-cancel>İptal</button></div>
       </form>
       {{ render_add_form(bom, view, csrf_token, line.id, line.parent_line_id, 'bom-add-sibling-' ~ line.id, 'add-sibling', 'Bileşen ekle') }}
@@ -119,6 +124,7 @@
           </div>
           <ul class="bom-action-menu root-action-menu" id="bom-menu-root-{{ bom.id }}" role="menu" aria-label="{{ bom.product.name }} ürün eylemleri" hidden>
             <li role="none"><button type="button" role="menuitem" data-bom-open-form="add-sibling">Bileşen ekle</button></li>
+            <li role="none"><form method="post" action="/boms/{{ bom.id }}/delete" onsubmit="return confirm('Bu BOM ve tüm alt bileşenleri kalıcı olarak silinsin mi? Bu işlem geri alınamaz.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button danger-link" type="submit" role="menuitem">BOM’u komple sil</button></form></li>
           </ul>
           <section class="bom-inline-panel" data-bom-inline-panel aria-label="{{ bom.product.name }} bileşen formu" hidden>
             {{ render_add_form(bom, view, csrf_token, 'root', none, 'bom-add-sibling-root-' ~ bom.id, 'add-sibling', 'Bileşen ekle') }}

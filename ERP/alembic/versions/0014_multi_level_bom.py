@@ -3,8 +3,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0015_multi_level_bom"
-down_revision = "0014_release_route"
+revision = "0014_multi_level_bom"
+down_revision = "0013_route_input_output_quantities"
 branch_labels = None
 depends_on = None
 

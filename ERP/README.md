@@ -30,7 +30,7 @@ Uygulamayı kapatmadan `backup.ps1` çalıştırın. SQLite çevrimiçi yedeklem
 
 ## Test demo verisi
 
-Test simülatörünü denemek için `.env` içinde `ERP_ENVIRONMENT=test` ve `ERP_MES_GATEWAY=mock` ayarlayın, uygulamayı bir kez açıp kapatın, sonra `python -m erp_production seed-demo` (Windows'ta `.venv\Scripts\python.exe -m erp_production seed-demo`) çalıştırın. Komut **Mavi Kutu**, **Kesilmiş Mavi Bant**, **Mavi Bant Rulosu**, **Boş Kutu**, Giyotin → Bantlama rotası ve `TEST-DEMO-001` adlı 10 adet hedefli DRAFT iş emrini oluşturur. Ayrıca örnek ekranlarda kullanılan **P001 Kırmızı Kutu**, **P002 Mavi Kutu** ve **P003 Sarı Kutu** stok kartlarını, örnek açılış miktarlarını, çok seviyeli BOM satırlarını ve dört adımlı rotalarını kaydeder. `seed-demo` tekrar çalıştırılabilir; depoya çalışan SQLite veritabanı ve iş emri/olay geçmişi eklenmez. Komut yalnız `ERP_ENVIRONMENT=test` ve `ERP_MES_GATEWAY=mock` ile çalışır; production'da reddedilir. Simülatör `/dev/mes-simulator` adresinde görünür.
+Test simülatörünü denemek için `.env` içinde `ERP_ENVIRONMENT=test` ve `ERP_MES_GATEWAY=mock` ayarlayın, uygulamayı bir kez açıp kapatın, sonra `python -m erp_production seed-demo` (Windows'ta `.venv\Scripts\python.exe -m erp_production seed-demo`) çalıştırın. Komut **Mavi Kutu**, **Kesilmiş Mavi Bant**, **Mavi Bant Rulosu**, **Boş Kutu**, Giyotin → Bantlama rotası ve `TEST-DEMO-001` adlı 10 adet hedefli DRAFT iş emrini tekrar çalıştırmaya uygun biçimde oluşturur. `seed-demo` hem test ortamını hem de `ERP_MES_GATEWAY=mock` ayarını ister; production'da reddedilir. Simülatör `/dev/mes-simulator` adresinde görünür.
 
 ## Ürün, BOM ve stok
 

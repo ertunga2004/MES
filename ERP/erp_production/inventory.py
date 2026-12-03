@@ -9,7 +9,18 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from erp_production.models import Bom, BomAudit, BomLine, Item, StockBalance, StockMove
+from erp_production.models import (
+    Bom,
+    BomAudit,
+    BomLine,
+    Item,
+    RouteTemplate,
+    RouteTemplateStep,
+    StockBalance,
+    StockMove,
+    WorkOrder,
+    WorkOrderOperation,
+)
 from erp_production.schemas import BomCreate, BomLineInput, BomUpdate, ItemCreate, ItemUpdate, StockMovementCreate
 
 
@@ -72,11 +83,50 @@ def delete_item(db: Session, item: Item) -> None:
     has_bom_use = db.scalar(
         select(BomLine.id).where(BomLine.component_item_id == item.id).limit(1)
     ) or db.scalar(select(Bom.id).where(Bom.product_item_id == item.id).limit(1))
+    if has_bom_use:
+        raise HTTPException(status_code=409, detail="BOM bağlantısı olan ürün silinemez; kullanımda değilse pasife alın.")
+
+    has_route_use = db.scalar(
+        select(RouteTemplate.id).where(RouteTemplate.product_item_id == item.id).limit(1)
+    ) or db.scalar(
+        select(RouteTemplateStep.id).where(
+            (RouteTemplateStep.input_item_id == item.id) | (RouteTemplateStep.output_item_id == item.id)
+        ).limit(1)
+    )
+    if has_route_use:
+        raise HTTPException(
+            status_code=409,
+            detail="Bu ürün rota adımlarında kullanılıyor; ilgili rotalardan kaldırılmadan silinemez.",
+        )
+
+    has_work_order_use = db.scalar(
+        select(WorkOrder.id).where(WorkOrder.product_item_id == item.id).limit(1)
+    ) or db.scalar(
+        select(WorkOrderOperation.id).where(
+            (WorkOrderOperation.input_item_id == item.id) | (WorkOrderOperation.output_item_id == item.id)
+        ).limit(1)
+    )
+    if has_work_order_use:
+        raise HTTPException(
+            status_code=409,
+            detail="Bu ürün üretim emirlerinde kullanılıyor; geçmiş kayıtlar nedeniyle silinemez.",
+        )
+
     has_moves = db.scalar(select(StockMove.id).where(StockMove.item_id == item.id).limit(1))
-    if has_bom_use or has_moves or (item.stock_balance and item.stock_balance.on_hand != 0):
-        raise HTTPException(status_code=409, detail="Geçmiş hareketi veya BOM bağlantısı olan ürün silinemez; pasife alın.")
+    if has_moves or (item.stock_balance and item.stock_balance.on_hand != 0):
+        raise HTTPException(
+            status_code=409,
+            detail="Stok hareketi veya mevcut stoğu olan ürün silinemez; kullanımda değilse pasife alın.",
+        )
     db.delete(item)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Ürün başka bir kayıtta kullanıldığı için silinemedi; önce bağlı kayıtları kaldırın.",
+        ) from exc
 
 
 def _audit_bom_line(
@@ -382,11 +432,22 @@ def move_bom_line(db: Session, bom: Bom, line: BomLine, direction: int, actor: s
     db.commit()
 
 
-def delete_bom(db: Session, bom: Bom) -> None:
+def delete_bom(db: Session, bom: Bom, actor: str = "system") -> None:
     if bom.active:
         raise HTTPException(status_code=409, detail="Aktif BOM silinemez; önce pasife alın.")
+    if db.scalar(select(WorkOrder.id).where(WorkOrder.bom_id == bom.id).limit(1)):
+        raise HTTPException(status_code=409, detail="Üretim emrinde kullanılmış BOM silinemez; geçmiş kayıtları korumak için pasife alın.")
+
+    # Preserve a removal audit for every row, including nested components,
+    # before the ORM cascades the complete BOM tree.
+    for line in list(bom.lines):
+        _audit_removed_tree(db, bom, line, actor)
     db.delete(bom)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Bu BOM geçmiş kayıtlarda kullanıldığı için silinemiyor.") from exc
 
 
 def move_stock(db: Session, data: StockMovementCreate) -> StockMove:

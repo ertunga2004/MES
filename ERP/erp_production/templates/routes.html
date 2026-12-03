@@ -44,7 +44,7 @@
           <div class="route-timeline-actions"><a class="button-link secondary" href="/routes/{{ route.id }}/edit">Düzenle</a>{% if not route.active %}<form method="post" action="/routes/{{ route.id }}/activate"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary" type="submit">Etkinleştir</button></form>{% endif %}<form method="post" action="/routes/{{ route.id }}/delete" onsubmit="return confirm('Bu rota sürümü silinsin mi?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">Sil</button></form></div>
         </header>
         <ol class="route-timeline-steps">
-          {% for step in route.steps %}<li class="route-timeline-step">
+          {% for step in route.steps|sort(attribute='seq', reverse=true) %}<li class="route-timeline-step">
             <span class="route-timeline-marker">{{ step.seq }}</span>
             <div class="route-timeline-content"><strong>{{ step.operation.station.code }} · {{ step.operation.name }}</strong>
               <p>{% if step.input_item %}{{ step.input_item.code }} · {{ step.input_qty|qty }} {{ step.input_item.uom }}{% else %}İlk girdi dışarıdan{% endif %} → {{ step.output_item.code }} · {{ step.output_qty|qty }} {{ step.output_item.uom }} <span class="muted">{{ step.output_item.name }}</span></p>

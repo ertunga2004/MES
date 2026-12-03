@@ -5,7 +5,7 @@ import sqlalchemy as sa
 
 
 revision = "0016_station_operation_catalog"
-down_revision = "0015_multi_level_bom"
+down_revision = "0015_release_route"
 branch_labels = None
 depends_on = None
 

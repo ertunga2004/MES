@@ -277,7 +277,6 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
     for bom in boms:
         route = route_by_product.get(bom.product_item_id)
         steps = sorted(route.steps, key=lambda step: step.seq) if route else []
-        first_seq = steps[0].seq if steps else None
         exploded = bom_explosion(bom.lines)
         flow = route_flow_per_unit(steps) if steps else {}
         warnings = bom_route_warnings(exploded, steps, flow)
@@ -286,12 +285,13 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
         route_seqs = {step.seq for step in steps}
         for node in nodes:
             seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
-            if steps and seq not in route_seqs:
-                seq = first_seq
             grouped.setdefault(seq, []).append(node)
         if steps:
             groups = [{"seq": step.seq, "name": f"{step.seq} · {step.operation.name}",
                        "lines": grouped.get(step.seq, [])} for step in steps if grouped.get(step.seq)]
+            unassigned = [node for seq, rows in grouped.items() if seq not in route_seqs for node in rows]
+            if unassigned:
+                groups.append({"seq": None, "name": "Operasyonsuz / hazır gelen kalemler", "lines": unassigned})
         else:
             groups = [{"seq": None, "name": None, "lines": nodes}] if nodes else []
         bom_views.append({"bom": bom, "route": route, "groups": groups, "steps": steps,
@@ -513,7 +513,6 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
     ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.operation)
               .joinedload(StationOperation.station))).unique().one_or_none()
     steps = sorted(route.steps, key=lambda step: step.seq) if route else []
-    first_seq = steps[0].seq if steps else None
     balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
     exploded = bom_explosion(bom.lines)
     flow = route_flow_per_unit(steps) if steps else {}
@@ -529,8 +528,6 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
     route_seqs = {step.seq for step in steps}
     for node in nodes:
         seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
-        if steps and seq not in route_seqs:
-            seq = first_seq
         grouped.setdefault(seq, []).append(node)
     route_names = {step.seq: f"{step.seq} · {step.operation.name}" for step in steps}
     if steps:
@@ -539,6 +536,13 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
             "operation": route_names[step.seq],
             "components": [_bom_tree_api_node(node) for node in grouped.get(step.seq, [])],
         } for step in steps if grouped.get(step.seq)]
+        unassigned = [node for seq, rows in grouped.items() if seq not in route_seqs for node in rows]
+        if unassigned:
+            groups.append({
+                "operation_seq": None,
+                "operation": "Operasyonsuz / hazır gelen kalemler",
+                "components": [_bom_tree_api_node(node) for node in unassigned],
+            })
     else:
         groups = ([{
             "operation_seq": None,
@@ -609,11 +613,11 @@ def api_move_bom_line(bom_id: int, line_id: int, direction: int, request: Reques
 
 
 @api.delete("/boms/{bom_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
-def api_delete_bom(bom_id: int, db: Session = Depends(get_db)) -> Response:
+def api_delete_bom(bom_id: int, request: Request, db: Session = Depends(get_db)) -> Response:
     bom = db.get(Bom, bom_id)
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
-    delete_bom(db, bom)
+    delete_bom(db, bom, current_actor(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -1561,7 +1565,7 @@ def bom_delete_form(
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
     try:
-        delete_bom(db, bom)
+        delete_bom(db, bom, current_actor(request))
     except HTTPException as exc:
         return _render_boms(request, db, str(exc.detail), exc.status_code)
     return RedirectResponse("/boms", status_code=status.HTTP_303_SEE_OTHER)

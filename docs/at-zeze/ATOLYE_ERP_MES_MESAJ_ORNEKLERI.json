@@ -1,0 +1,676 @@
+{
+  "_meta": {
+    "purpose": "Geliştirme ve ortak kabul için sentetik veri",
+    "updated_at": "2026-12-03",
+    "baseline_commit": "fc03f2f",
+    "notice": "current alanı çalışan koddan yakalanmıştır. target alanı önerilen v4 sözleşmesine aittir. Miktar, ürün ve lot kodları eğitim örneğidir.",
+    "baseline_examples_share_same_order": false
+  },
+  "current": {
+    "release_exchange": {
+      "tested_commit": "fc03f2f",
+      "method": "POST",
+      "path": "/api/mes/work-orders/release-route",
+      "request": {
+        "contract_version": "3",
+        "request_id": "d10eb3d9-1370-45ef-84fb-e4bcf9700f6d",
+        "command": "RELEASE_ROUTE",
+        "issued_at": "2026-12-03T20:07:48.990933Z",
+        "work_order_no": "WO-2026-F316AD3B",
+        "product_code": "KUTU-MAVI",
+        "product_color": "blue",
+        "target_qty": 1,
+        "unit": "adet",
+        "operations": [
+          {
+            "operation_seq": 10,
+            "mes_job_id": "ERP-41C652EA02A041F9B3CDCA552F508D3A",
+            "work_center_code": "GIYOTIN-01",
+            "station_code": "giyotin",
+            "target_qty": 2,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "BANT-KESILMIS"
+          },
+          {
+            "operation_seq": 20,
+            "mes_job_id": "ERP-AE827736BDDA4C4D99CD7B2C9D006D47",
+            "work_center_code": "BANTLAMA-01",
+            "station_code": "bantlama",
+            "target_qty": 1,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 30,
+            "mes_job_id": "ERP-E0E44FBD0BD048609D0BE659F5B5680B",
+            "work_center_code": "KONVEYOR-01",
+            "station_code": "konveyor",
+            "target_qty": 1,
+            "unit": "adet",
+            "step_type": "PASS_THROUGH",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 40,
+            "mes_job_id": "ERP-28CD7DAFDE1E4F9F961BF242EB8051CA",
+            "work_center_code": "PAKETLEME-01",
+            "station_code": "paketleme",
+            "target_qty": 1,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-MAVI"
+          }
+        ]
+      },
+      "response_status": 200,
+      "response": {
+        "contract_version": "3",
+        "request_id": "d10eb3d9-1370-45ef-84fb-e4bcf9700f6d",
+        "result": "APPLIED",
+        "work_order_no": "WO-2026-F316AD3B",
+        "work_order_state": "RELEASED",
+        "applied_at_utc": "2026-12-03T20:07:49.601064Z"
+      },
+      "identical_retry": true
+    },
+    "outbound_events": {
+      "capture_method": "mock HTTP transport",
+      "method": "POST",
+      "path": "/api/mes/events",
+      "events": [
+        {
+          "contract_version": "2",
+          "source_event_id": "giyotin:manual:cut-1",
+          "mes_job_id": "WO-2026-000123-GIYOTIN",
+          "event_type": "PROGRESS",
+          "occurred_at_utc": "2026-12-03T20:08:05.160309Z",
+          "work_order_no": "WO-2026-000123",
+          "operation_seq": 1,
+          "work_center_code": "GIYOTIN-01",
+          "unit": "adet",
+          "payload": {
+            "completed_qty_total": 1
+          }
+        },
+        {
+          "contract_version": "2",
+          "source_event_id": "giyotin:manual:cut-2",
+          "mes_job_id": "WO-2026-000123-GIYOTIN",
+          "event_type": "TARGET_REACHED",
+          "occurred_at_utc": "2026-12-03T20:08:05.160309Z",
+          "work_order_no": "WO-2026-000123",
+          "operation_seq": 1,
+          "work_center_code": "GIYOTIN-01",
+          "unit": "adet",
+          "payload": {
+            "completed_qty_total": 2
+          }
+        }
+      ]
+    }
+  },
+  "target": {
+    "version": "4",
+    "sample_bom": {
+      "BANT-HAM_per_cut_tape": "0.10",
+      "BANT-KESILMIS_per_coated_box": "2",
+      "KUTU-BOS_per_coated_box": "1"
+    },
+    "normal": {
+      "status": "proposed_sample",
+      "release": {
+        "contract_version": "4",
+        "request_id": "00000000-0000-4000-8000-000000000101",
+        "command": "RELEASE_ROUTE",
+        "issued_at": "2026-12-04T08:00:00Z",
+        "work_order_no": "TEST-NORMAL",
+        "product_code": "KUTU-MAVI",
+        "product_color": "blue",
+        "target_qty": 3,
+        "unit": "adet",
+        "route_revision": 1,
+        "bom_revision": 1,
+        "priority": 10,
+        "priority_revision": 1,
+        "operations": [
+          {
+            "operation_seq": 10,
+            "mes_job_id": "TEST-NORMAL-GIYOTIN",
+            "work_center_code": "GIYOTIN-01",
+            "station_code": "giyotin",
+            "target_qty": 6,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "BANT-KESILMIS"
+          },
+          {
+            "operation_seq": 20,
+            "mes_job_id": "TEST-NORMAL-BANTLAMA",
+            "work_center_code": "BANTLAMA-01",
+            "station_code": "bantlama",
+            "target_qty": 3,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 30,
+            "mes_job_id": "TEST-NORMAL-KONVEYOR",
+            "work_center_code": "KONVEYOR-01",
+            "station_code": "konveyor",
+            "target_qty": 3,
+            "unit": "adet",
+            "step_type": "PASS_THROUGH",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 40,
+            "mes_job_id": "TEST-NORMAL-PAKETLEME",
+            "work_center_code": "PAKETLEME-01",
+            "station_code": "paketleme",
+            "target_qty": 3,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-MAVI"
+          }
+        ]
+      },
+      "release_response": {
+        "contract_version": "4",
+        "request_id": "00000000-0000-4000-8000-000000000101",
+        "result": "APPLIED",
+        "work_order_no": "TEST-NORMAL",
+        "work_order_state": "RELEASED",
+        "applied_at_utc": "2026-12-04T08:00:00Z"
+      },
+      "progress": {
+        "contract_version": "4",
+        "source_event_id": "evt-normal-op1-progress",
+        "work_order_no": "TEST-NORMAL",
+        "occurred_at_utc": "2026-12-04T08:00:00Z",
+        "event_type": "PROGRESS",
+        "mes_job_id": "TEST-NORMAL-GIYOTIN",
+        "operation_seq": 10,
+        "work_center_code": "GIYOTIN-01",
+        "unit": "adet",
+        "payload": {
+          "good_qty": 2,
+          "scrap_qty": 0
+        }
+      },
+      "operation_closures": [
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-normal-op1-closed",
+          "work_order_no": "TEST-NORMAL",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-NORMAL-GIYOTIN",
+          "operation_seq": 10,
+          "work_center_code": "GIYOTIN-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 6,
+            "scrap_qty": 0,
+            "inputs": [
+              {
+                "item_code": "BANT-HAM",
+                "lot_id": "TEST-RULO",
+                "quantity": "0.60",
+                "unit": "rulo"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "BANT-KESILMIS",
+                "lot_id": "NORMAL-KESIM",
+                "quantity": "6",
+                "unit": "adet"
+              }
+            ]
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-normal-op2-closed",
+          "work_order_no": "TEST-NORMAL",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-NORMAL-BANTLAMA",
+          "operation_seq": 20,
+          "work_center_code": "BANTLAMA-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 3,
+            "scrap_qty": 0,
+            "inputs": [
+              {
+                "item_code": "BANT-KESILMIS",
+                "lot_id": "NORMAL-KESIM",
+                "quantity": "6",
+                "unit": "adet",
+                "source_mes_job_id": "TEST-NORMAL-GIYOTIN"
+              },
+              {
+                "item_code": "KUTU-BOS",
+                "lot_id": "TEST-BOS",
+                "quantity": "3",
+                "unit": "adet"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "KUTU-BANTLI",
+                "lot_id": "NORMAL-BANTLI",
+                "quantity": "3",
+                "unit": "adet"
+              }
+            ]
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-normal-op3-closed",
+          "work_order_no": "TEST-NORMAL",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-NORMAL-KONVEYOR",
+          "operation_seq": 30,
+          "work_center_code": "KONVEYOR-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 3,
+            "scrap_qty": 0,
+            "inputs": [],
+            "outputs": [],
+            "transfer": {
+              "source_station": "konveyor",
+              "destination_station": "paketleme",
+              "item_code": "KUTU-BANTLI",
+              "lot_id": "NORMAL-BANTLI",
+              "quantity": "3",
+              "unit": "adet",
+              "source_mes_job_id": "TEST-NORMAL-BANTLAMA"
+            }
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-normal-op4-closed",
+          "work_order_no": "TEST-NORMAL",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-NORMAL-PAKETLEME",
+          "operation_seq": 40,
+          "work_center_code": "PAKETLEME-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 3,
+            "scrap_qty": 0,
+            "inputs": [
+              {
+                "item_code": "KUTU-BANTLI",
+                "lot_id": "NORMAL-BANTLI",
+                "quantity": "3",
+                "unit": "adet",
+                "source_mes_job_id": "TEST-NORMAL-BANTLAMA"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "KUTU-MAVI",
+                "lot_id": "NORMAL-MAMUL",
+                "quantity": "3",
+                "unit": "adet"
+              }
+            ]
+          }
+        }
+      ],
+      "order_closure": {
+        "contract_version": "4",
+        "source_event_id": "evt-normal-order-closed",
+        "work_order_no": "TEST-NORMAL",
+        "occurred_at_utc": "2026-12-04T08:00:00Z",
+        "event_type": "ORDER_CLOSED",
+        "payload": {
+          "outcome": "CLOSED_FULL",
+          "target_qty": 3,
+          "good_qty": 3,
+          "scrap_qty": 0,
+          "missing_qty": 0,
+          "unit": "adet",
+          "operation_close_ids": [
+            "evt-normal-op1-closed",
+            "evt-normal-op2-closed",
+            "evt-normal-op3-closed",
+            "evt-normal-op4-closed"
+          ]
+        }
+      },
+      "expected": {
+        "progress_ledger_entries": 0,
+        "station_ledger_entry_counts": [
+          2,
+          3,
+          0,
+          2
+        ],
+        "fg_stock_delta": "3",
+        "shortage_qty": 0,
+        "manager_replenishment_notice": false,
+        "automatic_new_erp_order": false
+      }
+    },
+    "short": {
+      "status": "proposed_sample",
+      "release": {
+        "contract_version": "4",
+        "request_id": "00000000-0000-4000-8000-000000000102",
+        "command": "RELEASE_ROUTE",
+        "issued_at": "2026-12-04T08:00:00Z",
+        "work_order_no": "TEST-HURDA",
+        "product_code": "KUTU-MAVI",
+        "product_color": "blue",
+        "target_qty": 10,
+        "unit": "adet",
+        "route_revision": 1,
+        "bom_revision": 1,
+        "priority": 10,
+        "priority_revision": 1,
+        "operations": [
+          {
+            "operation_seq": 10,
+            "mes_job_id": "TEST-HURDA-GIYOTIN",
+            "work_center_code": "GIYOTIN-01",
+            "station_code": "giyotin",
+            "target_qty": 20,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "BANT-KESILMIS"
+          },
+          {
+            "operation_seq": 20,
+            "mes_job_id": "TEST-HURDA-BANTLAMA",
+            "work_center_code": "BANTLAMA-01",
+            "station_code": "bantlama",
+            "target_qty": 10,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 30,
+            "mes_job_id": "TEST-HURDA-KONVEYOR",
+            "work_center_code": "KONVEYOR-01",
+            "station_code": "konveyor",
+            "target_qty": 10,
+            "unit": "adet",
+            "step_type": "PASS_THROUGH",
+            "output_item_code": "KUTU-BANTLI"
+          },
+          {
+            "operation_seq": 40,
+            "mes_job_id": "TEST-HURDA-PAKETLEME",
+            "work_center_code": "PAKETLEME-01",
+            "station_code": "paketleme",
+            "target_qty": 10,
+            "unit": "adet",
+            "step_type": "TRANSFORM",
+            "output_item_code": "KUTU-MAVI"
+          }
+        ]
+      },
+      "release_response": {
+        "contract_version": "4",
+        "request_id": "00000000-0000-4000-8000-000000000102",
+        "result": "APPLIED",
+        "work_order_no": "TEST-HURDA",
+        "work_order_state": "RELEASED",
+        "applied_at_utc": "2026-12-04T08:00:00Z"
+      },
+      "progress": {
+        "contract_version": "4",
+        "source_event_id": "evt-hurda-op1-progress",
+        "work_order_no": "TEST-HURDA",
+        "occurred_at_utc": "2026-12-04T08:00:00Z",
+        "event_type": "PROGRESS",
+        "mes_job_id": "TEST-HURDA-GIYOTIN",
+        "operation_seq": 10,
+        "work_center_code": "GIYOTIN-01",
+        "unit": "adet",
+        "payload": {
+          "good_qty": 2,
+          "scrap_qty": 0
+        }
+      },
+      "operation_closures": [
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-hurda-op1-closed",
+          "work_order_no": "TEST-HURDA",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-HURDA-GIYOTIN",
+          "operation_seq": 10,
+          "work_center_code": "GIYOTIN-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 20,
+            "scrap_qty": 0,
+            "inputs": [
+              {
+                "item_code": "BANT-HAM",
+                "lot_id": "TEST-RULO",
+                "quantity": "2.00",
+                "unit": "rulo"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "BANT-KESILMIS",
+                "lot_id": "HURDA-KESIM",
+                "quantity": "20",
+                "unit": "adet"
+              }
+            ]
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-hurda-op2-closed",
+          "work_order_no": "TEST-HURDA",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-HURDA-BANTLAMA",
+          "operation_seq": 20,
+          "work_center_code": "BANTLAMA-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 10,
+            "scrap_qty": 0,
+            "inputs": [
+              {
+                "item_code": "BANT-KESILMIS",
+                "lot_id": "HURDA-KESIM",
+                "quantity": "20",
+                "unit": "adet",
+                "source_mes_job_id": "TEST-HURDA-GIYOTIN"
+              },
+              {
+                "item_code": "KUTU-BOS",
+                "lot_id": "TEST-BOS",
+                "quantity": "10",
+                "unit": "adet"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "KUTU-BANTLI",
+                "lot_id": "HURDA-BANTLI",
+                "quantity": "10",
+                "unit": "adet"
+              }
+            ]
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-hurda-op3-closed",
+          "work_order_no": "TEST-HURDA",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-HURDA-KONVEYOR",
+          "operation_seq": 30,
+          "work_center_code": "KONVEYOR-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_FULL",
+            "good_qty": 10,
+            "scrap_qty": 0,
+            "inputs": [],
+            "outputs": [],
+            "transfer": {
+              "source_station": "konveyor",
+              "destination_station": "paketleme",
+              "item_code": "KUTU-BANTLI",
+              "lot_id": "HURDA-BANTLI",
+              "quantity": "10",
+              "unit": "adet",
+              "source_mes_job_id": "TEST-HURDA-BANTLAMA"
+            }
+          }
+        },
+        {
+          "contract_version": "4",
+          "source_event_id": "evt-hurda-op4-closed",
+          "work_order_no": "TEST-HURDA",
+          "occurred_at_utc": "2026-12-04T08:00:00Z",
+          "event_type": "OPERATION_CLOSED",
+          "mes_job_id": "TEST-HURDA-PAKETLEME",
+          "operation_seq": 40,
+          "work_center_code": "PAKETLEME-01",
+          "unit": "adet",
+          "payload": {
+            "outcome": "CLOSED_SHORT",
+            "good_qty": 9,
+            "scrap_qty": 1,
+            "inputs": [
+              {
+                "item_code": "KUTU-BANTLI",
+                "lot_id": "HURDA-BANTLI",
+                "quantity": "10",
+                "unit": "adet",
+                "source_mes_job_id": "TEST-HURDA-BANTLAMA"
+              }
+            ],
+            "outputs": [
+              {
+                "item_code": "KUTU-MAVI",
+                "lot_id": "HURDA-MAMUL",
+                "quantity": "9",
+                "unit": "adet"
+              }
+            ],
+            "reason_code": "SCRAP",
+            "scrap_details": [
+              {
+                "item_code": "KUTU-BANTLI",
+                "lot_id": "HURDA-BANTLI",
+                "quantity": "1",
+                "unit": "adet",
+                "reason_code": "PACKAGE_DAMAGE"
+              }
+            ]
+          }
+        }
+      ],
+      "order_closure": {
+        "contract_version": "4",
+        "source_event_id": "evt-hurda-order-closed",
+        "work_order_no": "TEST-HURDA",
+        "occurred_at_utc": "2026-12-04T08:00:00Z",
+        "event_type": "ORDER_CLOSED",
+        "payload": {
+          "outcome": "CLOSED_SHORT",
+          "target_qty": 10,
+          "good_qty": 9,
+          "scrap_qty": 1,
+          "missing_qty": 1,
+          "unit": "adet",
+          "operation_close_ids": [
+            "evt-hurda-op1-closed",
+            "evt-hurda-op2-closed",
+            "evt-hurda-op3-closed",
+            "evt-hurda-op4-closed"
+          ],
+          "reason_code": "SCRAP"
+        }
+      },
+      "expected": {
+        "progress_ledger_entries": 0,
+        "station_ledger_entry_counts": [
+          2,
+          3,
+          0,
+          2
+        ],
+        "fg_stock_delta": "9",
+        "shortage_qty": 1,
+        "manager_replenishment_notice": true,
+        "automatic_new_erp_order": false
+      }
+    },
+    "priority_update": {
+      "contract_version": "4",
+      "request_id": "00000000-0000-4000-8000-000000000201",
+      "command": "UPDATE_PRIORITY",
+      "issued_at": "2026-12-04T08:00:00Z",
+      "work_order_no": "TEST-NORMAL",
+      "priority": 5,
+      "priority_revision": 2
+    },
+    "acceptance": {
+      "early_transfer_mode": {
+        "mode": "AS_AVAILABLE",
+        "accepted_tapes": 2,
+        "blank_boxes_ready": 1,
+        "cutting_order_closed": false,
+        "bantlama_ready": true
+      },
+      "batch_transfer_mode": {
+        "mode": "AFTER_BATCH_CLOSE",
+        "accepted_tapes": 2,
+        "blank_boxes_ready": 1,
+        "cutting_order_closed": false,
+        "bantlama_ready": false
+      },
+      "out_of_order_closure": {
+        "first_delivered": "evt-normal-op2-closed",
+        "then_delivered": "evt-normal-op1-closed",
+        "first_http_status": 202,
+        "first_response": {
+          "source_event_id": "evt-normal-op2-closed",
+          "result": "RECORDED",
+          "posting_state": "PENDING_DEPENDENCY"
+        },
+        "final_posting_state": "APPLIED",
+        "expected_bantlama_ledger_entries": 3
+      },
+      "duplicate_closure": {
+        "resent_event_id": "evt-normal-op4-closed",
+        "http_status": 200,
+        "result": "DUPLICATE",
+        "additional_ledger_entries": 0
+      }
+    }
+  }
+}

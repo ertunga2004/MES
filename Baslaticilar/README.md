@@ -41,7 +41,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Baslaticilar\ps1\Start
 
 `Atolye MES.cmd`, bu PC’de ana paneli açar. Tabletleri ana paneldeki **İstasyonlar** sekmesinin bağlantılarından açabilirsin. Paneller giriş bilgisi istemeden açılır. Pencere kapanınca sunucu da kapanır. Kontrollü kapatmak için `Ctrl+C` kullan.
 
-Bu PC’de `Atolye MES.cmd --test-mqtt`, yerel broker ve sahte ESP32/Mega ile Konveyör Başlat/Durdur denemesini `http://127.0.0.1:18880/monitoring` adresinde açar. Deneme oturumu ayrı iş emri ve vardiya kayıtları kullanır.
+### Yapay MQTT ile konveyör testi
+
+Windows'ta Python 3.13 ile, depoyu indirdikten sonra depo kökünde CMD'den bir kez kurun:
+
+```cmd
+py -3.13 -m venv .local\conveyor-mqtt-venv
+.local\conveyor-mqtt-venv\Scripts\python.exe -m pip install -r mes_web\requirements-conveyor-mqtt.txt
+```
+
+Testi açmak için:
+
+```cmd
+call "Baslaticilar\Atolye MES.cmd" --test-mqtt
+```
+
+[Çalışan İzleme](http://127.0.0.1:18880/monitoring) açılır. Konveyör kartından **Başlat** ve **Durdur** komutlarını deneyin. Yerel broker ve sahte ESP32/Mega, örnek iş emri ve vardiya ile birlikte başlar. Oturum kayıtları `.local` altında tutulur. Kapatmak için CMD'de `Ctrl+C` kullanın.
 
 İş Emirleri’nden yerel bir dört istasyon emri oluşturulabilir. Üretim kioskundaki vardiyayı açıp emri etkinleştirin. Malzeme girişi, gözlenen kesim, bantlama ve paketleme kayıtlarını ilgili kioskta girin. Fiziksel konveyör kontrolü yapılandırılmadığında konveyör kiosku, Paketleme’ye teslim edilen kutu için gözlenen renk ve gerekçeyle operatör teslim kaydı alır. Yerel emrin koli kapanışında FERP dosyası hazırlanır. ERP’den gelen emirler mevcut HTTP gönderim kuyruğunu kullanır.
 

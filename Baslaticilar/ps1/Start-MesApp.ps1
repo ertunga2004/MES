@@ -4,7 +4,8 @@ param(
     [switch]$ListApps,
     [switch]$PrintCommand,
     [switch]$OpenBrowser,
-    [switch]$WorkshopPc
+    [switch]$WorkshopPc,
+    [switch]$ConveyorTest
 )
 
 Set-StrictMode -Version Latest
@@ -286,6 +287,17 @@ if ($WorkshopPc) {
     $openUrls = @("$url/")
     $urlHints = @("Atolye ana paneli: $url/", "Istasyonlar: $url/?tab=stations")
 }
+if ($ConveyorTest) {
+    if ($App -ne 'mes_web' -or -not $WorkshopPc) { throw "ConveyorTest sadece Atolye MES icin kullanilabilir." }
+    $entry = "mes_web.conveyor_mqtt_preview"
+    $requirements = Join-Path $repoRoot "mes_web\requirements-conveyor-mqtt.txt"
+    $url = "http://127.0.0.1:18880/monitoring"
+    $urlHints = @()
+    $openUrls = @()
+    $envMap = @{}
+    $config.Args = @()
+    if (-not $OpenBrowser) { $config.Args += "--no-browser" }
+}
 $bindHost = if ($envMap.Contains("MES_WEB_HOST")) { [string]$envMap["MES_WEB_HOST"] } else { "" }
 $bindPort = if ($envMap.Contains("MES_WEB_PORT")) { [string]$envMap["MES_WEB_PORT"] } else { "" }
 $bindAddress = if ($bindHost -and $bindPort) { "{0}:{1}" -f $bindHost, $bindPort } else { "" }
@@ -310,8 +322,14 @@ $python = $null
 $commandArgs = @()
 
 if ($entryKind -ne "sync_only") {
-    $python = Resolve-PythonCommand -WorkingDir $workingDir
+    $testPython = Join-Path $repoRoot ".local\conveyor-mqtt-venv\Scripts\python.exe"
+    if ($ConveyorTest -and (Test-Path -LiteralPath $testPython)) {
+        $python = @{ Exe = $testPython; Prefix = @() }
+    } else {
+        $python = Resolve-PythonCommand -WorkingDir $workingDir
+    }
     $commandArgs += $python.Prefix
+    if ($ConveyorTest) { $commandArgs += "-B" }
 
     switch ($entryKind) {
         "module" {
@@ -393,7 +411,7 @@ try {
     foreach ($key in $envMap.Keys) {
         [System.Environment]::SetEnvironmentVariable($key, [string]$envMap[$key], "Process")
     }
-    if ($OpenBrowser) {
+    if ($OpenBrowser -and $healthUrl -and $openUrls.Count -gt 0) {
         Start-BrowserOpenWhenReady -HealthUrl $healthUrl -Urls $openUrls
     }
     & $python.Exe @commandArgs

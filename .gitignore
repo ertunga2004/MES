@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 
 # Local scratch files
+/.local/
 _css_dump.txt
 _current_css.txt
 _node_red_current_summary.json

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ERP Üretim{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/app.css?v=20261129-stations-routes">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261203-bom-operation-column">
 </head>
 <body>
   <header class="topbar">
@@ -23,7 +23,7 @@
     <a href="/imports" data-page="/imports">Excel aktarım</a>
   </nav>
   <main class="app-main">
-    <nav class="page-navigation" aria-label="Sayfa gezinmesi">
+    <nav class="page-navigation" aria-label="Sayfa gezinmesi" {% if request.url.path == '/boms' %}hidden{% endif %}>
       <a id="previous-page" class="nav-previous" href="/" aria-label="Önceki sayfa">
         <span class="nav-arrow" aria-hidden="true">←</span>
         <span class="nav-copy"><span class="nav-caption">Önceki sayfa</span><span class="nav-title">Başlangıç</span></span>

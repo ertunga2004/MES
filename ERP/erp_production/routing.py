@@ -10,14 +10,16 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from erp_production.bom import bom_explosion
 from erp_production.models import (
     Item, MesOutbox, OperationScrap, RouteTemplate, RouteTemplateStep,
-    Station, StockBalance, StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation,
+    Station, StationOperation, StockBalance, StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation,
 )
-from erp_production.schemas import RouteTemplateCreate, StationCreate, StationUpdate
+from erp_production.schemas import (
+    RouteTemplateCreate, StationCreate, StationOperationCreate, StationOperationUpdate, StationUpdate,
+)
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,13 @@ def route_flow_per_unit(steps: list) -> dict[int, RouteFlowPerUnit]:
 
 
 def station_query():
-    return select(Station).order_by(Station.code)
+    return select(Station).options(selectinload(Station.operations)).order_by(Station.code)
+
+
+def station_operation_query():
+    return select(StationOperation).options(joinedload(StationOperation.station)).order_by(
+        StationOperation.name
+    )
 
 
 def create_station(db: Session, data: StationCreate) -> Station:
@@ -81,6 +89,52 @@ def create_station(db: Session, data: StationCreate) -> Station:
         raise HTTPException(status_code=409, detail="İstasyon kodu veya MES anahtarı zaten kayıtlı.") from exc
     db.refresh(row)
     return row
+
+
+def create_station_operation(db: Session, station: Station, data: StationOperationCreate) -> StationOperation:
+    row = StationOperation(station_id=station.id, name=data.name, active=True)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Bu operasyon adı başka bir istasyonda kullanılıyor.") from exc
+    return db.scalars(station_operation_query().where(StationOperation.id == row.id)).one()
+
+
+def update_station_operation(db: Session, row: StationOperation, data: StationOperationUpdate) -> StationOperation:
+    values = data.model_dump(exclude_unset=True)
+    if any(value is None for value in values.values()):
+        raise HTTPException(status_code=422, detail="Operasyon alanları null bırakılamaz.")
+    for key, value in values.items():
+        setattr(row, key, value)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Bu operasyon adı başka bir istasyonda kullanılıyor.") from exc
+    return db.scalars(station_operation_query().where(StationOperation.id == row.id)).one()
+
+
+def delete_station_operation(db: Session, row: StationOperation) -> None:
+    route_step_id = db.scalar(
+        select(RouteTemplateStep.id).where(RouteTemplateStep.operation_id == row.id).limit(1)
+    )
+    if route_step_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Bu operasyon ürün rotasında kullanıldığı için silinemez. Önce rotadaki kullanımı kaldırın.",
+        )
+
+    db.delete(row)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Bu operasyon ürün rotasında kullanıldığı için silinemez. Önce rotadaki kullanımı kaldırın.",
+        ) from exc
 
 
 def update_station(db: Session, row: Station, data: StationUpdate) -> Station:
@@ -105,7 +159,7 @@ def update_station(db: Session, row: Station, data: StationUpdate) -> Station:
 def route_query():
     return select(RouteTemplate).options(
         joinedload(RouteTemplate.product),
-        joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.station),
+        joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.operation).joinedload(StationOperation.station),
         joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.input_item),
         joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.output_item),
     )
@@ -120,11 +174,17 @@ def validate_route(db: Session, product_item_id: int, steps: list) -> None:
     ordered = sorted(steps, key=lambda step: step.seq)
     if [step.seq for step in ordered] != [10 * (index + 1) for index in range(len(ordered))]:
         raise HTTPException(status_code=422, detail="Rota adım sıraları 10, 20, 30 biçiminde artmalıdır.")
+    operation_ids = [step.operation_id for step in ordered]
+    if len(operation_ids) != len(set(operation_ids)):
+        raise HTTPException(status_code=422, detail="Aynı operasyon rotada birden fazla kez kullanılamaz.")
     previous_output_id = None
     for index, step in enumerate(ordered):
-        station = db.get(Station, step.station_id)
+        operation = db.get(StationOperation, step.operation_id)
+        station = db.get(Station, operation.station_id) if operation else None
         output_item = db.get(Item, step.output_item_id)
         input_item = db.get(Item, step.input_item_id) if step.input_item_id else None
+        if operation is None or not operation.active:
+            raise HTTPException(status_code=422, detail=f"{step.seq}. adımın operasyonu aktif olmalıdır.")
         if station is None or not station.active:
             raise HTTPException(status_code=422, detail=f"{step.seq}. adımın istasyonu aktif olmalıdır.")
         if output_item is None or not output_item.active:
@@ -191,15 +251,17 @@ def delete_route_template(db: Session, template: RouteTemplate) -> None:
         raise HTTPException(status_code=409, detail="Rota şablonu kullanımda olduğu için silinemedi.") from exc
 
 
-def snapshot_operations(db: Session, order: WorkOrder, template: RouteTemplate | None = None) -> list[WorkOrderOperation]:
+def snapshot_operations(
+    db: Session, order: WorkOrder, template: RouteTemplate | None = None,
+    operation_id: int | None = None,
+) -> list[WorkOrderOperation]:
     if template is None:
-        legacy_station = db.get(Station, order.station_id)
-        if legacy_station is None:
-            raise HTTPException(status_code=422, detail="Üretim emri için istasyon bulunamadı.")
-        # Legacy one-step orders keep their old MES identifier and finished-item behaviour.
+        catalog_operation = db.get(StationOperation, operation_id) if operation_id else None
+        if catalog_operation is None or not catalog_operation.active or not catalog_operation.station.active:
+            raise HTTPException(status_code=422, detail="Tek operasyonlu iş emri aktif katalog operasyonu gerektirir.")
         operation = WorkOrderOperation(
-            work_order_id=order.id, seq=10, station_id=legacy_station.id,
-            operation_name=legacy_station.default_operation_name or f"{legacy_station.name} işlemi"[:80],
+            work_order_id=order.id, seq=10, station_id=catalog_operation.station_id,
+            operation_name=catalog_operation.name,
             instructions=None,
             step_type="TRANSFORM", input_item_id=None, output_item_id=order.product_item_id,
             input_qty_per_output=Decimal("1"), mes_job_id=order.mes_job_id,
@@ -223,7 +285,7 @@ def snapshot_operations(db: Session, order: WorkOrder, template: RouteTemplate |
         mes_job_id = f"TEST-{op_uuid}" if order.mes_job_id.startswith("TEST-") else f"ERP-{op_uuid}"
         operation = WorkOrderOperation(
             work_order_id=order.id, route_template_step_id=step.id, seq=step.seq,
-            station_id=step.station_id, operation_name=step.operation_name, instructions=step.instructions,
+            station_id=step.operation.station_id, operation_name=step.operation.name, instructions=step.instructions,
             step_type=step.step_type,
             input_item_id=step.input_item_id, output_item_id=step.output_item_id,
             input_qty_per_output=step.input_qty_per_output, mes_job_id=mes_job_id,
@@ -254,7 +316,7 @@ def operation_read(operation: WorkOrderOperation) -> dict:
     }
 
 
-def operation_query():
+def work_order_operation_query():
     return select(WorkOrderOperation).options(
         joinedload(WorkOrderOperation.station),
         joinedload(WorkOrderOperation.input_item),
@@ -265,7 +327,7 @@ def operation_query():
 def release_operation(db: Session, operation_id: int, expected_version: int, actor: str) -> MesOutbox:
     from erp_production.pilot_route import pilot_error, uses_pilot_route
 
-    operation = db.scalars(operation_query().where(WorkOrderOperation.id == operation_id)).unique().one_or_none()
+    operation = db.scalars(work_order_operation_query().where(WorkOrderOperation.id == operation_id)).unique().one_or_none()
     if operation is None:
         raise HTTPException(status_code=404, detail="Operasyon bulunamadı.")
     order = db.get(WorkOrder, operation.work_order_id)
@@ -339,7 +401,7 @@ def release_operation(db: Session, operation_id: int, expected_version: int, act
 
 
 def record_operation_scrap(db: Session, operation_id: int, qty: int, reason: str, actor: str, request_id: str) -> WorkOrderOperation:
-    operation = db.scalars(operation_query().where(WorkOrderOperation.id == operation_id)).unique().one_or_none()
+    operation = db.scalars(work_order_operation_query().where(WorkOrderOperation.id == operation_id)).unique().one_or_none()
     if operation is None:
         raise HTTPException(status_code=404, detail="Operasyon bulunamadı.")
     prior = db.scalar(select(OperationScrap).where(OperationScrap.request_id == request_id))

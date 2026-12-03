@@ -19,9 +19,9 @@ from erp_production.config import PROJECT_ROOT
 from erp_production.db import get_db
 from erp_production.models import ImportBatch, Item, StockBalance, WorkOrder
 from erp_production.schemas import ItemCreate
-from erp_production.security import csrf_token, require_ui_authenticated, validate_csrf
+from erp_production.security import csrf_token, current_actor, validate_csrf
 
-router = APIRouter(dependencies=[Depends(require_ui_authenticated)])
+router = APIRouter()
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "erp_production" / "templates"))
 ITEM_HEADERS = ("code", "name", "uom", "item_type")
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -109,7 +109,7 @@ async def preview_item_import(request: Request, file: UploadFile = File(...),
             detail = "; ".join(error["msg"] for error in exc.errors()) if isinstance(exc, ValidationError) else str(exc)
             errors.append({"row": str(row_number), "message": detail})
     batch = ImportBatch(token=str(uuid4()), entity="items", rows=valid, errors=errors,
-                        status="PREVIEW", actor=request.session.get("username", "local-user"))
+                        status="PREVIEW", actor=current_actor())
     db.add(batch)
     db.commit()
     db.refresh(batch)

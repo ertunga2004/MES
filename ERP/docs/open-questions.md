@@ -1,7 +1,9 @@
 # Açık sorular ve varsayımlar
 
 - [x] Uygulama ve veritabanı adlandırması MES ile aynı kapsamda `Station` / `station_id` / `stations` olarak değiştirildi. MES protokolündeki `work_center_code` alanı geriye uyumluluk için korunur; MES anahtarı `mes_station_key` olarak kalır.
-- [x] Yeni rota adımlarının `operation_name` alanı zorunludur; talimatlar isteğe bağlıdır. Eski kayıtlar istasyon adı + “işlemi” ile doldurulur.
+- [x] Önceki karar: rota adımları serbest `operation_name` tutuyordu. 2026-11-30 tarihli İstasyona Bağlı Operasyon Kataloğu tasarımıyla bu alan kaldırıldı; rota operasyonu `operation_id` ile seçilir ve istasyon katalogdan türetilir.
+- [x] Operasyon adları sistem genelinde benzersizdir. Bir operasyona yalnızca tek istasyon bağlanır; aynı operasyon aynı rota içinde yinelenemez.
+- [x] BOM operasyon seçimlerinde rota adımı sırası (`operation_seq`) korunur ve seçenek etiketi gerçek operasyon adını gösterir.
 - [x] Arayüzde konveyör istasyonu seçildiğinde `PASS_THROUGH` varsayılanı gelir; kullanıcı adım türünü değiştirebilir.
 - [x] Eski `/api/v1/work-centers` yolu kaldırıldı. API tüketicileri `/api/v1/stations` yoluna geçmelidir.
 

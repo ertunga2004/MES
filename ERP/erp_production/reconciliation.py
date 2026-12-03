@@ -162,3 +162,4 @@ def reconcile_open_work_orders(gateway: MesGateway | None = None) -> None:
                 reconcile_work_order(db, order, version, "reconciliation-worker", gateway)
             except Exception:
                 db.rollback()
+

@@ -20,9 +20,9 @@ from erp_production.db import get_db
 from erp_production.mes_events import parse_event_payload, process_event, verify_event_signature_values
 from erp_production.mes_gateway import mock_mes_gateway
 from erp_production.models import MesOutbox, WorkOrder
-from erp_production.security import csrf_token, require_ui_authenticated, validate_csrf
+from erp_production.security import csrf_token, validate_csrf
 
-router = APIRouter(dependencies=[Depends(require_ui_authenticated)])
+router = APIRouter()
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "erp_production" / "templates"))
 
 

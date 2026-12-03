@@ -31,8 +31,8 @@ from erp_production.inventory import (
     update_item,
 )
 from erp_production.models import (Bom, BomLine, Item, MesInbox, MesOutbox, MesReconciliation,
-    RouteTemplate, RouteTemplateStep, Station, StationSnapshot, StockBalance, StockMove, WorkOrder,
-    WorkOrderOperation)
+    RouteTemplate, RouteTemplateStep, Station, StationOperation, StationSnapshot, StockBalance, StockMove,
+    WorkOrder, WorkOrderOperation)
 from erp_production.schemas import (
     BomCreate,
     BomLineInput,
@@ -56,6 +56,9 @@ from erp_production.schemas import (
     MesReconciliationRequest,
     StationCreate,
     StationRead,
+    StationOperationCreate,
+    StationOperationRead,
+    StationOperationUpdate,
     StationUpdate,
     RouteTemplateCreate,
     RouteTemplateRead,
@@ -63,7 +66,7 @@ from erp_production.schemas import (
     OperationScrapCreate,
     WorkOrderOperationRead,
 )
-from erp_production.security import csrf_token, current_actor, require_authenticated, require_ui_authenticated, validate_csrf
+from erp_production.security import csrf_token, current_actor, validate_csrf
 from erp_production.quantities import QuantityInput, parse_quantity, register_qty_filter
 from erp_production.work_orders import (
     cancel_work_order,
@@ -81,13 +84,14 @@ from erp_production.outbox import request_close, request_pause, request_release,
 from erp_production.pilot_route import uses_pilot_route
 from erp_production.reconciliation import list_reconciliations, reconcile_work_order
 from erp_production.routing import (
-    activate_route_template, station_query, create_route_template, create_station, delete_route_template,
-    operation_query, operation_read, release_operation, route_flow_per_unit, route_query, update_station,
-    record_operation_scrap,
+    activate_route_template, station_query, create_route_template, create_station, create_station_operation,
+    delete_station_operation,
+    delete_route_template, station_operation_query, work_order_operation_query, operation_read, release_operation, route_flow_per_unit,
+    route_query, update_station, update_station_operation, record_operation_scrap,
 )
 
-api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_authenticated)])
-ui = APIRouter(dependencies=[Depends(require_ui_authenticated)])
+api = APIRouter(prefix="/api/v1")
+ui = APIRouter()
 templates = Jinja2Templates(directory=str(PROJECT_ROOT / "erp_production" / "templates"))
 register_qty_filter(templates)
 
@@ -222,9 +226,10 @@ def _route_read(route: RouteTemplate) -> RouteTemplateRead:
         id=route.id, product_item_id=route.product_item_id, product_code=route.product.code,
         product_name=route.product.name, version=route.version, active=route.active,
         steps=[{
-            "id": step.id, "seq": step.seq, "station_id": step.station_id,
-            "station_code": step.station.code, "station_name": step.station.name,
-            "operation_name": step.operation_name, "instructions": step.instructions,
+            "id": step.id, "seq": step.seq, "operation_id": step.operation_id,
+            "station_id": step.operation.station_id,
+            "station_code": step.operation.station.code, "station_name": step.operation.station.name,
+            "operation_name": step.operation.name, "instructions": step.instructions,
             "step_type": step.step_type, "input_item_id": step.input_item_id,
             "input_item_code": step.input_item.code if step.input_item else None,
             "input_uom": step.input_item.uom if step.input_item else None,
@@ -263,7 +268,8 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
     ).all()
     route_rows = db.scalars(select(RouteTemplate).where(
         RouteTemplate.active.is_(True), RouteTemplate.product_item_id.in_([bom.product_item_id for bom in boms] or [0]),
-    ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.station))).unique().all()
+    ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.operation)
+              .joinedload(StationOperation.station))).unique().all()
     route_by_product = {route.product_item_id: route for route in route_rows}
     balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
     below_bom_ids = {row.product_item_id: row.id for row in boms if row.active}
@@ -271,7 +277,6 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
     for bom in boms:
         route = route_by_product.get(bom.product_item_id)
         steps = sorted(route.steps, key=lambda step: step.seq) if route else []
-        first_seq = steps[0].seq if steps else None
         exploded = bom_explosion(bom.lines)
         flow = route_flow_per_unit(steps) if steps else {}
         warnings = bom_route_warnings(exploded, steps, flow)
@@ -280,12 +285,13 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
         route_seqs = {step.seq for step in steps}
         for node in nodes:
             seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
-            if steps and seq not in route_seqs:
-                seq = first_seq
             grouped.setdefault(seq, []).append(node)
         if steps:
-            groups = [{"seq": step.seq, "name": f"{step.seq} · {step.station.name}",
+            groups = [{"seq": step.seq, "name": f"{step.seq} · {step.operation.name}",
                        "lines": grouped.get(step.seq, [])} for step in steps if grouped.get(step.seq)]
+            unassigned = [node for seq, rows in grouped.items() if seq not in route_seqs for node in rows]
+            if unassigned:
+                groups.append({"seq": None, "name": "Operasyonsuz / hazır gelen kalemler", "lines": unassigned})
         else:
             groups = [{"seq": None, "name": None, "lines": nodes}] if nodes else []
         bom_views.append({"bom": bom, "route": route, "groups": groups, "steps": steps,
@@ -349,6 +355,25 @@ def api_update_station(station_id: int, data: StationUpdate, db: Session = Depen
     return update_station(db, station, data)
 
 
+@api.post("/stations/{station_id}/operations", response_model=StationOperationRead,
+          status_code=status.HTTP_201_CREATED)
+def api_create_station_operation(station_id: int, data: StationOperationCreate,
+                                 db: Session = Depends(get_db)) -> StationOperation:
+    station = db.get(Station, station_id)
+    if station is None:
+        raise HTTPException(status_code=404, detail="İstasyon bulunamadı.")
+    return create_station_operation(db, station, data)
+
+
+@api.patch("/stations/{station_id}/operations/{operation_id}", response_model=StationOperationRead)
+def api_update_station_operation(station_id: int, operation_id: int, data: StationOperationUpdate,
+                                 db: Session = Depends(get_db)) -> StationOperation:
+    row = db.get(StationOperation, operation_id)
+    if row is None or row.station_id != station_id:
+        raise HTTPException(status_code=404, detail="İstasyona bağlı operasyon bulunamadı.")
+    return update_station_operation(db, row, data)
+
+
 @api.get("/route-templates", response_model=list[RouteTemplateRead])
 def api_list_route_templates(db: Session = Depends(get_db)) -> list[RouteTemplateRead]:
     rows = db.scalars(route_query().order_by(RouteTemplate.product_item_id, RouteTemplate.version.desc())).unique().all()
@@ -398,7 +423,7 @@ def api_station_dashboard(db: Session = Depends(get_db)) -> list[dict[str, objec
 @api.get("/work-orders/{work_order_id}/operations", response_model=list[WorkOrderOperationRead])
 def api_work_order_operations(work_order_id: int, db: Session = Depends(get_db)) -> list[WorkOrderOperationRead]:
     order = get_work_order(db, work_order_id)
-    rows = db.scalars(operation_query().where(WorkOrderOperation.work_order_id == order.id)
+    rows = db.scalars(work_order_operation_query().where(WorkOrderOperation.work_order_id == order.id)
                       .order_by(WorkOrderOperation.seq)).unique().all()
     return [WorkOrderOperationRead(**operation_read(row)) for row in rows]
 
@@ -416,7 +441,7 @@ def api_record_operation_scrap(operation_id: int, data: OperationScrapCreate, re
                                db: Session = Depends(get_db)) -> WorkOrderOperationRead:
     operation = record_operation_scrap(db, operation_id, data.qty, data.reason,
                                        current_actor(request), data.request_id)
-    operation = db.scalars(operation_query().where(WorkOrderOperation.id == operation.id)).unique().one()
+    operation = db.scalars(work_order_operation_query().where(WorkOrderOperation.id == operation.id)).unique().one()
     return WorkOrderOperationRead(**operation_read(operation))
 
 
@@ -485,9 +510,9 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
     route = db.scalars(select(RouteTemplate).where(
         RouteTemplate.product_item_id == bom.product_item_id, RouteTemplate.active.is_(True),
-    ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.station))).unique().one_or_none()
+    ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.operation)
+              .joinedload(StationOperation.station))).unique().one_or_none()
     steps = sorted(route.steps, key=lambda step: step.seq) if route else []
-    first_seq = steps[0].seq if steps else None
     balances = {row.item_id: row.on_hand for row in db.scalars(select(StockBalance)).all()}
     exploded = bom_explosion(bom.lines)
     flow = route_flow_per_unit(steps) if steps else {}
@@ -503,16 +528,21 @@ def get_bom_tree(bom_id: int, db: Session = Depends(get_db)) -> dict[str, object
     route_seqs = {step.seq for step in steps}
     for node in nodes:
         seq = node["production_seq"] if node["produced"] else node["consumption_seq"]
-        if steps and seq not in route_seqs:
-            seq = first_seq
         grouped.setdefault(seq, []).append(node)
-    route_names = {step.seq: f"{step.seq} · {step.station.name}" for step in steps}
+    route_names = {step.seq: f"{step.seq} · {step.operation.name}" for step in steps}
     if steps:
         groups = [{
             "operation_seq": step.seq,
             "operation": route_names[step.seq],
             "components": [_bom_tree_api_node(node) for node in grouped.get(step.seq, [])],
         } for step in steps if grouped.get(step.seq)]
+        unassigned = [node for seq, rows in grouped.items() if seq not in route_seqs for node in rows]
+        if unassigned:
+            groups.append({
+                "operation_seq": None,
+                "operation": "Operasyonsuz / hazır gelen kalemler",
+                "components": [_bom_tree_api_node(node) for node in unassigned],
+            })
     else:
         groups = ([{
             "operation_seq": None,
@@ -583,11 +613,11 @@ def api_move_bom_line(bom_id: int, line_id: int, direction: int, request: Reques
 
 
 @api.delete("/boms/{bom_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
-def api_delete_bom(bom_id: int, db: Session = Depends(get_db)) -> Response:
+def api_delete_bom(bom_id: int, request: Request, db: Session = Depends(get_db)) -> Response:
     bom = db.get(Bom, bom_id)
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
-    delete_bom(db, bom)
+    delete_bom(db, bom, current_actor(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -973,32 +1003,98 @@ def mes_inbox_page(request: Request, db: Session = Depends(get_db)) -> HTMLRespo
     )
 
 
+def _station_page_context(request: Request, db: Session, *, error: str | None = None,
+                          open_station: str | None = None) -> dict:
+    usage_rows = db.execute(
+        select(RouteTemplateStep.operation_id, func.count(RouteTemplateStep.id))
+        .group_by(RouteTemplateStep.operation_id)
+    ).all()
+    return {
+        "stations": db.scalars(station_query()).all(),
+        "operation_route_usage": dict(usage_rows),
+        "csrf_token": csrf_token(request),
+        "error": error,
+        "open_station": open_station,
+    }
+
+
 @ui.get("/stations", response_class=HTMLResponse)
 def stations_page(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
-    rows = db.scalars(station_query()).all()
-    return templates.TemplateResponse(request=request, name="stations.html",
-        context={"stations": rows, "csrf_token": csrf_token(request), "error": None})
+    context = _station_page_context(request, db, open_station=request.query_params.get("open_station"))
+    return templates.TemplateResponse(request=request, name="stations.html", context=context)
 
 
 @ui.post("/stations", response_class=HTMLResponse)
 def station_create_form(request: Request, code: str = Form(...), name: str = Form(...),
-                        mes_station_key: str = Form(...), default_operation_name: str = Form(""),
+                        mes_station_key: str = Form(...),
                         submitted_csrf: str = Form(..., alias="csrf_token"),
                         db: Session = Depends(get_db)):
     validate_csrf(request, submitted_csrf)
     try:
-        create_station(db, StationCreate(code=code, name=name, mes_station_key=mes_station_key,
-                                         default_operation_name=default_operation_name or None))
+        station = create_station(db, StationCreate(code=code, name=name, mes_station_key=mes_station_key))
     except (HTTPException, ValidationError) as exc:
         return templates.TemplateResponse(request=request, name="stations.html",
-            context={"stations": db.scalars(station_query()).all(), "csrf_token": csrf_token(request),
-                     "error": _error_message(exc)}, status_code=409)
-    return RedirectResponse("/stations", status_code=status.HTTP_303_SEE_OTHER)
+            context=_station_page_context(request, db, error=_error_message(exc)), status_code=409)
+    return RedirectResponse(f"/stations?open_station={station.id}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@ui.post("/stations/{station_id}/operations")
+def station_operation_create_form(station_id: int, request: Request, name: str = Form(...),
+                                  submitted_csrf: str = Form(..., alias="csrf_token"),
+                                  db: Session = Depends(get_db)):
+    validate_csrf(request, submitted_csrf)
+    station = db.get(Station, station_id)
+    if station is None:
+        raise HTTPException(status_code=404, detail="İstasyon bulunamadı.")
+    try:
+        create_station_operation(db, station, StationOperationCreate(name=name))
+    except (HTTPException, ValidationError) as exc:
+        error_status = exc.status_code if isinstance(exc, HTTPException) else 422
+        return templates.TemplateResponse(request=request, name="stations.html",
+            context=_station_page_context(request, db, error=_error_message(exc),
+                                          open_station=str(station_id)), status_code=error_status)
+    return RedirectResponse(f"/stations?open_station={station_id}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@ui.post("/stations/{station_id}/operations/{operation_id}/update")
+def station_operation_update_form(station_id: int, operation_id: int, request: Request,
+                                  name: str = Form(...), active: bool = Form(False),
+                                  submitted_csrf: str = Form(..., alias="csrf_token"),
+                                  db: Session = Depends(get_db)):
+    validate_csrf(request, submitted_csrf)
+    operation = db.get(StationOperation, operation_id)
+    if operation is None or operation.station_id != station_id:
+        raise HTTPException(status_code=404, detail="İstasyona bağlı operasyon bulunamadı.")
+    try:
+        update_station_operation(db, operation, StationOperationUpdate(name=name, active=active))
+    except (HTTPException, ValidationError) as exc:
+        error_status = exc.status_code if isinstance(exc, HTTPException) else 422
+        return templates.TemplateResponse(request=request, name="stations.html",
+            context=_station_page_context(request, db, error=_error_message(exc),
+                                          open_station=str(station_id)), status_code=error_status)
+    return RedirectResponse(f"/stations?open_station={station_id}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@ui.post("/stations/{station_id}/operations/{operation_id}/delete")
+def station_operation_delete_form(station_id: int, operation_id: int, request: Request,
+                                  submitted_csrf: str = Form(..., alias="csrf_token"),
+                                  db: Session = Depends(get_db)):
+    validate_csrf(request, submitted_csrf)
+    operation = db.get(StationOperation, operation_id)
+    if operation is None or operation.station_id != station_id:
+        raise HTTPException(status_code=404, detail="İstasyona bağlı operasyon bulunamadı.")
+    try:
+        delete_station_operation(db, operation)
+    except HTTPException as exc:
+        return templates.TemplateResponse(request=request, name="stations.html",
+            context=_station_page_context(request, db, error=_error_message(exc),
+                                          open_station=str(station_id)))
+    return RedirectResponse(f"/stations?open_station={station_id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @ui.post("/stations/{station_id}/update")
 def station_update_form(station_id: int, request: Request, name: str = Form(...),
-                        mes_station_key: str = Form(...), default_operation_name: str = Form(""),
+                        mes_station_key: str = Form(...),
                         active: bool = Form(False), submitted_csrf: str = Form(..., alias="csrf_token"),
                         db: Session = Depends(get_db)):
     validate_csrf(request, submitted_csrf)
@@ -1006,28 +1102,28 @@ def station_update_form(station_id: int, request: Request, name: str = Form(...)
     if station is None:
         raise HTTPException(status_code=404, detail="İstasyon bulunamadı.")
     try:
-        update_station(db, station, StationUpdate(name=name, mes_station_key=mes_station_key,
-                                                   default_operation_name=default_operation_name or None,
-                                                   active=active))
+        update_station(db, station, StationUpdate(name=name, mes_station_key=mes_station_key, active=active))
     except HTTPException as exc:
         return templates.TemplateResponse(request=request, name="stations.html",
-            context={"stations": db.scalars(station_query()).all(), "csrf_token": csrf_token(request),
-                     "error": _error_message(exc)}, status_code=exc.status_code)
-    return RedirectResponse("/stations", status_code=status.HTTP_303_SEE_OTHER)
+            context=_station_page_context(request, db, error=_error_message(exc),
+                                          open_station=str(station_id)), status_code=exc.status_code)
+    return RedirectResponse(f"/stations?open_station={station_id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _render_routes(request: Request, db: Session, error: str | None = None, status_code: int = 200,
                    edit_route: RouteTemplate | None = None):
     routes = db.scalars(route_query().order_by(RouteTemplate.product_item_id, RouteTemplate.version.desc())).unique().all()
     products = db.scalars(select(Item).where(Item.active.is_(True), Item.item_type == "finished").order_by(Item.code)).all()
-    stations = db.scalars(select(Station).where(Station.active.is_(True)).order_by(Station.code)).all()
+    operations = db.scalars(station_operation_query().join(StationOperation.station).where(
+        StationOperation.active.is_(True), Station.active.is_(True)
+    ).order_by(Station.code, StationOperation.name)).unique().all()
     items = db.scalars(select(Item).where(Item.active.is_(True)).order_by(Item.code)).all()
     next_version = 1
     if edit_route:
         next_version = (db.scalar(select(func.max(RouteTemplate.version)).where(
             RouteTemplate.product_item_id == edit_route.product_item_id)) or 0) + 1
     return templates.TemplateResponse(request=request, name="routes.html", context={
-        "routes": routes, "products": products, "stations": stations, "items": items,
+        "routes": routes, "products": products, "operations": operations, "items": items,
         "edit_route": edit_route, "next_version": next_version,
         "csrf_token": csrf_token(request), "error": error,
     }, status_code=status_code)
@@ -1048,8 +1144,8 @@ def route_template_edit_page(route_id: int, request: Request, db: Session = Depe
 
 @ui.post("/routes", response_class=HTMLResponse)
 def route_template_create_form(request: Request, product_item_id: int = Form(...), version: int = Form(...),
-                               seq: list[int] = Form(...), station_id: list[int] = Form(...),
-                               operation_name: list[str] = Form(...), instructions: list[str] = Form(...),
+                    seq: list[int] = Form(...), operation_id: list[int] = Form(...),
+                    instructions: list[str] = Form(...),
                                step_type: list[str] = Form(...), input_item_id: list[str] = Form(...),
                                output_item_id: list[int] = Form(...),
                                input_qty: list[QuantityInput] = Form(...), output_qty: list[QuantityInput] = Form(...),
@@ -1059,12 +1155,12 @@ def route_template_create_form(request: Request, product_item_id: int = Form(...
                                db: Session = Depends(get_db)):
     validate_csrf(request, submitted_csrf)
     try:
-        field_lengths = {len(seq), len(station_id), len(operation_name), len(instructions), len(step_type),
+        field_lengths = {len(seq), len(operation_id), len(instructions), len(step_type),
                          len(input_item_id), len(output_item_id), len(input_qty), len(output_qty)}
         if len(field_lengths) != 1:
             raise ValueError("Rota adımlarındaki alanlar tutarlı değil; sayfayı yenileyip tekrar deneyin.")
         steps = [RouteStepInput(
-            seq=seq[index], station_id=station_id[index], operation_name=operation_name[index],
+            seq=seq[index], operation_id=operation_id[index],
             instructions=instructions[index] or None, step_type=step_type[index],
             input_item_id=int(input_item_id[index]) if input_item_id[index].strip() else None,
             output_item_id=output_item_id[index], input_qty=input_qty[index], output_qty=output_qty[index],
@@ -1111,7 +1207,7 @@ def work_orders_create_form(
     request: Request,
     product_item_id: int = Form(...),
     bom_id: int = Form(...),
-    station_id: int | None = Form(None),
+    operation_id: int | None = Form(None),
     route_template_id: int | None = Form(None),
     target_qty: int = Form(...),
     planned_start: str = Form(""),
@@ -1125,7 +1221,7 @@ def work_orders_create_form(
         data = WorkOrderCreate(
             product_item_id=product_item_id,
             bom_id=bom_id,
-            station_id=station_id,
+            operation_id=operation_id,
             route_template_id=route_template_id,
             target_qty=target_qty,
             planned_start=datetime.fromisoformat(planned_start) if planned_start else None,
@@ -1179,7 +1275,7 @@ def work_order_edit_form(
     expected_version: int = Form(...),
     product_item_id: int = Form(...),
     bom_id: int = Form(...),
-    station_id: int | None = Form(None),
+    operation_id: int | None = Form(None),
     route_template_id: int | None = Form(None),
     target_qty: int = Form(...),
     planned_start: str = Form(""),
@@ -1195,7 +1291,7 @@ def work_order_edit_form(
             expected_version=expected_version,
             product_item_id=product_item_id,
             bom_id=bom_id,
-            station_id=station_id,
+            operation_id=operation_id,
             route_template_id=route_template_id,
             target_qty=target_qty,
             planned_start=datetime.fromisoformat(planned_start) if planned_start else None,
@@ -1469,7 +1565,7 @@ def bom_delete_form(
     if bom is None:
         raise HTTPException(status_code=404, detail="BOM bulunamadı.")
     try:
-        delete_bom(db, bom)
+        delete_bom(db, bom, current_actor(request))
     except HTTPException as exc:
         return _render_boms(request, db, str(exc.detail), exc.status_code)
     return RedirectResponse("/boms", status_code=status.HTTP_303_SEE_OTHER)

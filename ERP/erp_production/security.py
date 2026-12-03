@@ -21,23 +21,8 @@ def validate_csrf(request: Request, submitted: str | None) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Form doğrulaması başarısız.")
 
 
-def require_authenticated(request: Request) -> None:
-    if request.session.get("authenticated") is not True:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Oturum açmanız gerekiyor.")
-
-
-def require_ui_authenticated(request: Request) -> None:
-    if request.session.get("authenticated") is not True:
-        raise HTTPException(
-            status_code=status.HTTP_303_SEE_OTHER,
-            headers={"Location": "/login"},
-            detail="Oturum açmanız gerekiyor.",
-        )
-
-
-
 def current_actor(request: Request | None = None) -> str:
-    """Return the signed-in user's name for audit records."""
-    if request is None:
-        return "local-user"
-    return str(request.session.get("username") or "local-user")
+    if request is not None:
+        return str(request.session.get("username") or "local-user")
+    return "local-user"
+

@@ -38,7 +38,7 @@ def seed_demo_data() -> None:
     from erp_production.db import SessionLocal
     from erp_production.inventory import add_bom_line, create_bom
     from erp_production.models import (
-        Bom, BomLine, Item, RouteTemplate, Station, StockBalance, WorkOrder, WorkOrderEvent,
+        Bom, BomLine, Item, RouteTemplate, Station, StationOperation, StockBalance, WorkOrder, WorkOrderEvent,
     )
     from erp_production.routing import create_route_template, snapshot_operations
     from erp_production.schemas import BomCreate, BomLineInput, RouteStepInput, RouteTemplateCreate
@@ -71,6 +71,22 @@ def seed_demo_data() -> None:
         pack_station = db.scalar(select(Station).where(Station.code == "BANTLAMA-01"))
         if cut_station is None or pack_station is None:
             raise RuntimeError("Demo için GIYOTIN-01 ve BANTLAMA-01 istasyonları bulunmalıdır.")
+
+        def operation(station: Station, name: str) -> StationOperation:
+            row = db.scalar(select(StationOperation).where(StationOperation.name == name))
+            if row is not None and row.station_id != station.id:
+                raise RuntimeError(f"{name} operasyonu başka bir istasyona bağlı.")
+            if row is None:
+                row = StationOperation(station_id=station.id, name=name, active=True)
+                db.add(row)
+                db.flush()
+            elif not row.active:
+                row.active = True
+                db.flush()
+            return row
+
+        cut_operation = operation(cut_station, "Giyotin")
+        pack_operation = operation(pack_station, "Bantlama")
 
         bom = db.scalar(select(Bom).where(Bom.product_item_id == finished.id, Bom.version == 1))
         if bom is None:
@@ -105,13 +121,13 @@ def seed_demo_data() -> None:
                 active=True,
                 steps=[
                     RouteStepInput(
-                        seq=10, station_id=cut_station.id, operation_name="Giyotin",
+                        seq=10, operation_id=cut_operation.id,
                         instructions="Her 1 bant için 0,1 rulo kullanın.",
                         input_item_id=roll.id, output_item_id=band.id,
                         input_qty=Decimal("0.1"), output_qty=Decimal("1"),
                     ),
                     RouteStepInput(
-                        seq=20, station_id=pack_station.id, operation_name="Bantlama",
+                        seq=20, operation_id=pack_operation.id,
                         instructions="2 kesilmiş bandı 1 boş kutu ile paketleyin.",
                         input_item_id=band.id, output_item_id=finished.id,
                         input_qty=Decimal("2"), output_qty=Decimal("1"),

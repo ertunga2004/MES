@@ -28,8 +28,30 @@ class Station(Base):
     code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     mes_station_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    default_operation_name: Mapped[str | None] = mapped_column(String(80))
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    operations: Mapped[list["StationOperation"]] = relationship(
+        back_populates="station", order_by="StationOperation.name"
+    )
+
+
+class StationOperation(Base):
+    __tablename__ = "station_operations"
+    __table_args__ = (UniqueConstraint("name", name="uq_station_operations_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    station_id: Mapped[int] = mapped_column(ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    station: Mapped[Station] = relationship(back_populates="operations")
+
+    @property
+    def station_code(self) -> str:
+        return self.station.code
+
+    @property
+    def station_name(self) -> str:
+        return self.station.name
 
 
 class Item(Base):
@@ -253,6 +275,7 @@ class RouteTemplateStep(Base):
     __tablename__ = "route_template_steps"
     __table_args__ = (
         UniqueConstraint("route_template_id", "seq", name="uq_route_template_steps_seq"),
+        UniqueConstraint("route_template_id", "operation_id", name="uq_route_template_steps_operation"),
         CheckConstraint("seq > 0 AND seq % 10 = 0", name="ck_route_template_steps_seq_positive"),
         CheckConstraint("step_type IN ('TRANSFORM', 'PASS_THROUGH')", name="ck_route_template_steps_type"),
         CheckConstraint("input_qty_per_output > 0", name="ck_route_template_steps_ratio_positive"),
@@ -263,8 +286,7 @@ class RouteTemplateStep(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     route_template_id: Mapped[int] = mapped_column(ForeignKey("route_templates.id", ondelete="CASCADE"), nullable=False)
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    station_id: Mapped[int] = mapped_column(ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False)
-    operation_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    operation_id: Mapped[int] = mapped_column(ForeignKey("station_operations.id", ondelete="RESTRICT"), nullable=False)
     instructions: Mapped[str | None] = mapped_column(String(2000))
     step_type: Mapped[str] = mapped_column(String(16), nullable=False)
     input_item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", ondelete="RESTRICT"))
@@ -274,7 +296,7 @@ class RouteTemplateStep(Base):
     output_qty: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False, default=Decimal("1"))
 
     template: Mapped[RouteTemplate] = relationship(back_populates="steps")
-    station: Mapped[Station] = relationship()
+    operation: Mapped[StationOperation] = relationship()
     input_item: Mapped[Item | None] = relationship(foreign_keys=[input_item_id])
     output_item: Mapped[Item] = relationship(foreign_keys=[output_item_id])
 

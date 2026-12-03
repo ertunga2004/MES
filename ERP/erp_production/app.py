@@ -9,8 +9,8 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from fastapi import Depends, FastAPI, Form, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -19,14 +19,15 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from erp_production.config import PROJECT_ROOT, settings
 from erp_production.db import get_db
-from erp_production.security import csrf_token, validate_csrf
 from erp_production.routes import api as production_api, ui as production_ui
 from erp_production.outbox import recover_in_flight, run_outbox_worker
 from erp_production.mes_events import router as mes_event_router
 from erp_production.reconciliation import run_reconciliation_worker
 from erp_production.imports import router as imports_router
+from erp_production.quantities import register_qty_filter
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+register_qty_filter(templates)
 
 
 def _migrate_database() -> None:
@@ -71,15 +72,8 @@ if settings.environment == "test":
     app.include_router(mes_simulator_router)
 
 
-def _logged_in(request: Request) -> bool:
-    return request.session.get("authenticated") is True
-
-
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)) -> Response:
-    if not _logged_in(request):
-        return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
-
     from erp_production.models import Station, WorkOrder, WorkOrderOperation, StationSnapshot
     from erp_production.routing import station_query
 
@@ -115,52 +109,6 @@ def home(request: Request, db: Session = Depends(get_db)) -> Response:
                  "selected_station_id": selected_station_id,
                  "active_orders": active_orders, "environment": settings.environment},
     )
-
-
-@app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request) -> Response:
-    if _logged_in(request):
-        return RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
-    return templates.TemplateResponse(
-        request=request,
-        name="login.html",
-        context={"csrf_token": csrf_token(request), "error": None},
-    )
-
-
-@app.post("/login", response_class=HTMLResponse)
-def login(
-    request: Request,
-    username: str = Form(...),
-    password: str = Form(...),
-    submitted_csrf: str = Form(..., alias="csrf_token"),
-) -> Response:
-    validate_csrf(request, submitted_csrf)
-    valid_username = secrets.compare_digest(username, settings.username)
-    valid_password = secrets.compare_digest(password, settings.password)
-    if not (valid_username and valid_password):
-        return templates.TemplateResponse(
-            request=request,
-            name="login.html",
-            context={"csrf_token": csrf_token(request), "error": "Kullanıcı adı veya parola hatalı."},
-            status_code=status.HTTP_401_UNAUTHORIZED,
-        )
-
-    request.session.clear()
-    request.session["authenticated"] = True
-    request.session["username"] = username
-    csrf_token(request)
-    return RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
-
-
-@app.post("/logout")
-def logout(
-    request: Request,
-    submitted_csrf: str = Form(..., alias="csrf_token"),
-) -> RedirectResponse:
-    validate_csrf(request, submitted_csrf)
-    request.session.clear()
-    return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.get("/health")

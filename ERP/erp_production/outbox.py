@@ -53,6 +53,11 @@ def request_release(
         return get_work_order(db, work_order.id), row
     if len(work_order.operations) > 1 or any(operation.route_template_step_id is not None for operation in work_order.operations):
         raise HTTPException(status_code=409, detail={"code": "OPERATION_RELEASE_REQUIRED", "message": "Rota kullanılan iş emirleri operasyon adımı üzerinden MES'e bırakılmalıdır."})
+    if not work_order.operations:
+        raise HTTPException(status_code=422, detail={
+            "code": "OPERATION_SNAPSHOT_REQUIRED",
+            "message": "MES'e bırakmadan önce iş emrine katalogdan operasyon anlık görüntüsü eklenmelidir.",
+        })
     if work_order.status not in {"PLANNED", "PAUSED"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_TRANSITION", "message": "Yalnız PLANNED iş emri bırakılabilir veya PAUSED iş emri sürdürülebilir."})
     active = db.scalar(
@@ -79,10 +84,9 @@ def request_release(
         "command": "RELEASE",
         "mes_job_id": work_order.mes_job_id,
         "work_center_code": work_order.station.code,
-        "operation_name": (work_order.operations[0].operation_name if work_order.operations else
-                           work_order.station.default_operation_name or f"{work_order.station.name} işlemi"[:80]),
+        "operation_name": work_order.operations[0].operation_name,
         "instructions": (work_order.operations[0].instructions[:500]
-                         if work_order.operations and work_order.operations[0].instructions else None),
+                         if work_order.operations[0].instructions else None),
         "issued_at": _utc_string(now),
         "product_code": work_order.product.code,
         "target_qty": work_order.target_qty,
@@ -485,4 +489,5 @@ async def run_outbox_worker(stop_event: asyncio.Event, gateway: MesGateway | Non
                 await asyncio.wait_for(stop_event.wait(), timeout=1.0)
             except TimeoutError:
                 pass
+
 

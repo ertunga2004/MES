@@ -157,3 +157,4 @@ def check_pilot_completion(db, order, release, now, *, review_reason=None):
                             mes_completed_qty=order.completed_qty, details=detail)
     db.add(row)
     return row, None
+

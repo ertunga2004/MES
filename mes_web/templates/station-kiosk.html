@@ -5,22 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>İstasyon · MES</title>
   <link rel="stylesheet" href="/static/kiosk.css">
-  <link rel="stylesheet" href="/static/station-kiosk.css">
-  <script type="module" src="/static/station-kiosk.js"></script>
+  <link rel="stylesheet" href="/static/station-kiosk.css?v=2">
+  <script type="module" src="/static/station-kiosk.js?v=2"></script>
 </head>
-<body>
+<body class="station-app">
   <main class="kiosk-shell operator-shell">
     <header class="topbar">
       <div><p class="eyebrow">ATÖLYE MES</p><h1 id="station-title">İstasyon</h1></div>
       <span id="version" class="progress-pill"></span>
     </header>
     <section class="card station-card station-stack" aria-label="İstasyon işi">
-      <div><p class="section-label">İş emri</p><h2 id="order">Yükleniyor</h2><p id="target" class="muted" hidden></p></div>
+      <div id="order-panel"><p class="section-label">İş emri</p><h2 id="order">Yükleniyor</h2><p id="target" class="muted" hidden></p></div>
+      <section id="shift-panel" class="station-block station-stack" hidden aria-labelledby="shift-name">
+        <h2 id="shift-name">Vardiya</h2>
+        <form id="shift-start" class="station-stack">
+          <label>Operatör adı ve soyadı<input name="operator" maxlength="100" autocomplete="name" required></label>
+          <button type="submit" class="station-primary">Vardiyayı aç</button>
+        </form>
+        <form id="shift-end" class="station-row" hidden>
+          <p id="shift-operator"></p>
+          <button type="submit" class="secondary-button">Vardiyayı bitir</button>
+        </form>
+      </section>
       <p id="instructions" class="preserve-lines" hidden></p>
       <div id="extra-sections" class="station-stack"></div>
       <p id="timer" class="station-timer" hidden></p>
       <form id="start" class="station-stack" hidden>
-        <label>Operatör adı ve soyadı<input name="operator" maxlength="100" autocomplete="name" required></label>
+        <label id="run-operator">Operatör adı ve soyadı<input name="operator" maxlength="100" autocomplete="name" required></label>
         <button type="submit" class="station-primary">İşi başlat</button>
       </form>
       <form id="work" class="station-stack" hidden>

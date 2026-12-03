@@ -2,7 +2,7 @@ import { bindPlantPanels } from './plant-panels.mjs?v=1';
 import { bindAnyLogic } from './anylogic-panel.mjs?v=6';
 import { bindSimulationMes } from './simulation-mes.mjs?v=9';
 import { esc } from './atolye-onizleme-core.js?v=5';
-import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=2';
+import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=3';
 
 const DEFAULT_MODULE_ID = "konveyor_main";
 const RECONNECT_DELAYS = [1000, 2000, 5000, 10000, 15000];

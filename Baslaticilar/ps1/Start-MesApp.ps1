@@ -132,7 +132,7 @@ function Start-BrowserOpenWhenReady {
     }
 
     try {
-        Start-Job -ScriptBlock $scriptBlock -ArgumentList @($HealthUrl, (,$Urls)) | Out-Null
+        Start-Job -ScriptBlock $scriptBlock -ArgumentList @($HealthUrl, $Urls) | Out-Null
     } catch {
         Write-Host ("Tarayici otomatik acma baslatilamadi: {0}" -f $_.Exception.Message)
     }
@@ -278,10 +278,13 @@ if ($WorkshopPc) {
     $envMap["MES_WEB_MANUAL_COMMAND_ENABLED"] = "0"
     if (-not $env:MES_WEB_MQTT_HOST) { $envMap["MES_WEB_MQTT_HOST"] = "127.0.0.1" }
     if (-not $env:MES_WEB_CONVEYOR_CONTROL_ENABLED) { $envMap["MES_WEB_CONVEYOR_CONTROL_ENABLED"] = "1" }
-    $openUrls = @("malzeme", "giyotin", "bantlama", "konveyor", "paketleme", "kalite", "tekniker") |
-        ForEach-Object { "$url/operations/$_" }
-    $openUrls += "$url/"
-    $urlHints = @("Atolye ana paneli ve kiosklar: $url")
+    if ($env:MES_WEB_PORT -eq "18880") {
+        $envMap["MES_WEB_PORT"] = "18880"
+        $envMap["MES_WEB_STATION_PORTS_ENABLED"] = "0"
+        $url = "http://127.0.0.1:18880"
+    }
+    $openUrls = @("$url/")
+    $urlHints = @("Atolye ana paneli: $url/", "Istasyonlar: $url/?tab=stations")
 }
 $bindHost = if ($envMap.Contains("MES_WEB_HOST")) { [string]$envMap["MES_WEB_HOST"] } else { "" }
 $bindPort = if ($envMap.Contains("MES_WEB_PORT")) { [string]$envMap["MES_WEB_PORT"] } else { "" }
@@ -370,7 +373,7 @@ foreach ($hint in $urlHints) {
     Write-Host ("Link          : {0}" -f $hint)
 }
 if ($OpenBrowser -and $openUrls.Count -gt 0 -and $healthUrl) {
-    Write-Host "Tarayici      : server hazir olunca panel, kiosk ve teknisyen ekranlari otomatik acilacak."
+    Write-Host "Tarayici      : sunucu hazir olunca ana panel acilacak."
 }
 if ($requirements -and (Test-Path -LiteralPath $requirements)) {
     Write-Host ("Bagimlilik gerekirse: python -m pip install -r {0}" -f $requirements)

@@ -222,6 +222,48 @@ class KioskAppTests(unittest.TestCase):
         self.assertEqual(client.get("/kiosk-tasarla").status_code, 403)
         self.assertEqual(client.get("/api/station-kiosks/kontrol").status_code, 403)
 
+    def test_custom_station_publishes_for_tablets_and_monitors_shift_work_without_an_order(self) -> None:
+        client, _config, manager, _store, runtime = self._build_client()
+        tablet = TestClient(client.app, base_url="http://mes.example", client=("192.0.2.20", 50000))
+        self.addCleanup(tablet.close)
+        slug = "gorsel-kontrol"
+        designer = f"/api/kiosk-designs/{slug}"
+        board = f"/api/station-kiosks/{slug}"
+        monitor = "/api/workspace/monitoring/dashboard"
+        design = {"title": "Görsel Kontrol", "shift_name": "Gündüz", "requires_order": False,
+                  "steps": [{"label": "Yüzeyi kontrol et", "kind": "check"}]}
+        draft = client.put(designer, json={"revision": 0, "design": design})
+        self.assertEqual(draft.status_code, 200, draft.text)
+        self.assertEqual(client.get(monitor).json()["customStations"], [])
+        self.assertEqual(client.get(f"/istasyon/{slug}").status_code, 404)
+        self.assertEqual(client.post(f"{designer}/publish", json={"revision": 1}).status_code, 200)
+        self.assertEqual(tablet.get(f"/istasyon/{slug}").status_code, 200)
+        self.assertEqual(tablet.get("/kiosk-tasarla").status_code, 403)
+        self.assertEqual(tablet.get(board).json()["design"]["shift_name"], "Gündüz")
+        self.assertIsNone(tablet.get(board).json()["order"])
+        [station] = client.get(monitor).json()["customStations"]
+        self.assertEqual((station["name"], station["path"], station["status"]),
+                         ("Görsel Kontrol", f"/istasyon/{slug}", "stopped"))
+
+        work = {"run_id": "standalone-1", "operator": "Operatör", "version": 1}
+        self.assertEqual(tablet.post(f"{board}/start", json=work).status_code, 409)
+        self.assertEqual(tablet.post(f"{board}/shift/start", json={"operator": "Operatör"},
+                                     headers={"Origin": "http://other.example"}).status_code, 403)
+        opened = tablet.post(f"{board}/shift/start", json={"operator": "Operatör"})
+        self.assertEqual(opened.status_code, 200, opened.text)
+        started = opened.json()["shift"]["started_at"]
+        work["shift_started_at"] = started
+        self.assertEqual(tablet.post(f"{board}/start", json=work).status_code, 200)
+        self.assertEqual(tablet.post(f"{board}/start", json=work).status_code, 200)
+        self.assertEqual(tablet.post(f"{board}/shift/end", json={"started_at": started}).status_code, 409)
+        self.assertEqual(client.get(monitor).json()["customStations"][0]["status"], "running")
+        self.assertEqual(tablet.post(f"{board}/finish", json={"run_id": work["run_id"], "values": [True]}).status_code, 200)
+        self.assertEqual(tablet.post(f"{board}/shift/end", json={"started_at": started}).status_code, 200)
+        [station] = client.get(monitor).json()["customStations"]
+        self.assertEqual((station["total"], station["status"], station["workers"][0]["count"]), (1, "stopped", 1))
+        self.assertFalse(manager.read_state()["workOrders"]["activeOrderId"])
+        self.assertEqual(runtime.mqtt_client.published, [])
+
     def test_open_kiosk_work_survives_runtime_restart(self) -> None:
         client, config, manager, _store, _runtime = self._build_client()
         manager.apply_control("shift_start")

@@ -1,4 +1,5 @@
-import { kioskRequest } from "./kiosk-request.js";
+import { kioskRequest } from "./kiosk-request.js?v=2";
+import { showWorkspaceNavigation } from "./workspace-navigation.mjs?v=3";
 
 const form = document.getElementById("design-form");
 const fields = form.elements;
@@ -12,6 +13,21 @@ const optionLines = value => value.split("\n").map(line => line.trim()).filter(B
 let items = [];
 let current = null;
 let busy = false;
+let customAddress = false;
+
+showWorkspaceNavigation(document.querySelector("[data-workspace-navigation]"), "designer");
+
+function updateAddress() {
+  const slug = fields.slug.value;
+  document.getElementById("tablet-address").textContent = slug
+    ? new URL("/istasyon/" + encodeURIComponent(slug), location.origin).href : "";
+}
+
+function updateOrderSetting() {
+  fields.show_target.disabled = !fields.requires_order.checked;
+  fields.shift_name.required = !current || Boolean(current.draft.shift_name) || !fields.requires_order.checked;
+  if (!fields.shift_name.required) fields.shift_name.setCustomValidity("");
+}
 
 function updateStepOrder() {
   [...steps.children].forEach((row, index) => {
@@ -83,37 +99,47 @@ function show(item) {
   const draft = item?.draft || {};
   fields.slug.value = item?.slug || "";
   fields.slug.readOnly = Boolean(item);
+  customAddress = Boolean(item);
   fields.title.value = draft.title || "";
+  fields.shift_name.value = draft.shift_name || "";
+  fields.requires_order.checked = item ? (draft.requires_order ?? true) : false;
   fields.instructions.value = draft.instructions || "";
-  fields.timer.checked = Boolean(draft.timer);
+  fields.timer.checked = draft.timer ?? true;
   fields.show_target.checked = Boolean(draft.show_target);
   fields.record_result.checked = Boolean(draft.result_options?.length);
   fields.result_options.value = (draft.result_options || []).join("\n");
   syncResult();
+  updateOrderSetting();
+  updateAddress();
   steps.replaceChildren();
-  (draft.steps || [{}]).forEach(addStep);
+  (draft.steps || []).forEach(addStep);
   sections.replaceChildren();
   (draft.sections || []).forEach(addSection);
-  document.getElementById("design-heading").textContent = item ? "Kiosku düzenle" : "Yeni kiosk";
+  document.getElementById("design-heading").textContent = item ? "İstasyonu düzenle" : "Yeni istasyon";
   document.getElementById("design-status").textContent = item?.published
     ? `Yayında · Sürüm ${item.published}${item.revision !== item.published_revision ? " · Yayınlanmamış taslak var" : ""}` : "Taslak";
   document.getElementById("published-info").hidden = !item?.published;
-  if (item?.published) document.getElementById("operator-link").href = item.path;
+  if (item?.published) {
+    document.getElementById("operator-link").href = item.path;
+    document.getElementById("monitor-link").href = "/?tab=stations&istasyon=kiosk-" + encodeURIComponent(item.slug);
+  }
   document.getElementById("active-info").textContent = item?.active
-    ? `Açık iş: ${item.active.operator} · ${item.active.order.id} · Sürüm ${item.active.version}` : "Açık iş yok";
+    ? `Açık iş · ${item.active.operator}${item.active.order ? ` · ${item.active.order.id}` : ""} · Sürüm ${item.active.version}` : "Açık iş yok";
   const finishedInfo = document.getElementById("finished-info");
   const last = item?.last_completed;
   finishedInfo.hidden = !last;
-  if (last) finishedInfo.textContent = `Son tamamlanan iş: ${last.order.id} · ${last.operator}${last.result ? ` · ${last.result}` : ""}`;
+  if (last) finishedInfo.textContent = `Son tamamlanan iş · ${last.operator}${last.order ? ` · ${last.order.id}` : ""}${last.result ? ` · ${last.result}` : ""}`;
   renderCatalog();
 }
 
 function readDesign() {
   return {
     title: fields.title.value,
+    shift_name: fields.shift_name.value.trim() || null,
+    requires_order: fields.requires_order.checked,
     instructions: fields.instructions.value,
     timer: fields.timer.checked,
-    show_target: fields.show_target.checked,
+    show_target: fields.requires_order.checked && fields.show_target.checked,
     result_options: fields.record_result.checked ? optionLines(fields.result_options.value) : [],
     steps: [...steps.children].map(row => ({
       label: row.querySelector('[name="step_label"]').value,
@@ -136,12 +162,22 @@ function remember(item) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   if (busy) return;
+  if (fields.shift_name.required && !fields.shift_name.value.trim()) {
+    fields.shift_name.setCustomValidity("İstasyon için bir vardiya adı gir.");
+    fields.shift_name.reportValidity();
+    return;
+  }
+  const publish = event.submitter?.value === "publish";
+  if (publish && !steps.children.length) {
+    feedback.textContent = "Yayınlamak için en az bir adım ekle.";
+    document.getElementById("add-step").focus();
+    return;
+  }
   busy = true;
   form.inert = true;
   const buttons = [...form.querySelectorAll('button[type="submit"]')];
   buttons.forEach(button => { button.disabled = true; });
   feedback.textContent = "Kaydediliyor…";
-  const publish = event.submitter?.value === "publish";
   try {
     const slug = fields.slug.value.trim();
     let saved = await kioskRequest(`${endpoint}/${encodeURIComponent(slug)}`, "PUT", {
@@ -163,9 +199,23 @@ form.addEventListener("submit", async event => {
 });
 
 document.getElementById("new-kiosk").onclick = () => { if (!busy) { show(null); feedback.textContent = ""; fields.title.focus(); } };
-document.getElementById("add-step").onclick = () => addStep();
+document.getElementById("add-step").onclick = () => {
+  if (steps.children.length >= 30) return;
+  addStep();
+  steps.lastElementChild.querySelector('[name="step_label"]').focus();
+};
 document.getElementById("add-section").onclick = () => addSection();
 fields.record_result.onchange = syncResult;
+fields.requires_order.onchange = updateOrderSetting;
+fields.shift_name.oninput = () => fields.shift_name.setCustomValidity("");
+fields.title.oninput = () => {
+  if (customAddress) return;
+  const slug = fields.title.value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i")
+    .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  fields.slug.value = (slug && !/^[a-z][a-z0-9-]+$/.test(slug) ? "istasyon-" + slug : slug).slice(0, 40).replace(/-+$/, "");
+  updateAddress();
+};
+fields.slug.oninput = () => { customAddress = Boolean(fields.slug.value); updateAddress(); };
 show(null);
 try {
   items = await kioskRequest(endpoint);

@@ -1,12 +1,16 @@
-import { kioskRequest } from "./kiosk-request.js";
+import { kioskRequest } from "./kiosk-request.js?v=2";
 
 const slug = window.location.pathname.split("/").pop();
 const url = `/api/station-kiosks/${encodeURIComponent(slug)}`;
 const start = document.getElementById("start");
+const shiftStart = document.getElementById("shift-start");
+const shiftEnd = document.getElementById("shift-end");
 const work = document.getElementById("work");
 const steps = document.getElementById("work-steps");
 const feedback = document.getElementById("feedback");
 const timer = document.getElementById("timer");
+const messages = { start: "İş başlatıldı.", finish: "İş tamamlandı.",
+  "shift/start": "Vardiya açıldı.", "shift/end": "Vardiya bitti." };
 let board;
 let identity;
 let busy = false;
@@ -71,13 +75,23 @@ function render(next) {
   board = next;
   const active = board.active;
   const design = board.design;
-  const nextIdentity = JSON.stringify([board.version, active?.run_id, board.order?.id, board.order?.key, board.order?.quantity, board.order?.unit]);
+  const shift = board.shift;
+  const shiftManaged = Boolean(design.shift_name);
+  const requiresOrder = design.requires_order ?? true;
+  const nextIdentity = JSON.stringify([board.version, active?.run_id, board.order, shift]);
   if (identity === nextIdentity) return;
   identity = nextIdentity;
   document.title = `${design.title} · MES`;
   document.getElementById("station-title").textContent = design.title;
   document.getElementById("version").textContent = `Sürüm ${board.version}`;
+  document.getElementById("order-panel").hidden = !requiresOrder;
   document.getElementById("order").textContent = board.order?.id || "Aktif iş emri bekleniyor";
+  document.getElementById("shift-panel").hidden = !shiftManaged;
+  document.getElementById("shift-name").textContent = shift?.name || design.shift_name || "";
+  document.getElementById("shift-operator").textContent = shift ? `${shift.operator} · Vardiya açık` : "";
+  shiftStart.hidden = Boolean(shift) || Boolean(active);
+  shiftEnd.hidden = !shift;
+  shiftEnd.querySelector("button").disabled = Boolean(active);
   const target = document.getElementById("target");
   target.hidden = !(design.show_target && board.order);
   target.textContent = board.order ? `İş emri hedefi ${board.order.quantity} ${board.order.unit}` : "";
@@ -97,7 +111,9 @@ function render(next) {
   }));
   timer.hidden = !(design.timer && active);
   updateTimer();
-  start.hidden = Boolean(active) || !board.order;
+  start.hidden = Boolean(active) || (requiresOrder && !board.order) || (shiftManaged && !shift);
+  document.getElementById("run-operator").hidden = shiftManaged;
+  start.elements.operator.disabled = shiftManaged;
   work.hidden = !active;
   document.getElementById("worker").textContent = active ? `Operatör ${active.operator}` : "";
   steps.replaceChildren(...(active ? design.steps.map(renderStep) : []));
@@ -130,7 +146,7 @@ async function write(form, action, payload) {
     if (action === "finish") {
       try { sessionStorage.removeItem(draftKey(payload.run_id)); } catch { /* Browser storage is optional. */ }
     }
-    feedback.textContent = action === "start" ? "İş başlatıldı." : "İş tamamlandı.";
+    feedback.textContent = messages[action];
   } catch (error) {
     feedback.textContent = error.message;
   } finally {
@@ -142,9 +158,25 @@ async function write(form, action, payload) {
 
 start.addEventListener("submit", event => {
   event.preventDefault();
-  if (busy || !board?.order || board.active) return;
-  write(start, "start", { run_id: crypto.randomUUID(), operator: start.elements.operator.value,
-    order_id: board.order.id, order_key: board.order.key, version: board.version });
+  if (busy || !board || start.hidden) return;
+  const runId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  write(start, "start", { run_id: runId, operator: board.shift?.operator ?? start.elements.operator.value,
+    order_id: board.order?.id ?? "", order_key: board.order?.key ?? "", version: board.version,
+    shift_started_at: board.shift?.started_at ?? null });
+});
+
+shiftStart.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!busy && board?.design.shift_name && !board.shift) {
+    write(shiftStart, "shift/start", { operator: shiftStart.elements.operator.value });
+  }
+});
+
+shiftEnd.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!busy && board?.shift && !board.active) {
+    write(shiftEnd, "shift/end", { started_at: board.shift.started_at });
+  }
 });
 
 work.addEventListener("submit", event => {

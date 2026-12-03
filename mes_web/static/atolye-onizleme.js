@@ -19,6 +19,8 @@ function esc(str) {
   return KioskRenderer.esc(str);
 }
 
+const optionLines = value => value.split('\n').map(line => line.trim()).filter(Boolean);
+
 // ============================================================
 // Durum yönetimi
 // ============================================================
@@ -39,11 +41,19 @@ const state = {
 // ============================================================
 
 async function workspaceRequest(path, method = 'GET', body) {
-  const options = { method, cache: 'no-store' };
+  const options = { method, cache: 'no-store', signal: AbortSignal.timeout(9000) };
   if (body) Object.assign(options, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const response = await fetch(`/api/workspace/${path}`, options);
-  const value = await response.json();
-  if (!response.ok) throw new Error(typeof value.detail === 'string' ? value.detail : 'Şablon alanlarını kontrol edin.');
+  const response = await fetch(`/api/workspace/${path}`, options).catch(() => {
+    throw new Error('MES bağlantısı kurulamadı. Yeniden deneyin.');
+  });
+  const value = await response.json().catch(() => null);
+  if (!response.ok || !value) {
+    const detail = value?.detail;
+    if (detail === 'KIOSK_INVALID_OPTIONS') throw new Error('Seçim ve sonuç alanlarına 2–12 farklı seçenek yazın.');
+    if (detail === 'KIOSK_INVALID_TEXT') throw new Error('Şablondaki zorunlu metin alanlarını kontrol edin.');
+    if (typeof detail === 'string') throw new Error(detail);
+    throw new Error(response.status === 422 ? 'Şablon alanlarını kontrol edin.' : 'MES şablon isteğini tamamlayamadı.');
+  }
   return value;
 }
 
@@ -58,13 +68,19 @@ function addDesignCard(design, kind) {
 }
 
 async function initDesignerTab() {
-  renderTemplateSelector();
+  const catalog = document.getElementById('kiosk-catalog');
+  catalog.innerHTML = '<p class="muted">Şablonlar yükleniyor…</p>';
+  feedback('');
   try {
     state.designer.templates = await workspaceRequest('templates');
-    loadKiosk('bantlama');
   } catch (error) {
     feedback(error.message);
+    catalog.innerHTML = '<button type="button" class="button">Yeniden dene</button>';
+    catalog.querySelector('button').addEventListener('click', initDesignerTab);
+    return;
   }
+  renderTemplateSelector();
+  loadKiosk('bantlama');
 }
 
 function renderCatalog() {
@@ -146,7 +162,6 @@ function showTemplateSelector() {
 function loadDesign(design) {
   state.designer.editDesign = { ...design };
   renderEditor(design);
-  renderPreview(design);
   updateEditorTitle(design);
 }
 
@@ -197,7 +212,8 @@ function renderEditor(design) {
       <div class="kiosk-feature-question">
         <label><input type="checkbox" name="feature-result" ${result ? 'checked' : ''}> İş sonucu</label>
         <fieldset class="kiosk-feature-settings"${result ? '' : ' hidden disabled'}>
-          <label>Sonuç seçenekleri<textarea name="result-options" rows="3" placeholder="Her satıra bir seçenek" required>${esc(result?.join('\n') || '')}</textarea></label>
+          <label>Sonuç seçenekleri<textarea name="result-options" rows="3" placeholder="Her satıra bir seçenek" aria-describedby="result-options-error">${esc(result?.join('\n') || '')}</textarea></label>
+          <p class="kiosk-field-error" id="result-options-error" hidden></p>
         </fieldset>
       </div>
     </section>
@@ -312,7 +328,8 @@ function renderStepEditor(step, idx, steps) {
         </select>
       </label>
       <div class="kiosk-step-options" data-for="choice"${step.kind === 'choice' ? '' : ' hidden'}>
-        <label>Seçenekler (her satır bir seçenek)<textarea name="step-options" rows="3" maxlength="740">${esc(step.options?.join('\n') || '')}</textarea></label>
+        <label>Seçenekler (her satır bir seçenek)<textarea name="step-options" rows="3" maxlength="740" aria-describedby="step-options-error-${idx}">${esc(step.options?.join('\n') || '')}</textarea></label>
+        <p class="kiosk-field-error" id="step-options-error-${idx}" hidden></p>
       </div>
       <div class="kiosk-step-actions">
         <label class="check-label"><input type="checkbox" name="step-required" ${step.required ? 'checked' : ''}> Zorunlu</label>
@@ -342,7 +359,8 @@ function renderSectionEditor(sec, idx) {
 
 function attachEditorListeners(form) {
   // Input changes -> update preview
-  form.oninput = () => {
+  form.oninput = event => {
+    if (event.target.matches('textarea[aria-invalid="true"]')) showOptionError(event.target, '');
     updateDesignFromForm();
     renderPreview(state.designer.editDesign);
   };
@@ -442,7 +460,7 @@ function updateDesignFromForm() {
     unit: form.elements['progress-unit'].value.trim() || 'adet'
   } : null;
   design.features.result = form.elements['feature-result']?.checked ?
-    form.elements['result-options'].value.split('\n').map(value => value.trim()).filter(Boolean) : null;
+    optionLines(form.elements['result-options'].value) : null;
 
   // Steps
   design.steps = [...form.querySelectorAll('[data-step-index]')].map(fs => ({
@@ -450,7 +468,7 @@ function updateDesignFromForm() {
     kind: fs.elements['step-kind']?.value || 'check',
     required: fs.elements['step-required']?.checked || false,
     options: fs.elements['step-kind']?.value === 'choice' ?
-      (fs.elements['step-options']?.value || '').split('\n').filter(Boolean) : [],
+      optionLines(fs.elements['step-options'].value) : [],
     interruptible: fs.elements['step-interruptible']?.checked || false
   }));
 
@@ -503,11 +521,46 @@ function handleSectionAction(fieldset) {
   renderEditor(state.designer.editDesign);
 }
 
+function showOptionError(field, message) {
+  const error = document.getElementById(field.getAttribute('aria-describedby'));
+  if (message) field.setAttribute('aria-invalid', 'true');
+  else field.removeAttribute('aria-invalid');
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function validateOptions(form) {
+  let firstInvalid;
+  for (const field of form.querySelectorAll('textarea[name="step-options"], textarea[name="result-options"]')) {
+    const options = optionLines(field.value);
+    const active = !field.matches(':disabled') && !field.closest('[hidden]');
+    const valid = options.length >= 2 && options.length <= 12 && new Set(options).size === options.length
+      && options.every(option => [...option].length <= 60);
+    const invalid = active && !valid;
+    showOptionError(field, invalid ? 'Her satıra bir seçenek yazın. 2–12 farklı seçenek girin. Her seçenek en fazla 60 karakter olabilir.' : '');
+    if (invalid) firstInvalid ??= field;
+  }
+  if (firstInvalid) {
+    feedback('İşaretli seçenek alanlarını düzeltin.');
+    firstInvalid.focus();
+  }
+  return !firstInvalid;
+}
+
 async function saveDesign(publish) {
   const current = state.designer.currentKiosk;
   const form = document.getElementById('kiosk-design-form');
-  if (!current || state.designer.busy || !form.reportValidity()) return;
+  if (!current || state.designer.busy) return;
+  feedback('');
+  if (!form.reportValidity() || !validateOptions(form)) return;
   updateDesignFromForm();
+  const design = state.designer.editDesign;
+  const hasStepper = current.slug === 'bantlama' && design.cards.some(card => card.kind === 'stepper' && card.visible);
+  if (publish && !design.steps.length && !hasStepper) {
+    feedback('Yayınlamak için en az bir adım ekleyin.');
+    form.querySelector('[data-action="add-step"]').focus();
+    return;
+  }
   state.designer.busy = true;
   form.inert = true;
   const path = `templates/${current.slug}`;
@@ -516,7 +569,7 @@ async function saveDesign(publish) {
       state.designer.templates[current.slug] = row;
       Object.assign(current, { revision: row.revision, published: row.published });
     };
-    retain(await workspaceRequest(path, 'PUT', { revision: current.revision, design: state.designer.editDesign }));
+    retain(await workspaceRequest(path, 'PUT', { revision: current.revision, design }));
     if (publish) retain(await workspaceRequest(`${path}/publish`, 'POST', { revision: current.revision }));
     feedback(publish ? 'Şablon istasyon tabletinde yayınlandı.' : 'Taslak kaydedildi.');
   } catch (error) {

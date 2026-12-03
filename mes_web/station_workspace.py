@@ -331,7 +331,7 @@ class StationWorkspace:
             state = self.monitoring_state(station_state, runtime)
             if self.giyotin is not None:
                 state['cutLog'].extend(self.giyotin.production_records())
-            dashboard = monitoring_snapshot(state)
+            dashboard = monitoring_snapshot(state, kiosks=runtime['stationKiosks'])
             dashboard['stations']['konveyor'] = self.conveyor_status(station_state, runtime)
             return JSONResponse(dashboard, headers=HEADERS)
 

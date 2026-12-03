@@ -5,29 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kiosk Tasarla · MES</title>
   <link rel="stylesheet" href="/static/kiosk.css">
-  <link rel="stylesheet" href="/static/station-kiosk.css">
-  <script type="module" src="/static/kiosk-designer.js"></script>
+  <link rel="stylesheet" href="/static/workspace-shell.css?v=1">
+  <link rel="stylesheet" href="/static/workspace-navigation.css?v=2">
+  <link rel="stylesheet" href="/static/station-kiosk.css?v=2">
+  <script type="module" src="/static/kiosk-designer.js?v=2"></script>
 </head>
-<body>
-  <main class="kiosk-shell">
-    <header class="topbar">
-      <div><p class="eyebrow">ATÖLYE MES</p><h1>Kiosk Tasarla</h1></div>
-      <a class="station-link" href="/">MES ana ekranı</a>
+<body class="workspace-shell station-app">
+  <header class="workspace-topbar">
+    <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">▥</span> Atölye MES</a>
+    <a class="management" href="/?tab=management">Yönetim</a>
+  </header>
+  <nav class="workspace-navigation" data-workspace-navigation aria-label="Ana menü"></nav>
+  <main class="workspace-main">
+    <header class="workspace-page-header"><h1>Kiosk Tasarla</h1>
+      <p><a href="/atolye-onizleme">Mevcut istasyon şablonlarını düzenle</a></p>
     </header>
     <div class="designer-grid">
       <aside aria-label="Kiosk listesi" class="card station-card station-stack">
-        <h2>Kiosklar</h2>
-        <button type="button" id="new-kiosk" class="secondary-button">Yeni kiosk</button>
+        <h2>Özel istasyonlar</h2>
+        <button type="button" id="new-kiosk" class="secondary-button">Yeni istasyon</button>
         <div id="catalog" class="station-stack"></div>
       </aside>
       <section class="card station-card station-stack" aria-labelledby="design-heading">
-        <div><h2 id="design-heading">Yeni kiosk</h2><p class="muted" id="design-status"></p></div>
+        <div><h2 id="design-heading">Yeni istasyon</h2><p class="muted" id="design-status"></p></div>
         <form id="design-form" class="station-stack">
-          <div class="designer-fields">
-            <label>Kiosk adı<input name="title" maxlength="60" required placeholder="Örn. Görsel Kontrol"></label>
-            <label>Adres adı<input name="slug" pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40" required placeholder="Örn. gorsel-kontrol"></label>
-          </div>
-          <label>Operatör talimatı<textarea name="instructions" rows="3" maxlength="1500"></textarea></label>
+          <fieldset class="station-stack station-block">
+            <legend>İstasyon bilgileri</legend>
+            <div class="designer-fields">
+              <label>İstasyon adı<input name="title" maxlength="60" required placeholder="Örn. Görsel Kontrol"></label>
+              <label>Vardiya adı<input name="shift_name" maxlength="60" required placeholder="Örn. Gündüz"></label>
+            </div>
+            <label>Tablet adresi için kısa ad<input name="slug" pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40" required
+                aria-describedby="tablet-address" placeholder="Örn. gorsel-kontrol"></label>
+            <output id="tablet-address" class="muted" for="title slug"></output>
+            <label>Operatör talimatı<textarea name="instructions" rows="3" maxlength="1500"></textarea></label>
+            <label class="station-check"><input name="requires_order" type="checkbox"> İş başlatmak için MES’te aktif iş emri gerekli</label>
+          </fieldset>
           <fieldset class="station-stack station-block">
             <legend>Ekranda ne olsun?</legend>
             <label class="station-check"><input name="timer" type="checkbox"> İş süresi sayacı</label>
@@ -45,7 +58,8 @@
           </div>
         </form>
         <div class="station-stack" id="published-info" hidden>
-          <a id="operator-link" class="station-link" target="_blank" rel="noopener">Operatör ekranını aç</a>
+          <a id="operator-link" class="station-link" target="_blank" rel="noopener">Tablet ekranını aç</a>
+          <a id="monitor-link" class="station-link" href="/?tab=stations">Çalışan İzleme’de gör</a>
           <p id="active-info" class="muted"></p>
           <p id="finished-info" class="muted" hidden></p>
         </div>

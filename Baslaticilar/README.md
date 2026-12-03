@@ -39,7 +39,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Baslaticilar\ps1\Start
 
 ## MES Web Ozel Notlari
 
-`Atolye MES.cmd`, bu PC’de Hat Durumu’nu ve yedi kiosk sekmesini açar. Paneller giriş bilgisi istemeden açılır. Pencere kapanınca sunucu da kapanır. Kontrollü kapatmak için `Ctrl+C` kullan.
+`Atolye MES.cmd`, bu PC’de ana paneli açar. Tabletleri ana paneldeki **İstasyonlar** sekmesinin bağlantılarından açabilirsin. Paneller giriş bilgisi istemeden açılır. Pencere kapanınca sunucu da kapanır. Kontrollü kapatmak için `Ctrl+C` kullan.
+
+Bu PC’de `Atolye MES.cmd --test-mqtt`, yerel broker ve sahte ESP32/Mega ile Konveyör Başlat/Durdur denemesini `http://127.0.0.1:18880/monitoring` adresinde açar. Deneme oturumu ayrı iş emri ve vardiya kayıtları kullanır.
 
 İş Emirleri’nden yerel bir dört istasyon emri oluşturulabilir. Üretim kioskundaki vardiyayı açıp emri etkinleştirin. Malzeme girişi, gözlenen kesim, bantlama ve paketleme kayıtlarını ilgili kioskta girin. Fiziksel konveyör kontrolü yapılandırılmadığında konveyör kiosku, Paketleme’ye teslim edilen kutu için gözlenen renk ve gerekçeyle operatör teslim kaydı alır. Yerel emrin koli kapanışında FERP dosyası hazırlanır. ERP’den gelen emirler mevcut HTTP gönderim kuyruğunu kullanır.
 

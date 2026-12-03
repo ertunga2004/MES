@@ -3,6 +3,7 @@ const entries = [
   ['work-orders', 'İş Emirleri', '/?tab=work-orders'],
   ['digital-twin', 'Dijital İkiz', '/?tab=digital-twin&twin=live&detail=1'],
   ['anylogic', 'AnyLogic', '/?tab=anylogic&source=anylogic&detail=1'],
+  ['designer', 'Kiosk Tasarla', '/kiosk-tasarla'],
   ['oee', 'OEE', '/?tab=oee&detail=1'],
   ['stations', 'İstasyonlar', '/?tab=stations'],
   ['parameters', 'Parametreler', '/?tab=parameters'],

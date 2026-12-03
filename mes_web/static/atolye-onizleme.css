@@ -3,6 +3,11 @@
 .kiosk-catalog-item[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 
 .preview-shell {
+  --bg: var(--page);
+  --paper: var(--panel-inset);
+  --line: var(--border);
+  --accent: var(--blue);
+  --accent-soft: var(--blue-soft);
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
@@ -391,6 +396,10 @@
 }
 
 fieldset.kiosk-feature-settings { border: 0; min-width: 0; }
+
+.kiosk-field-error { margin: 4px 0 0; color: color-mix(in srgb, var(--red) 60%, var(--text)); font-size: .875rem; }
+.kiosk-field-error[hidden] { display: none; }
+#kiosk-design-form textarea[aria-invalid="true"] { border-color: var(--red); }
 
 .kiosk-section-title {
   display: flex;

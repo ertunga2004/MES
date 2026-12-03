@@ -12,6 +12,16 @@
 .watch-shell [hidden] { display: none; }
 .watch-shell :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
+.watch-embedded {
+  --blue: var(--accent);
+  --green: #80ecd3;
+  --red: var(--danger);
+  --yellow: #f8bf4f;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
 .watch-header, .watch-card > header, .watch-detail > header {
   display: flex;
   justify-content: space-between;
@@ -45,7 +55,7 @@
 
 .watch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 2vw, 24px); }
 .watch-card[data-station-card="konveyor"] { grid-column: 1 / -1; }
-.watch-card[data-station-card="konveyor"] .watch-metrics, .watch-detail[data-station="konveyor"] .watch-metrics { margin-bottom: 14px; }
+.watch-detail[data-station="konveyor"] .watch-metrics { margin-bottom: 14px; }
 .watch-card, .watch-detail {
   min-width: 0;
   border: 1px solid var(--panel-border);
@@ -105,7 +115,7 @@
 .watch-detail { padding: clamp(12px, 2.2vw, 26px); }
 .watch-detail > header { margin-bottom: 18px; }
 .watch-detail-footer { display: flex; justify-content: flex-end; margin-top: 18px; }
-.watch-tablet-link { padding-inline: 16px; }
+.watch-tablet-link { max-width: 100%; padding: 6px 12px; font-size: .85rem; overflow-wrap: anywhere; }
 .watch-detail:not([hidden]), .watch-grid:not([hidden]) { animation: watch-in 200ms ease-out both; }
 @keyframes watch-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 .watch-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

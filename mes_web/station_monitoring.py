@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from time import time
 
+from .kiosk_designer import kiosk_tablet_path
 from .station_access import STATIONS
 
 
@@ -187,11 +188,48 @@ def station_metrics(state, station, start, now):
     return metrics
 
 
-def monitoring_snapshot(state, *, now=None):
+def timestamp_ms(value):
+    return int(datetime.fromisoformat(value).timestamp() * 1000)
+
+
+def custom_station_metrics(slug, kiosk, start, now):
+    active = kiosk['active']
+    intervals, records = [], []
+    hourly = [0] * 24
+    for run in kiosk['completed'].values():
+        began, ended = timestamp_ms(run['started_at']), timestamp_ms(run['finished_at'])
+        if ended > start:
+            intervals.append((began, ended))
+        if start <= ended <= now:
+            hourly[local_time(ended).hour] += 1
+            records.append({'count': 1, 'at': ended,
+                            'shiftStartedAt': timestamp_ms(run['shift_started_at']) if run.get('shift_started_at') else None})
+    if active:
+        intervals.append((timestamp_ms(active['started_at']), now))
+    run_windows = clip(intervals, start, now)
+    shift = kiosk.get('shift')
+    source_shifts = [*kiosk.get('shift_history', []), *([shift] if shift else [])]
+    shifts = [{'operator': row['operator'], 'startedAt': timestamp_ms(row['started_at']), 'observed': True,
+               **({'endedAt': timestamp_ms(row['ended_at'])} if 'ended_at' in row else {})}
+              for row in source_shifts]
+    design = kiosk['versions'][str(kiosk['published'])]
+    return {
+        'id': f'kiosk-{slug}', 'name': design['title'], 'path': kiosk_tablet_path(slug),
+        'version': kiosk['published'], 'shift': shift['name'] if shift else None,
+        'operator': shift['operator'] if shift else active['operator'] if active else None,
+        'status': 'running' if active else 'idle' if shift else 'stopped',
+        'total': len(records), 'activeMs': union_ms(run_windows), 'hourly': hourly,
+        'workers': operator_history(shifts, records, (run_windows, [], []), start, now, True),
+    }
+
+
+def monitoring_snapshot(state, *, now=None, kiosks=None):
     now = int(time() * 1000) if now is None else now
     midnight = local_time(now).replace(hour=0, minute=0, second=0, microsecond=0)
     start = int(midnight.timestamp() * 1000)
     return {
         'date': midnight.date().isoformat(), 'hour': local_time(now).hour,
         'stations': {station: station_metrics(state, station, start, now) for station in MONITORED_STATIONS},
+        'customStations': [custom_station_metrics(slug, kiosk, start, now)
+                           for slug, kiosk in sorted((kiosks or {}).items()) if kiosk['published']],
     }

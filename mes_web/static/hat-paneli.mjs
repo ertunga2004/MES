@@ -1,6 +1,6 @@
-import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=2';
+import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=3';
 
-const workspace = document.querySelector('#workspace');
+const workspace = document.querySelector('[data-workspace-content]');
 const feedback = document.querySelector('#feedback');
 const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: 'İstasyonlar',
   parameters: 'Parametreler', history: 'Geçmiş ve Tanılama', management: 'Yönetim' };
@@ -89,12 +89,13 @@ function kioskUrl(snapshot, station) {
 }
 
 function renderStations(snapshot) {
-  return `<div class="cards">${snapshot.stations.map(station => `<section class="card"><h2>${esc(station.name)}</h2>
+  return `<details id="tablet-directory"><summary>Tablet bağlantıları ve önizlemeler</summary>
+    <div class="cards">${snapshot.stations.map(station => `<section class="card"><h2>${esc(station.name)}</h2>
     <p class="muted">${esc(station.url)}</p><div class="actions">
       <a class="action" href="${esc(kioskUrl(snapshot, station))}" target="_blank" rel="noopener">Aç</a>
       <button type="button" data-copy="${esc(station.url)}" aria-label="${esc(station.name)} bağlantısını kopyala">Bağlantıyı kopyala</button>
       <a class="action" href="${esc(station.preview)}" target="_blank" rel="noopener">Önizle</a>
-    </div></section>`).join('')}</div>
+    </div></section>`).join('')}</div></details>
     <details id="advanced"><summary>Gelişmiş</summary>
       <p>İstasyon şablonu için taslak oluşturun, önizleyin veya yayınlayın.</p>
       <a class="action" href="/atolye-onizleme">Kiosk Tasarımcı</a></details>`;
@@ -166,6 +167,13 @@ const renderers = { line: renderLine, 'work-orders': renderOrders, stations: ren
 document.querySelector('#page-title').textContent = titles[tab];
 document.querySelector('#page-context').textContent = tab === 'line' ? 'Fiziksel hat' : '';
 showWorkspaceNavigation(document.querySelector('[data-workspace-navigation]'), tab);
+if (tab === 'stations') {
+  const monitor = document.querySelector('[data-workspace-stations]');
+  monitor.hidden = false;
+  import('./calisan-izleme.mjs?v=7').catch(() => {
+    monitor.querySelector('[data-watch-notice]').textContent = 'İstasyon izleme ekranı yüklenemedi. Sayfayı yenileyin.';
+  });
+}
 
 async function request(path, body) {
   const options = { cache: 'no-store' };

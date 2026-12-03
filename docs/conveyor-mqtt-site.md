@@ -32,7 +32,7 @@ topic write sau/iot/mega/konveyor/bridge/status
 
 ## MES ve ESP32
 
-- MES başlatıcısının çalıştığı ortamda `MES_WEB_MQTT_HOST`, `MES_WEB_MQTT_PORT=1883`, `MES_WEB_MQTT_USERNAME=mes`, `MES_WEB_MQTT_PASSWORD` ve `MES_WEB_CONVEYOR_CONTROL_ENABLED=1` ayarlarını tanımla. `MES_WEB_PUBLISH_ENABLED` ve komut izinleri Başlat ile Durdur’a izin vermeli. Bu ayarlarla `Baslaticilar/MES Web.cmd` dosyasını çalıştır.
+- MES başlatıcısının çalıştığı ortamda `MES_WEB_MQTT_HOST`, `MES_WEB_MQTT_PORT=1883`, `MES_WEB_MQTT_USERNAME=mes`, `MES_WEB_MQTT_PASSWORD` ve `MES_WEB_CONVEYOR_CONTROL_ENABLED=1` ayarlarını tanımla. `MES_WEB_PUBLISH_ENABLED` ve komut izinleri Başlat ile Durdur’a izin vermeli. Bu PC’de bu ayarlarla `Baslaticilar/Atolye MES.cmd` dosyasını çalıştır.
 - ESP32 koduyla aynı klasördeki `CPP/conveyor_mqtt_site.h` dosyasında aşağıdaki ayarları oluştur. Broker ağ adresini MES ile eşleştir ve ESP32 hesabının parolasını kullan. Dosya Git tarafından yok sayılır. `CPP/esp32.cpp` kodunu ESP32’ye yükle. Mega’nın yazılımı mevcut `status`, `start` ve `stop` komutlarını kullanır.
 
 ```cpp

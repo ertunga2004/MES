@@ -1,5 +1,5 @@
 import { esc, duration, renderStepper } from './atolye-onizleme-core.js?v=6';
-import { conveyorControls, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=2';
+import { conveyorControls, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=3';
 import { SAMPLE_MONITOR_DATA } from './atolye-onizleme-data.js';
 import {
   COLORS, OUTCOMES, BANTLAMA_STEPS, FAULT_STATUS, completedTapingSteps, restoreTapingProgress,
@@ -64,6 +64,7 @@ function checkField(label, name) {
 function workRef(state) {
   if (state.stationProgress) return '';
   const order = state.orders[0];
+  if (!order) return '';
   if (state.erpOrder) {
     return `<div class="tablet-order"><span class="tablet-muted">ERP iş emri</span>
       <strong>${esc(`Ana emir ${order.id} · İstasyon emri ${state.erpOrder.stationOrderId}`)}</strong></div>`;
@@ -461,11 +462,12 @@ function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
   const view = { station, readOnly, completed };
   const unavailable = state.orderUnavailable;
-  const waitingSteps = station === 'bantlama' && unavailable
+  const publishedStepper = state.template?.design.cards.some(card => card.kind === 'stepper' && card.visible);
+  const waitingSteps = station === 'bantlama' && unavailable && !publishedStepper
     ? `<div class="content-grid tablet-grid">${tapingStepsPanel(state, { ...view, readOnly: true },
       'Adımları işaretlemek için rotasında Bantlama bulunan aktif bir iş emri, açık vardiya ve başlatılmış kutu gerekir.')}</div>`
     : '';
-  const template = !unavailable || station === 'konveyor' ? publishedTemplate(state, view) : '';
+  const template = publishedTemplate(state, view);
   const templateContent = unavailable && template ? `<fieldset class="station-controls" disabled>${template}</fieldset>` : template;
   const progress = state.stationProgress;
   const step = state.stationStep;

@@ -1,13 +1,14 @@
 import { esc } from './atolye-onizleme-core.js?v=5';
-import { conveyorControls, conveyorLineState, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=2';
+import { conveyorControls, conveyorLineState, requestStaffConveyorCommand } from './conveyor-controls.mjs?v=3';
 
-const stations = {
+const builtInStations = {
   konveyor: { name: 'Konveyör' },
   bantlama: { name: 'Bantlama', count: 'Bantlanan kutu', unit: 'kutu', chart: 'Saatlik bantlama', output: 'Üretim ve kalite' },
   paketleme: { name: 'Paketleme', count: 'Koliye alınan kutu', unit: 'kutu', chart: 'Saatlik koliye alınan kutu', output: 'Paketleme kayıtları' },
   tekniker: { name: 'Tekniker', count: 'Tamamlanan teknik işlem', unit: 'işlem', chart: 'Saatlik tamamlanan teknik işlem', output: 'Teknik işlemler' },
   giyotin: { name: 'Giyotin', count: 'Kesilen bant', unit: 'bant', chart: 'Saatlik kesim adedi', output: 'Kesim ve kalite' },
 };
+let stations = builtInStations;
 const statusLabel = {
   running: 'Çalışıyor', stopped: 'Durdu', paused: 'Duraklatıldı', idle: 'Boşta', maintenance: 'Bakımda',
   unmeasured: 'Vardiya açık · çalışma ölçümü yok',
@@ -33,12 +34,18 @@ function led(status) {
 }
 
 function control(id, expanded = false) {
-  const label = `${stations[id].name} ayrıntısını ${expanded ? 'küçült' : 'büyüt'}`;
+  const label = esc(`${stations[id].name} ayrıntısını ${expanded ? 'küçült' : 'büyüt'}`);
   return `<button type="button" class="watch-expand" data-open="${expanded ? '' : id}" aria-label="${label}" title="${label}" aria-expanded="${expanded}"><i aria-hidden="true"></i></button>`;
 }
 
 function metrics(rows) {
   return `<dl class="watch-metrics">${rows.map(([label, value, tone]) => `<div><dt>${esc(label)}</dt><dd${tone ? ` class="watch-${tone}"` : ''}>${esc(value)}</dd></div>`).join('')}</dl>`;
+}
+
+function tabletLink(id) {
+  const url = esc(new URL(stations[id].path || `/operations/${id}`, location.origin).href);
+  return `<a class="watch-tablet-link" href="${url}" target="_blank" rel="noopener"
+    aria-label="${esc(stations[id].name)} tablet ekranını aç (yeni sekme)">${url}</a>`;
 }
 
 function section(title, content, wide = false) {
@@ -107,12 +114,21 @@ function detailBody(id, data, hour) {
   </div>`;
 }
 
+function customDetail(station, hour) {
+  return `<div class="watch-detail-grid">
+    ${section('Vardiya', metrics([['Vardiya', station.shift || 'Kapalı'], ['Operatör', station.operator || '—']]))}
+    ${section('İstasyon kayıtları', metrics([['Tamamlanan iş', amount(station.total)],
+      ['Toplam çalışma', duration(station.activeMs)], ['Tablet sürümü', amount(station.version)]]))}
+    ${section('Çalışanlar', employees(station.workers, 'iş'), true)}
+    ${section('Saatlik tamamlanan iş', chart(station.hourly, hour, 'iş'), true)}
+  </div>`;
+}
+
 const grid = document.querySelector('[data-watch-grid]');
 const detail = document.querySelector('[data-watch-detail]');
 const notice = document.querySelector('[data-watch-notice]');
 const dateLabel = document.querySelector('[data-watch-date]');
 let current = new URLSearchParams(location.search).get('istasyon');
-current = Object.hasOwn(stations, current) ? current : null;
 let snapshot;
 let fetching = false;
 let connected = false;
@@ -120,14 +136,26 @@ let conveyorSending = false;
 let conveyorFeedback = '';
 let commandSequence = 0;
 let lastDetailContent;
+let lastCards;
 const conveyorContent = new WeakMap();
 
-grid.innerHTML = Object.entries(stations).map(([id, station]) => `<article class="watch-card" aria-labelledby="watch-title-${id}" data-station-card="${id}">
-  <header><h2 id="watch-title-${id}">${station.name}</h2><div class="watch-actions"><span data-led></span>${control(id)}</div></header>
-  <div data-summary></div></article>`).join('');
 grid.hidden = true;
 
-function renderConveyor(region, data) {
+function syncCards() {
+  const custom = Object.fromEntries((snapshot.customStations || []).map(station => [station.id, station]));
+  stations = { ...builtInStations, ...custom };
+  const cards = Object.entries(stations).map(([id, station]) => `<article class="watch-card" aria-labelledby="watch-title-${id}" data-station-card="${id}">
+    <header><h2 id="watch-title-${id}">${esc(station.name)}</h2><div class="watch-actions"><span data-led></span>${control(id)}</div></header>
+    <div data-summary></div><footer>${tabletLink(id)}</footer></article>`).join('');
+  if (cards === lastCards) return;
+  const focusedCard = grid.contains(document.activeElement) ? document.activeElement.closest('[data-station-card]') : null;
+  const focusSelector = document.activeElement?.matches('a') ? 'a' : 'button';
+  grid.innerHTML = cards;
+  if (focusedCard) grid.querySelector(`[data-station-card="${focusedCard.dataset.stationCard}"] ${focusSelector}`)?.focus({ preventScroll: true });
+  lastCards = cards;
+}
+
+function renderConveyor(region, data, expanded = false) {
   const lineStatus = connected ? conveyorLineState(data.control) : 'unknown';
   region.querySelector('[data-led]').innerHTML = led(lineStatus);
   const body = region.querySelector('[data-summary], [data-detail-body]');
@@ -136,7 +164,7 @@ function renderConveyor(region, data) {
     ['Vardiya', data.operator || 'Vardiya kapalı'],
   ]) + conveyorControls(data.control, {
     canCommand: true, orderKey: data.orderKey, sending: conveyorSending,
-    feedback: conveyorFeedback, connected,
+    feedback: conveyorFeedback, connected, showReadings: expanded,
   });
   if (conveyorContent.get(body) === content) return;
   const focusedForm = body.contains(document.activeElement) ? document.activeElement.closest('[data-task]') : null;
@@ -147,40 +175,41 @@ function renderConveyor(region, data) {
 
 function render() {
   if (!snapshot) return;
+  syncCards();
+  if (!Object.hasOwn(stations, current)) current = null;
   dateLabel.textContent = date.format(new Date(`${snapshot.date}T00:00:00Z`));
   grid.hidden = Boolean(current);
   detail.hidden = !current;
   if (!current) {
     for (const [id, station] of Object.entries(stations)) {
-      const data = snapshot.stations[id];
+      const data = snapshot.stations[id] || station;
       const card = grid.querySelector(`[data-station-card="${id}"]`);
       if (id === 'konveyor') {
         renderConveyor(card, data);
         continue;
       }
       card.querySelector('[data-led]').innerHTML = led(data.status);
-      card.querySelector('[data-summary]').innerHTML = metrics([[station.count, amount(data.total)], ['Toplam çalışma', duration(data.work.activeMs)]]);
+      card.querySelector('[data-summary]').innerHTML = metrics([[station.count || 'Tamamlanan iş', amount(data.total)],
+        ['Toplam çalışma', duration(data.work?.activeMs ?? data.activeMs)]]);
     }
     return;
   }
 
-  if (detail.dataset.station !== current) {
+  const station = stations[current];
+  if (detail.dataset.station !== current || detail.querySelector('h2')?.textContent !== station.name) {
     detail.dataset.station = current;
-    detail.innerHTML = `<header><h2 id="watch-detail-title">${stations[current].name}</h2><div class="watch-actions"><span data-led></span>${control(current, true)}</div></header>
+    detail.innerHTML = `<header><h2 id="watch-detail-title">${esc(station.name)}</h2><div class="watch-actions"><span data-led></span>${control(current, true)}</div></header>
       <div data-detail-body></div>
-      <footer class="watch-detail-footer">
-        <a class="watch-tablet-link" href="/operations/${current}" target="_blank" rel="noopener"
-          aria-label="${stations[current].name} tablet ekranını aç (yeni sekme)">Tablet ekranını aç</a>
-      </footer>`;
+      <footer class="watch-detail-footer">${tabletLink(current)}</footer>`;
     lastDetailContent = undefined;
   }
-  const data = snapshot.stations[current];
+  const data = snapshot.stations[current] || station;
   if (current === 'konveyor') {
-    renderConveyor(detail, data);
+    renderConveyor(detail, data, true);
     return;
   }
   detail.querySelector('[data-led]').innerHTML = led(data.status);
-  const content = detailBody(current, data, snapshot.hour);
+  const content = data === station ? customDetail(station, snapshot.hour) : detailBody(current, data, snapshot.hour);
   if (content !== lastDetailContent) {
     const body = detail.querySelector('[data-detail-body]');
     const table = body.querySelector('.watch-table-wrap');

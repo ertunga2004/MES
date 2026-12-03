@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/static/workspace-shell.css?v=1">
   <link rel="stylesheet" href="/static/workspace-navigation.css?v=2">
   <link rel="stylesheet" href="/static/hat-paneli.css?v=4">
+  <link rel="stylesheet" href="/static/calisan-izleme.css?v=6">
+  <link rel="stylesheet" href="/static/conveyor-controls.css?v=1">
 </head>
 <body class="workspace-shell">
   <header class="workspace-topbar">
@@ -17,11 +19,18 @@
   <main class="workspace-main">
     <header class="workspace-page-header">
       <h1 id="page-title">Hat Durumu</h1>
-      <p id="page-context">Fiziksel hat</p>
+      <p id="page-context" data-watch-date>Fiziksel hat</p>
     </header>
     <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
-    <div id="workspace"><p>MES verisi yükleniyor…</p></div>
+    <div id="workspace">
+      <section class="watch-shell watch-embedded" data-workspace-stations hidden aria-labelledby="page-title">
+        <p class="watch-notice" data-watch-notice role="status">İstasyon kayıtları yükleniyor…</p>
+        <section class="watch-grid" data-watch-grid hidden aria-label="İstasyon özeti"></section>
+        <article class="watch-detail" data-watch-detail hidden aria-labelledby="watch-detail-title"></article>
+      </section>
+      <div data-workspace-content><p>MES verisi yükleniyor…</p></div>
+    </div>
   </main>
-  <script type="module" src="/static/hat-paneli.mjs?v=6"></script>
+  <script type="module" src="/static/hat-paneli.mjs?v=8"></script>
 </body>
 </html>

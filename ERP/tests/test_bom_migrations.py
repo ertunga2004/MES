@@ -85,3 +85,29 @@ def test_multi_level_bom_migration_preserves_existing_lines_on_upgrade_and_downg
         )).one()
     assert row == (7, 1, 2, 1.25, 10, 0)
     engine.dispose()
+
+
+def test_station_catalog_upgrade_disambiguates_legacy_names(tmp_path, monkeypatch) -> None:
+    config = migration_config(tmp_path, monkeypatch)
+    command.upgrade(config, "0015_release_route")
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'erp.sqlite3'}")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO stations (id, code, name, mes_station_key, default_operation_name) VALUES "
+            "(101, 'A', 'A', 'a', 'Kesim'), "
+            "(102, 'B', 'B', 'b', 'Kesim'), "
+            "(103, 'C', 'C', 'c', 'Kesim (A)')"
+        ))
+
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        rows = connection.execute(text(
+            "SELECT station_id, name FROM station_operations WHERE station_id >= 101 ORDER BY station_id"
+        )).all()
+        assert len(rows) == 3
+        assert len({row.name for row in rows}) == 3
+        assert rows[0].name.startswith("Kesim")
+        assert rows[1].name == "Kesim (B)"
+        assert rows[2].name == "Kesim (A)"
+        assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    engine.dispose()

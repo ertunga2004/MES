@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from erp_production.db import Base
 from erp_production.inventory import add_bom_line, create_bom
-from erp_production.models import Item, StockBalance, Station
+from erp_production.models import Item, StockBalance, Station, StationOperation
 from erp_production.routes import _render_boms, _render_work_order_detail, get_bom_tree
 from erp_production.routing import create_route_template, release_operation
 from erp_production.schemas import (
@@ -52,12 +52,16 @@ def sample_tree(db: Session, *, bom_output_qty: str = "2", raw_per_semi: str = "
     db.flush()
     route = None
     if with_route:
+        cut = StationOperation(station_id=cut_station.id, name=f"Kesim {suffix}")
+        pack = StationOperation(station_id=pack_station.id, name=f"Paketleme {suffix}")
+        db.add_all([cut, pack])
+        db.flush()
         route = create_route_template(db, RouteTemplateCreate(
             product_item_id=product.id, version=1, active=True, steps=[
-                RouteStepInput(seq=10, station_id=cut_station.id, operation_name="Kesim",
+                RouteStepInput(seq=10, operation_id=cut.id,
                                input_item_id=raw.id, output_item_id=semi.id,
                                input_qty=Decimal("0.1"), output_qty=Decimal("1")),
-                RouteStepInput(seq=20, station_id=pack_station.id, operation_name="Paketleme",
+                RouteStepInput(seq=20, operation_id=pack.id,
                                input_item_id=semi.id, output_item_id=product.id,
                                input_qty=Decimal("3"), output_qty=Decimal("1")),
             ],

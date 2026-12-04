@@ -54,33 +54,32 @@ def _legacy_operations(bind):
     name_stations: dict[str, set[int]] = {}
     for station_id, name in candidates:
         name_stations.setdefault(name, set()).add(station_id)
-    conflicts = {
-        name: sorted(station_ids)
-        for name, station_ids in name_stations.items()
-        if len(station_ids) > 1
-    }
-    if conflicts:
-        descriptions = []
-        for name, station_ids in sorted(conflicts.items()):
-            labels = [
-                f"{station_names[station_id][0]} ({station_names[station_id][1]})"
-                for station_id in station_ids
-            ]
-            descriptions.append(f"{name!r}: {', '.join(labels)}")
-        raise RuntimeError(
-            "Operasyon adları istasyonlar arasında çakışıyor; adları netleştirin "
-            "ve migration'ı yeniden çalıştırın: " + "; ".join(descriptions)
-        )
+    # Reserve existing names so a generated label cannot replace an unrelated operation.
+    reserved_names = set(name_stations)
+    catalogue_names = {}
+    for station_id, name in sorted(candidates):
+        catalogue_name = name
+        if len(name_stations[name]) > 1:
+            station_code = station_names[station_id][0]
+            suffix = f" ({station_code})"
+            catalogue_name = name[:80 - len(suffix)] + suffix
+            sequence = 2
+            while catalogue_name in reserved_names:
+                suffix = f" ({station_code}, {sequence})"
+                catalogue_name = name[:80 - len(suffix)] + suffix
+                sequence += 1
+            reserved_names.add(catalogue_name)
+        catalogue_names[station_id, name] = catalogue_name
 
     operation_id_by_station_name = {
         key: index for index, key in enumerate(sorted(candidates), start=1)
     }
-    return station_names, route_rows, operation_id_by_station_name
+    return route_rows, operation_id_by_station_name, catalogue_names
 
 
 def upgrade() -> None:
     bind = op.get_bind()
-    _station_names, route_rows, operation_ids = _legacy_operations(bind)
+    route_rows, operation_ids, catalogue_names = _legacy_operations(bind)
 
     op.create_table(
         "station_operations",
@@ -105,7 +104,10 @@ def upgrade() -> None:
             sa.column("active", sa.Boolean()),
         )
         op.bulk_insert(station_operation_table, [
-            {"id": operation_id, "station_id": station_id, "name": name, "active": True}
+            {
+                "id": operation_id, "station_id": station_id,
+                "name": catalogue_names[station_id, name], "active": True,
+            }
             for (station_id, name), operation_id in operation_ids.items()
         ])
         if bind.dialect.name == "postgresql":

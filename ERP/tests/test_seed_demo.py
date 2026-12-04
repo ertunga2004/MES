@@ -57,7 +57,8 @@ def test_seed_demo_creates_mavi_kutu_bom_route_and_work_order(tmp_path: Path) ->
         steps = connection.execute(
             "SELECT steps.seq, stations.name, input_item.code, steps.input_qty, steps.output_qty, output_item.code "
             "FROM route_template_steps AS steps "
-            "JOIN stations ON stations.id=steps.station_id "
+            "JOIN station_operations AS operation ON operation.id=steps.operation_id "
+            "JOIN stations ON stations.id=operation.station_id "
             "LEFT JOIN items AS input_item ON input_item.id=steps.input_item_id "
             "JOIN items AS output_item ON output_item.id=steps.output_item_id "
             "WHERE steps.route_template_id=? ORDER BY steps.seq", (route_id,)

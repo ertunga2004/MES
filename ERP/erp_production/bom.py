@@ -208,6 +208,8 @@ def bom_explosion(lines: list[BomLine]) -> list[BomExplosionLine]:
             production_seq = line.operation_seq
         else:
             consumption_seq = line.operation_seq
+            if consumption_seq is None and parent is not None:
+                consumption_seq = parent.operation_seq
         result.append(BomExplosionLine(
             line=line,
             effective_qty_per_unit=effective_qty,

@@ -95,7 +95,7 @@ class GiyotinRuntime:
         self.revoke = False
         self.reason = None
         self.calibration = None
-        self.reported_calibration = None
+        self.reported_calibration = {"values": {}, "field_at": {}}
         self.confirmed_calibration = None
         self.last_nano_status_at = None
         self.rejection = None
@@ -129,7 +129,7 @@ class GiyotinRuntime:
         return self._transport() and self._idle() and self.status.get("nano_ready") is True
 
     def _send(self, payload):
-        if not self.config.publish_enabled:
+        if not self.config.mqtt_publish_allowed:
             return False
         try:
             self.publish(payload)
@@ -295,7 +295,9 @@ class GiyotinRuntime:
         settings = {key: payload[key] for key in ("home_angle", "cycle_angle", "servo_speed_dps")
                     if type(payload.get(key)) is int}
         if settings:
-            self.reported_calibration = {"values": settings, "at": received_at}
+            self.reported_calibration["values"].update(settings)
+            self.reported_calibration["field_at"].update(dict.fromkeys(settings, received_at))
+            self.reported_calibration["at"] = received_at
         uncertain = payload.get("nano_state") == "CYCLE_UNCERTAIN"
         if uncertain and not self.uncertain_seen:
             self._halt("cycle_uncertain", review=True)
@@ -341,6 +343,8 @@ class GiyotinRuntime:
         if kind == "NANO_ACK":
             ack = PERMIT_ACK.fullmatch(line)
             if ack and write.action == "PERMIT" and (int(ack[1]), int(ack[2])) == (write.number, write.permit):
+                if not write.ack:
+                    write.status_version = self.status_version
                 write.ack = True
             elif write.action == "CALIBRATE" and line.startswith("ACK|CALIBRATE|revision="):
                 write.revision = line.split("|")[2].partition("=")[2]
@@ -449,13 +453,13 @@ class GiyotinRuntime:
                 and not (self._fresh_status() and self.status.get("cycle_busy") is True)):
             self.pending_until = None
             self._halt("cycle_unconfirmed", review=True)
-        if (self.config.publish_enabled and self._fresh_status() and not self.revoke and not self.write and not data.get("pending")
+        if (self.config.mqtt_publish_allowed and self._fresh_status() and not self.revoke and not self.write and not data.get("pending")
                 and self.status.get("permit_active") is True):
             self._halt("unknown_permit")
         write = self.write
         if write:
             self._confirm_write(write, now, data)
-        if self.write is None and self.revoke and self.config.publish_enabled and now >= self.revoke_after:
+        if self.write is None and self.revoke and self.config.mqtt_publish_allowed and now >= self.revoke_after:
             self._start_write(permit=0)
         elif (self.write is None and self.run and not self.event_acks and not data.get("review")
               and not data.get("pending") and self._ready()):
@@ -513,6 +517,8 @@ class GiyotinRuntime:
 
     def control(self, action, fields):
         with self.lock:
+            if action != "giyotin-reconcile" and not self.config.mqtt_publish_allowed:
+                raise GiyotinError("offline")
             if action in {"giyotin-pause", "giyotin-stop"}:
                 if not self.revoke:
                     self._halt("paused" if action == "giyotin-pause" else "stopped")
@@ -529,7 +535,7 @@ class GiyotinRuntime:
             self._advance()
             state = self.manager.read_state()
             data = state["cuttingWorkflow"]["protocol4"]
-            if not self.config.publish_enabled or not self._transport():
+            if not self._transport():
                 raise GiyotinError("offline")
             if data.get("review") or data.get("pending") or self.write or self.revoke or self.run:
                 raise GiyotinError("blocked")
@@ -647,8 +653,8 @@ class GiyotinRuntime:
                           "target": cutting["target_tapes"]} if order else None,
                 "canStart": bool(shift and mode == "ready" and cutting and not self.write and not pending
                                  and not cutting["legacy_blocked"] and cutting["cut_tapes"] < cutting["target_tapes"]
-                                 and self.config.publish_enabled),
-                "canStop": bool(self.run or pending or self.write and self.write.permit == 1),
+                                 and self.config.mqtt_publish_allowed),
+                "canStop": self.config.mqtt_publish_allowed and bool(self.run or pending or self.write and self.write.permit == 1),
                 "review": {**review, "canCredit": bool(data.get("permits", {}).get(review.get("permit"), {}).get("state")
                                                       in {"issued", "started", "closed"})} if review else None,
                 "calibration": self.calibration, "rejection": self.rejection, "pongAt": self.pong_at, "events": events[:12],
@@ -657,12 +663,15 @@ class GiyotinRuntime:
     def reported_settings(self):
         with self.lock:
             reported = self.reported_calibration
-            fresh = bool(reported and self._transport() and self._fresh_status()
-                         and all(self.status.get(key) == value for key, value in reported['values'].items()))
-            confirmed = bool(fresh and self.calibration == 'confirmed' and self.confirmed_calibration
+            online = self._transport()
+            live = online and self._fresh_status()
+            field_fresh = {key: bool(live and type(self.status.get(key)) is int and self.status[key] == value)
+                           for key, value in reported['values'].items()}
+            confirmed = bool(live and self.calibration == 'confirmed' and self.confirmed_calibration
                              and all(self.status.get(key) == value for key, value in self.confirmed_calibration.items()))
-            return {**(reported or {}), 'fresh': fresh, 'confirmed': confirmed,
-                    'online': bool(self._transport()), 'confirmation': self.calibration,
+            return {**reported, 'values': dict(reported['values']), 'field_at': dict(reported['field_at']),
+                    'field_fresh': field_fresh, 'fresh': any(field_fresh.values()), 'confirmed': confirmed,
+                    'online': online, 'confirmation': self.calibration,
                     'last_seen_at': self.last_nano_status_at}
 
     def production_records(self):

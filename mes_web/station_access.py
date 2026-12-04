@@ -16,6 +16,7 @@ STATION_PORTS = {
     'konveyor': 18785, 'tekniker': 18786, 'kalite': 18787, 'malzeme': 18788,
 }
 PORT_STATIONS = {port: station for station, port in STATION_PORTS.items()}
+LAN_TABLET_STATIONS = ('bantlama', 'paketleme', 'giyotin', 'konveyor')
 LOOPBACK = {'127.0.0.1', '::1', 'localhost'}
 DIRECT_STATION = 'mes.direct_station'
 RELEASE_ROUTE_PATH = '/api/mes/work-orders/release-route'

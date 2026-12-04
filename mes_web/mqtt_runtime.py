@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from .config import AppConfig
 from .conveyor_control import ConveyorControl
 from .oee_state import OeeRuntimeStateManager
-from .parsers import parse_mega_event_from_log
+from .parsers import parse_bridge_status_line, parse_mega_event_from_log
 from .store import DashboardStore, utc_now_text
 
 if TYPE_CHECKING:
@@ -57,7 +57,7 @@ class MqttIngestClient:
                 self.store.report_journal_error()
 
     def start(self) -> bool:
-        if self.config.mqtt_username and self.config.mqtt_uses_legacy_public_broker:
+        if not self.config.mqtt_host.strip():
             self.store.set_mqtt_connection(False)
             return False
         try:
@@ -178,6 +178,10 @@ class MqttIngestClient:
                     self.store.apply_heartbeat(module_id, received_at=stamp)
             return
         if topic == topics["bridge_status"]:
+            if not retained:
+                bridge = parse_bridge_status_line(payload)
+                if bridge is not None:
+                    self.conveyor.bridge_status(bridge)
             self.store.apply_bridge_status(module_id, payload, received_at=stamp)
             return
         if topic == topics["tablet_log"]:
@@ -244,11 +248,13 @@ class MqttIngestClient:
         self._publish(self.config.topics["command"], payload)
 
     def publish_giyotin(self, payload: dict[str, Any]) -> None:
-        if self.giyotin is None or not self.config.publish_enabled:
+        if self.giyotin is None:
             raise RuntimeError("MQTT_GIYOTIN_DISABLED")
         self._publish(self.config.giyotin_command_topic, json.dumps(payload))
 
     def _publish(self, topic: str, payload: str) -> None:
+        if not self.config.mqtt_publish_allowed:
+            raise RuntimeError("MQTT_PUBLISH_DISABLED")
         if self.client is None or self._mqtt is None:
             raise RuntimeError("MQTT_UNAVAILABLE")
         if not self.connected:

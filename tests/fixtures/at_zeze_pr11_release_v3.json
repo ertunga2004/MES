@@ -1,0 +1,53 @@
+{
+  "contract_version": "3",
+  "request_id": "d10eb3d9-1370-45ef-84fb-e4bcf9700f6d",
+  "command": "RELEASE_ROUTE",
+  "issued_at": "2026-12-03T20:07:48.990933Z",
+  "work_order_no": "WO-2026-F316AD3B",
+  "product_code": "KUTU-MAVI",
+  "product_color": "blue",
+  "target_qty": 1,
+  "unit": "adet",
+  "operations": [
+    {
+      "operation_seq": 10,
+      "mes_job_id": "ERP-41C652EA02A041F9B3CDCA552F508D3A",
+      "work_center_code": "GIYOTIN-01",
+      "station_code": "giyotin",
+      "target_qty": 2,
+      "unit": "adet",
+      "step_type": "TRANSFORM",
+      "output_item_code": "BANT-KESILMIS"
+    },
+    {
+      "operation_seq": 20,
+      "mes_job_id": "ERP-AE827736BDDA4C4D99CD7B2C9D006D47",
+      "work_center_code": "BANTLAMA-01",
+      "station_code": "bantlama",
+      "target_qty": 1,
+      "unit": "adet",
+      "step_type": "TRANSFORM",
+      "output_item_code": "KUTU-BANTLI"
+    },
+    {
+      "operation_seq": 30,
+      "mes_job_id": "ERP-E0E44FBD0BD048609D0BE659F5B5680B",
+      "work_center_code": "KONVEYOR-01",
+      "station_code": "konveyor",
+      "target_qty": 1,
+      "unit": "adet",
+      "step_type": "PASS_THROUGH",
+      "output_item_code": "KUTU-BANTLI"
+    },
+    {
+      "operation_seq": 40,
+      "mes_job_id": "ERP-28CD7DAFDE1E4F9F961BF242EB8051CA",
+      "work_center_code": "PAKETLEME-01",
+      "station_code": "paketleme",
+      "target_qty": 1,
+      "unit": "adet",
+      "step_type": "TRANSFORM",
+      "output_item_code": "KUTU-MAVI"
+    }
+  ]
+}

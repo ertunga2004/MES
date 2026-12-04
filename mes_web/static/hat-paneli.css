@@ -29,6 +29,8 @@ details { margin: .9rem 0; }
 dl { margin: .6rem 0 0; }
 dt { margin-top: .5rem; font-size: .88rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
+.parameter-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .55rem; }
+.parameter-reading .status { font-size: .82rem; }
 .records { list-style: none; padding: 0; margin: .65rem 0 0; }
 .records li { padding: .55rem 0; overflow-wrap: anywhere; }
 .records li + li { border-top: 1px solid var(--border); }

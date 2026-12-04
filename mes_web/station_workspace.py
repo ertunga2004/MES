@@ -277,7 +277,8 @@ class StationWorkspace:
             state = self.workflow.view(runtime)
             boards = {station: self.board(state, station, runtime) for station in LINE_STATIONS}
             snapshot = line_snapshot(runtime, state, boards, equipment_snapshot(), request.url,
-                                     self.giyotin.reported_settings() if self.giyotin is not None else None)
+                                     self.giyotin.reported_settings() if self.giyotin is not None else None,
+                                     tablet_ipv4=config.tablet_ipv4)
             return JSONResponse({'pcMode': self.pc_request(request), **snapshot}, headers=HEADERS)
 
         @router.post('/api/workspace/line/local-order', dependencies=[Depends(json_write)])

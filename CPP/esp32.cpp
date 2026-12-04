@@ -13,7 +13,7 @@ const char* password = "Kataturk1881.";
 #if __has_include("conveyor_mqtt_site.h")
 #include "conveyor_mqtt_site.h"
 #else
-constexpr const char* CONVEYOR_MQTT_HOST = "";
+constexpr const char* CONVEYOR_MQTT_HOST = "broker.emqx.io";
 constexpr uint16_t CONVEYOR_MQTT_PORT = 1883;
 constexpr const char* CONVEYOR_MQTT_USER = "";
 constexpr const char* CONVEYOR_MQTT_PASSWORD = "";
@@ -250,7 +250,7 @@ bool connectWiFi() {
 // MQTT bağlan
 // =====================
 bool connectMQTT() {
-  if (CONVEYOR_MQTT_HOST[0] == '\0' || CONVEYOR_MQTT_USER[0] == '\0' || CONVEYOR_MQTT_PASSWORD[0] == '\0') return false;
+  if (CONVEYOR_MQTT_HOST[0] == '\0') return false;
   clientId = "ESP32_" + String((uint32_t)ESP.getEfuseMac(), HEX);
 
   Serial.print("MQTT baglaniliyor... host=");
@@ -260,15 +260,9 @@ bool connectMQTT() {
 
   const char* willMsg = "offline";
 
-  bool ok = client.connect(
-    clientId.c_str(),
-    CONVEYOR_MQTT_USER,
-    CONVEYOR_MQTT_PASSWORD,
-    TOPIC_LWT,
-    0,
-    true,
-    willMsg
-  );
+  bool ok = CONVEYOR_MQTT_USER[0] == '\0'
+    ? client.connect(clientId.c_str(), TOPIC_LWT, 0, true, willMsg)
+    : client.connect(clientId.c_str(), CONVEYOR_MQTT_USER, CONVEYOR_MQTT_PASSWORD, TOPIC_LWT, 0, true, willMsg);
 
   if (!ok) {
     Serial.print("MQTT baglanti hatasi, state=");

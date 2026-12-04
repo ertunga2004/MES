@@ -23,7 +23,5 @@ exit /b %EXIT_CODE%
 
 :mqtt_test
 title Atolye MES - MQTT Testi
-set "TEST_BROWSER=-OpenBrowser"
-if /i "%~2"=="--no-browser" set "TEST_BROWSER="
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0ps1\Start-MesApp.ps1" -App mes_web -WorkshopPc -ConveyorTest %TEST_BROWSER%
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0ps1\Start-MesApp.ps1" -App mes_web -WorkshopPc -ConveyorTest
 exit /b %ERRORLEVEL%

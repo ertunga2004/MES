@@ -137,6 +137,8 @@ def parse_status_line(line: str) -> dict[str, Any] | None:
         "stop_request": parse_bool_flag(fields.get("STOP_REQ")),
         "direction": normalize_token(fields.get("DIR")),
         "pwm": parse_int(fields.get("PWM")),
+        "center_ms": parse_int(fields.get("CENTER_MS")),
+        "settle_ms": parse_int(fields.get("SETTLE_MS")),
         "travel_ms": parse_int(fields.get("TRAVEL_MS")),
         "limit_22_pressed": parse_bool_flag(fields.get("LIM22")),
         "limit_23_pressed": parse_bool_flag(fields.get("LIM23")),

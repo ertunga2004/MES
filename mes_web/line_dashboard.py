@@ -6,7 +6,7 @@ from datetime import timedelta
 from .cutting_workflow import TAPES_PER_BOX
 from .erp_contract import delivery_summary
 from .manual_coating import manual_coating_order_key
-from .station_access import STATIONS, STATION_PORTS
+from .station_access import LAN_TABLET_STATIONS, STATIONS, STATION_PORTS
 from .store import parse_iso_text
 from .tablet_production import has_packing_route
 
@@ -84,7 +84,9 @@ def station_step(station, board, progress):
     if station == 'konveyor':
         control = board.get('conveyorControl') or {}
         if control.get('motor') == 'run':
-            return 'running', 'Bant çalışıyor', 'Varsa ölçümü bantlanmış kutuyla eşleştirin.'
+            reason = ('Ölçümü bantlanmış kutuyla eşleştirin.' if stages & {'handoff', 'transit'}
+                      else 'Bant çalışıyor · Bantlamadan kutu bekleniyor.')
+            return 'running', 'Bant çalışıyor', reason
         if 'handoff' not in stages:
             if 'transit' in stages:
                 return 'waiting', 'Hat çıkışı bekliyor', 'Konveyördeki kutunun robot bırakma kaydı bekleniyor.'
@@ -100,7 +102,7 @@ def station_step(station, board, progress):
     return 'waiting', 'Kutu bekliyor', 'Konveyörden doğrulanmış kutu çıkışı bekleniyor.'
 
 
-def line_snapshot(runtime, state, boards, equipment, url, giyotin):
+def line_snapshot(runtime, state, boards, equipment, url, giyotin, *, tablet_ipv4=None):
     work = runtime['workOrders']
     orders = work['ordersById']
     active = orders.get(work['activeOrderId'])
@@ -157,7 +159,9 @@ def line_snapshot(runtime, state, boards, equipment, url, giyotin):
         reason = f"{station['name']} · {station['reason'] or station['status']}"
 
     connections = equipment['connection']
-    links = [{'id': key, 'name': title, 'url': str(url.replace(scheme='http', port=STATION_PORTS[key], path='/', query='')),
+    links = [{'id': key, 'name': title, 'url': str(url.replace(
+        scheme='http', hostname=str(tablet_ipv4.ip) if tablet_ipv4 and key in LAN_TABLET_STATIONS else url.hostname,
+        port=STATION_PORTS[key], path='/', query='')),
               'preview': f'/operations/{key}?preview=1'} for key, title in STATIONS.items()]
     return {'active': current, 'queue': waiting, 'completed': completed, 'reason': reason, 'flow': stations,
             'stations': links, 'parameters': parameter_cards(equipment, giyotin), 'erpErrors': error_details,
@@ -176,7 +180,11 @@ def parameter_cards(equipment, giyotin):
     devices = {'giyotin': giyotin or {'online': False}}
     for key in ('konveyor', 'robot', 'color'):
         reading = readings.get(key, {})
-        at = parse_iso_text(reading.get('at'))
-        fresh = bool(mega_online and at and online_at and at >= online_at and now - at <= timeout)
-        devices[key] = {**reading, 'online': bool(mega_online), 'fresh': fresh}
+        field_at = reading.get('field_at', dict.fromkeys(reading.get('values', {}), reading.get('at')))
+        field_fresh = {}
+        for field, stamp in field_at.items():
+            at = parse_iso_text(stamp)
+            field_fresh[field] = bool(mega_online and at and online_at and online_at <= at <= now and now - at <= timeout)
+        devices[key] = {**reading, 'field_at': field_at, 'field_fresh': field_fresh,
+                        'online': mega_online, 'fresh': any(field_fresh.values())}
     return devices

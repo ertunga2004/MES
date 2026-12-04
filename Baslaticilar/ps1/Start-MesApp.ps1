@@ -15,6 +15,32 @@ $supportRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $launcherRoot = Split-Path -Parent $supportRoot
 $repoRoot = Split-Path -Parent $launcherRoot
 
+function Get-TabletIPv4 {
+    try {
+        $networks = @(Get-NetIPConfiguration -ErrorAction Stop | Where-Object {
+            $_.NetAdapter -and $_.NetAdapter.Status -eq 'Up' -and
+            (-not $env:MES_WEB_TABLET_INTERFACE -or $_.InterfaceAlias -eq $env:MES_WEB_TABLET_INTERFACE)
+        })
+        $candidates = @(foreach ($network in $networks) {
+            foreach ($address in $network.IPv4Address) {
+                if ($address.AddressState -eq 'Preferred' -and $address.IPAddress -notmatch '^(127\.|169\.254\.)') {
+                    [pscustomobject]@{
+                        Address = "$($address.IPAddress)/$($address.PrefixLength)"
+                        HasGateway = [bool]$network.IPv4DefaultGateway
+                    }
+                }
+            }
+        })
+    } catch {
+        Write-Warning 'Tablet agi okunamadi. MES bu PC ile sinirli acilacak.'
+        return
+    }
+    if ($candidates.Count -eq 1) { return $candidates[0].Address }
+    $withGateway = @($candidates | Where-Object HasGateway)
+    if ($withGateway.Count -eq 1) { return $withGateway[0].Address }
+    Write-Warning 'Tek tablet agi secilemedi. Gerekirse MES_WEB_TABLET_INTERFACE ile Windows ag arayuzunun adini belirtin.'
+}
+
 function Resolve-PythonCommand {
     param(
         [Parameter(Mandatory = $true)]
@@ -273,30 +299,30 @@ $envMap = if ($config.Contains("Env")) { [hashtable]$config["Env"] } else { @{} 
 if ($WorkshopPc) {
     if ($App -ne 'mes_web') { throw "WorkshopPc sadece Atolye MES icin kullanilabilir." }
     $envMap["MES_WEB_HOST"] = "127.0.0.1"
+    $envMap["MES_WEB_TABLET_IPV4"] = ""
     $envMap["MES_WEB_WORKSPACE_LOCAL_PREVIEW"] = "0"
     $envMap["MES_WEB_WORKSPACE_DEMO_DATA"] = "0"
     $envMap["MES_WEB_WORKSPACE_PC_MODE"] = "1"
     $envMap["MES_WEB_MANUAL_COMMAND_ENABLED"] = "0"
-    if (-not $env:MES_WEB_MQTT_HOST) { $envMap["MES_WEB_MQTT_HOST"] = "127.0.0.1" }
     if (-not $env:MES_WEB_CONVEYOR_CONTROL_ENABLED) { $envMap["MES_WEB_CONVEYOR_CONTROL_ENABLED"] = "1" }
     if ($env:MES_WEB_PORT -eq "18880") {
         $envMap["MES_WEB_PORT"] = "18880"
         $envMap["MES_WEB_STATION_PORTS_ENABLED"] = "0"
         $url = "http://127.0.0.1:18880"
+    } elseif (-not $ConveyorTest) {
+        $envMap["MES_WEB_TABLET_IPV4"] = [string](Get-TabletIPv4)
     }
     $openUrls = @("$url/")
     $urlHints = @("Atolye ana paneli: $url/", "Istasyonlar: $url/?tab=stations")
 }
 if ($ConveyorTest) {
     if ($App -ne 'mes_web' -or -not $WorkshopPc) { throw "ConveyorTest sadece Atolye MES icin kullanilabilir." }
-    $entry = "mes_web.conveyor_mqtt_preview"
-    $requirements = Join-Path $repoRoot "mes_web\requirements-conveyor-mqtt.txt"
-    $url = "http://127.0.0.1:18880/monitoring"
+    $entry = "unittest"
+    $url = ""
     $urlHints = @()
     $openUrls = @()
     $envMap = @{}
-    $config.Args = @()
-    if (-not $OpenBrowser) { $config.Args += "--no-browser" }
+    $config.Args = @("-v", "tests.test_mes_web_conveyor", "tests.test_mes_web_giyotin")
 }
 $bindHost = if ($envMap.Contains("MES_WEB_HOST")) { [string]$envMap["MES_WEB_HOST"] } else { "" }
 $bindPort = if ($envMap.Contains("MES_WEB_PORT")) { [string]$envMap["MES_WEB_PORT"] } else { "" }
@@ -322,12 +348,7 @@ $python = $null
 $commandArgs = @()
 
 if ($entryKind -ne "sync_only") {
-    $testPython = Join-Path $repoRoot ".local\conveyor-mqtt-venv\Scripts\python.exe"
-    if ($ConveyorTest -and (Test-Path -LiteralPath $testPython)) {
-        $python = @{ Exe = $testPython; Prefix = @() }
-    } else {
-        $python = Resolve-PythonCommand -WorkingDir $workingDir
-    }
+    $python = Resolve-PythonCommand -WorkingDir $workingDir
     $commandArgs += $python.Prefix
     if ($ConveyorTest) { $commandArgs += "-B" }
 

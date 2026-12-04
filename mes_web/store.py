@@ -1064,8 +1064,17 @@ class DashboardStore:
             module["last_status_at"] = stamp
             if not retained and parsed["raw"].get("AUTO") in {"0", "1"} and parsed["conveyor_state"] in {"run", "stop"}:
                 module["last_live_mega_status_at"] = stamp
-            if not retained and parsed['pwm'] is not None and 0 <= parsed['pwm'] <= 255:
-                module['parameter_readings']['konveyor'] = {'values': {'pwm': parsed['pwm']}, 'at': stamp}
+            if not retained:
+                readings = module['parameter_readings']
+                timings = {key: parsed[key] for key in ('center_ms', 'settle_ms', 'travel_ms')
+                           if parsed[key] is not None and parsed[key] >= 0}
+                if parsed['pwm'] is not None and 0 <= parsed['pwm'] <= 255:
+                    timings['pwm'] = parsed['pwm']
+                self._record_parameters(readings, 'konveyor', timings, stamp)
+                step = {key: parsed[key] for key in ('step_hold', 'step_enabled') if parsed[key] is not None}
+                if parsed['step_us'] is not None and parsed['step_us'] > 0:
+                    step['step_us'] = parsed['step_us']
+                self._record_parameters(readings, 'robot', step, stamp)
             module["system_status"].update(
                 {
                     "mode": parsed["mode"],
@@ -1112,14 +1121,21 @@ class DashboardStore:
         )
 
     @staticmethod
-    def _update_parameter_readings(readings, line, stamp):
+    def _record_parameters(readings, device, values, stamp):
+        if not values:
+            return
+        reading = readings.setdefault(device, {'values': {}, 'field_at': {}})
+        reading['values'].update(values)
+        reading['field_at'].update(dict.fromkeys(values, stamp))
+        reading['at'] = stamp
+
+    def _update_parameter_readings(self, readings, line, stamp):
         if line.startswith(('MEGA|ROBOT|SERVO|', 'MEGA|ROBOT|S1=', 'MEGA|ROBOT|S2=', 'MEGA|ROBOT|S3=', 'MEGA|ROBOT|S4=')):
             _, fields = parse_key_value_line(line, min_parts=2)
             targets = {axis: int(fields[axis]) for axis in ('S1', 'S2', 'S3', 'S4')
                        if fields.get(axis, '').isdecimal() and fields[axis].isascii()
                        and len(fields[axis]) <= 3 and int(fields[axis]) <= 180}
-            if targets:
-                readings['robot'] = {'values': targets, 'at': stamp}
+            self._record_parameters(readings, 'robot', targets, stamp)
         elif line.startswith('MEGA|TCS3200|CAL_STATUS|'):
             _, fields = parse_key_value_line(line, min_parts=3)
             if fields.get('READY') in {'0', '1'}:

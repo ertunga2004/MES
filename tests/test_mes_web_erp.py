@@ -105,6 +105,37 @@ class ErpReleaseTests(unittest.TestCase):
             board = board_for_order(state, operation["station_code"])
             self.assertEqual(board["erpOrder"]["stationOrderId"], operation["mes_job_id"])
 
+    def test_pr11_v3_release_maps_all_kiosks_and_replays_without_duplicates(self):
+        fixture = Path(__file__).with_name("fixtures") / "at_zeze_pr11_release_v3.json"
+        body = json.loads(fixture.read_text(encoding="utf-8"))
+        order_id = body["work_order_no"]
+
+        first = self.client.post(RELEASE_ROUTE_PATH, json=body, headers=AUTH)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual((first.json()["result"], first.json()["work_order_state"]), ("APPLIED", "RELEASED"))
+        before = self.manager.read_state()
+        self.assertEqual(before["workOrders"]["activeOrderId"], "")
+        self.assertEqual(before["erpIntegration"]["events"], {})
+
+        repeat = self.client.post(RELEASE_ROUTE_PATH, json=body, headers=AUTH)
+        self.assertEqual((repeat.status_code, repeat.json()), (200, first.json()))
+        self.assertEqual(self.manager.read_state(), before)
+        self.assertEqual(before["workOrders"]["orderSequence"], [order_id])
+
+        self.manager.start_work_order(order_id)
+        state = self.manager.read_state()
+        route = state["workOrders"]["ordersById"][order_id]["stationOrders"]
+        self.assertEqual(set(route), {"giyotin", "bantlama", "konveyor", "paketleme"})
+        for operation in body["operations"]:
+            station = operation["station_code"]
+            with self.subTest(station=station):
+                response = self.client.get(f"/api/workspace/tablet/{station}")
+                self.assertEqual(response.status_code, 200, response.text)
+                board = response.json()
+                self.assertEqual(board["erpOrder"]["stationOrderId"], operation["mes_job_id"])
+                self.assertEqual(board["stationProgress"]["target"], operation["target_qty"])
+                self.assertEqual(route[station]["target_qty"], operation["target_qty"])
+
     def test_validation_and_access_reject_partial_routes_and_persist_definitive_rejections(self):
         body = release_body()
         self.assertEqual(self.client.post(RELEASE_ROUTE_PATH, json=body).status_code, 401)

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from ipaddress import IPv4Interface
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ from mes_web.conveyor_control import ConveyorControl
 from mes_web.excel_runtime import ExcelRuntimeSink
 from mes_web.mqtt_runtime import MqttIngestClient
 from mes_web.oee_state import OeeRuntimeStateManager
+from mes_web.parsers import parse_bridge_status_line
 from mes_web.station_access import STATION_PORTS
 from mes_web.station_listeners import StationListeners
 
@@ -270,6 +272,26 @@ class StationWorkspaceTests(unittest.TestCase):
         self.assertIn('data-mode="tablet"', tablet.get('/').text)
         self.assertTrue(tablet.get('/api/workspace/tablet/konveyor').json()['canOperate'])
         self.action(tablet, 'konveyor', 'shift-start', operator='Test')
+
+    def test_workshop_lan_publishes_only_its_tablet_links_and_checks_the_peer_subnet(self):
+        address = IPv4Interface('192.0.2.10/24')
+        config = AppConfig(tablet_ipv4=address)
+        with patch.object(app_module, 'config', config):
+            self.app = app_module.create_app()
+        panel = self.client()
+        links = {row['id']: row['url'] for row in panel.get('/api/workspace/line').json()['stations']}
+        self.assertEqual({station for station, url in links.items() if '192.0.2.10' in url},
+                         {'bantlama', 'paketleme', 'giyotin', 'konveyor'})
+
+        listener = StationListeners(self.app, address)
+        url = 'http://192.0.2.10:18783'
+        local = TestClient(listener, base_url=url, client=('192.0.2.50', 50000))
+        outside = TestClient(listener, base_url=url, client=('198.51.100.50', 50000))
+        self.addCleanup(local.close)
+        self.addCleanup(outside.close)
+        self.assertIn('data-station="giyotin"', local.get('/').text)
+        self.assertEqual(local.get('/api/workspace/tablet/bantlama').status_code, 403)
+        self.assertEqual(outside.get('/', headers={'X-Forwarded-For': '192.0.2.50'}).status_code, 403)
 
     def test_production_without_complete_route_has_no_demo_and_shift_survives_without_sqlite(self):
         tools = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
@@ -765,8 +787,8 @@ class StationWorkspaceTests(unittest.TestCase):
 
         control = ConveyorControl(mqtt_config, publish)
         control.broker_connection(True)
-        control.heartbeat('ok')
-        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_AGE_MS=0', status=True)
+        control.bridge_status(parse_bridge_status_line('ESP32|BRIDGE|QUEUE=0|UPTIME_MS=1000|WIFI=1|MQTT=1'))
+        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_RX_MS=1001', status=True)
         self.enterContext(patch.object(app_module.runtime_service.mqtt_client, 'conveyor', control))
         self.app = app_module.create_app()
         self.admin = self.client()
@@ -819,8 +841,8 @@ class StationWorkspaceTests(unittest.TestCase):
         sent = []
         control = ConveyorControl(mqtt_config, sent.append, clock=lambda: 100)
         control.broker_connection(True)
-        control.heartbeat('ok')
-        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_AGE_MS=0', status=True)
+        control.bridge_status(parse_bridge_status_line('ESP32|BRIDGE|QUEUE=0|UPTIME_MS=1000|WIFI=1|MQTT=1'))
+        control.receive_mega('MEGA|STATUS|AUTO=0|CONVEYOR=STOP|BRIDGE_SEQ=1|BRIDGE_RX_MS=1001', status=True)
         self.enterContext(patch.object(app_module.runtime_service.mqtt_client, 'conveyor', control))
         self.app = app_module.create_app()
         admin, engineer, supervisor = (self.client() for _ in range(3))
@@ -858,8 +880,8 @@ class StationWorkspaceTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()['conveyor']['control']['pending'], 'start')
         self.assertEqual(sent, ['start'])
-        control.receive_mega('MEGA|AUTO|CMD=START|BRIDGE_SEQ=2|BRIDGE_AGE_MS=0', status=False)
-        control.receive_mega('MEGA|STATUS|AUTO=1|CONVEYOR=RUN|BRIDGE_SEQ=3|BRIDGE_AGE_MS=0', status=True)
+        control.receive_mega('MEGA|AUTO|CMD=START|BRIDGE_SEQ=2|BRIDGE_RX_MS=1002', status=False)
+        control.receive_mega('MEGA|STATUS|AUTO=1|CONVEYOR=RUN|BRIDGE_SEQ=3|BRIDGE_RX_MS=1003', status=True)
         command_status = engineer.get(dashboard).json()['stations']['konveyor']['control']
         self.assertEqual(command_status, tablet.get(tablet_api).json()['conveyorControl'])
         self.assertEqual(command_status['result']['state'], 'confirmed')

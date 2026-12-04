@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -80,6 +81,19 @@ class GiyotinTests(unittest.TestCase):
         self.message("logs", {"event": kind, "event_id": event_id, "permit_id": number, "at_uptime_ms": 999})
         return event_id
 
+    def test_parameter_freshness_follows_individual_live_nano_readings(self):
+        self.assertEqual(self.runtime.reported_settings()['values'], {})
+        self.link()
+        self.message('status', {**IDLE, 'home_angle': 0, 'cycle_angle': 95}, retained=True)
+        self.assertEqual(self.runtime.reported_settings()['values'], {})
+        self.message('status', {**IDLE, 'home_angle': 0, 'cycle_angle': 95, 'servo_speed_dps': 150})
+        self.message('status', {**IDLE, 'cycle_angle': 90})
+        reading = self.runtime.reported_settings()
+        self.assertEqual(reading['values'], {'home_angle': 0, 'cycle_angle': 90, 'servo_speed_dps': 150})
+        self.assertEqual(reading['field_fresh'], {'home_angle': False, 'cycle_angle': True, 'servo_speed_dps': False})
+        self.runtime.disconnect()
+        self.assertFalse(any(self.runtime.reported_settings()['field_fresh'].values()))
+
     def test_twin_lights_follow_fresh_cycle_telemetry_without_writing_commands(self):
         self.assertIsNone(self.runtime.cycle_active())
         self.link()
@@ -115,6 +129,8 @@ class GiyotinTests(unittest.TestCase):
         self.ack(first + 9, 1)
         self.assertEqual(self.board()["mode"], "awaiting_permit")
         self.ack(first, 1)
+        self.assertEqual(self.board()["mode"], "awaiting_permit")
+        self.message("status", {**IDLE, "nano_state": "WAIT_RELEASE", "permit_active": True})
         self.assertEqual(self.board()["mode"], "permitted")
         self.event("CUT_START", first)
         self.assertEqual(self.board()["order"]["completed"], 0)
@@ -187,6 +203,8 @@ class GiyotinTests(unittest.TestCase):
         self.message("status", IDLE)
         self.assertFalse(self.board()["canStart"])
         self.ack(first + 1, 0)
+        self.assertFalse(self.board()["canStart"])
+        self.message("status", IDLE)
         self.assertTrue(self.board()["canStart"])
         self.assertEqual(self.start(), first + 2)
         self.shift = None
@@ -368,6 +386,88 @@ class GiyotinTests(unittest.TestCase):
         client.publish.assert_called_once_with(f"{root}/cmd", '{"action": "PING"}', qos=0, retain=False)
         mqtt._on_message(client, None, SimpleNamespace(topic=self.config.topics["status"], payload=b"conveyor"))
         mqtt.store.apply_status_line.assert_called_once()
+
+    def test_permit_and_cut_completion_use_the_shared_mqtt_client(self):
+        mqtt = MqttIngestClient(self.config, Mock())
+        client = Mock()
+        client.publish.return_value = SimpleNamespace(rc=0)
+        mqtt.client, mqtt._mqtt = client, SimpleNamespace(MQTT_ERR_SUCCESS=0)
+        self.runtime = GiyotinRuntime(self.config, self.manager, lambda: self.shift,
+                                       mqtt.publish_giyotin, clock=lambda: self.now)
+        mqtt.giyotin = self.runtime
+        mqtt._on_connect(client, None, None, 0)
+
+        def receive(suffix, payload):
+            message = SimpleNamespace(topic=f"{self.config.giyotin_topic_root}/{suffix}",
+                                      payload=json.dumps(payload).encode(), retain=False)
+            mqtt._on_message(client, None, message)
+
+        client.subscribe.assert_any_call(self.config.topics["status"])
+        client.subscribe.assert_any_call(f"{self.config.giyotin_topic_root}/status")
+        receive("heartbeat", {"protocol": 4, "session_id": self.session})
+        receive("bridge/status", {**LINKS, "session_id": self.session})
+        receive("status", {**IDLE, "session_id": self.session})
+        order = self.board()["order"]
+        fields = {"orderId": order["id"], "orderKey": order["key"]}
+        self.manager.rollback_active_work_order()
+        with self.assertRaisesRegex(GiyotinError, "order_or_shift_ended"):
+            self.runtime.control("giyotin-start", fields)
+        self.manager.start_work_order("IE-1")
+        order = self.board()["order"]
+        fields = {"orderId": order["id"], "orderKey": order["key"]}
+        shift, self.shift = self.shift, None
+        with self.assertRaisesRegex(GiyotinError, "order_or_shift_ended"):
+            self.runtime.control("giyotin-start", fields)
+        self.shift = shift
+        self.assertFalse(any(json.loads(call.args[1]).get("action") == "PERMIT"
+                             for call in client.publish.call_args_list))
+        self.runtime.control("giyotin-start", fields)
+        topic, raw = client.publish.call_args.args
+        permit = json.loads(raw)
+        self.assertEqual(topic, self.config.giyotin_command_topic)
+        self.assertEqual(permit, {"action": "PERMIT", "session_id": self.session, "permit_id": 1, "permit": 1})
+
+        ack = {"event": "NANO_ACK", "nano_line": "ACK|PERMIT|permit_id=1|permit=1"}
+        active = {**IDLE, "nano_state": "READY", "permit_active": True, "session_id": self.session}
+        receive("logs", {**ack, "session_id": "old-session"})
+        receive("logs", {**ack, "session_id": self.session, "nano_line": "ACK|PERMIT|permit_id=2|permit=1"})
+        receive("status", active)
+        self.assertEqual(self.board()["mode"], "awaiting_permit")
+        receive("logs", {**ack, "session_id": self.session})
+        self.assertEqual(self.board()["mode"], "awaiting_permit")
+        receive("status", active)
+        self.assertEqual(self.board()["mode"], "permitted")
+
+        event = {"session_id": self.session, "permit_id": 1, "event_id": f"{self.session}:1"}
+        receive("logs", {**event, "event": "CUT_START"})
+        receive("logs", {**event, "event": "CUT_DONE"})
+        receive("logs", {**event, "event": "CUT_DONE"})
+        self.assertEqual(self.board()["order"]["completed"], 1)
+        self.assertEqual(len(self.protocol()["events"]), 1)
+        self.assertIn({"session_id": self.session, "event_ack_id": event["event_id"]},
+                      [json.loads(call.args[1]) for call in client.publish.call_args_list])
+
+    def test_read_only_session_blocks_giyotin_publishes(self):
+        config = replace(self.config, command_mode="read_only")
+        mqtt = MqttIngestClient(config, Mock())
+        client = Mock()
+        mqtt.client, mqtt._mqtt = client, SimpleNamespace(MQTT_ERR_SUCCESS=0)
+        self.runtime = GiyotinRuntime(config, self.manager, lambda: self.shift,
+                                       mqtt.publish_giyotin, clock=lambda: self.now)
+        mqtt.giyotin = self.runtime
+        mqtt._on_connect(client, None, None, 0)
+        self.link()
+        self.assertTrue(self.board()["online"])
+        self.assertFalse(self.board()["canStart"])
+        with self.assertRaisesRegex(GiyotinError, "offline"):
+            self.start()
+        for action in ("giyotin-ping", "giyotin-status", "giyotin-stop", "giyotin-pause", "giyotin-calibrate"):
+            with self.subTest(action=action), self.assertRaisesRegex(GiyotinError, "offline"):
+                self.runtime.control(action, {})
+        with self.assertRaisesRegex(RuntimeError, "MQTT_PUBLISH_DISABLED"):
+            mqtt.publish_giyotin({"action": "PING"})
+        self.runtime.tick()
+        client.publish.assert_not_called()
 
     def test_tablet_actions_and_old_manual_endpoint(self):
         env = {"MES_WEB_WORKSPACE_LOCAL_PREVIEW": "1", "MES_WEB_WORKSPACE_ACCESS_ENABLED": "0",

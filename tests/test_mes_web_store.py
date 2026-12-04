@@ -113,20 +113,23 @@ class DashboardStoreTests(unittest.TestCase):
         stamp = utc_now_text(now)
         self.store.set_mqtt_connection(True, received_at=stamp)
         self.store.apply_heartbeat(self.module_id, received_at=stamp)
-        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP|PWM=128', received_at=stamp)
-        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=200', received_at=stamp, retained=True)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP|PWM=128|CENTER_MS=0|'
+                                     'TRAVEL_MS=4500|STEP_US=700|STEP_HOLD=0|STEP=0', received_at=stamp)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|PWM=200|SETTLE_MS=280', received_at=stamp, retained=True)
         for log in ('MEGA|ROBOT|SERVO|S1=20|S2=40|S3=80|S4=100', 'MEGA|TCS3200|CAL_STATUS|READY=1',
                     'MEGA|TCS3200|CAL_PROFILE|LABEL=MAVI'):
             self.store.apply_log_line(self.module_id, log, received_at=stamp)
         cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=now), None)
         self.assertTrue(cards['konveyor']['fresh'])
-        self.assertEqual(cards['konveyor']['values']['pwm'], 128)
-        self.assertEqual(cards['robot']['values'], {'S1': 20, 'S2': 40, 'S3': 80, 'S4': 100})
+        self.assertEqual(cards['konveyor']['values'], {'pwm': 128, 'center_ms': 0, 'travel_ms': 4500})
+        self.assertEqual(cards['robot']['values'], {'S1': 20, 'S2': 40, 'S3': 80, 'S4': 100, 'step_us': 700,
+                                                    'step_hold': False, 'step_enabled': False})
         self.assertEqual(cards['color']['values'], {'ready': True, 'profiles': ['MAVI']})
         self.assertNotIn('values', cards['giyotin'])
         self.store.apply_log_line(self.module_id, 'MEGA|ROBOT|S3=45', received_at=stamp)
         cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=now), None)
-        self.assertEqual(cards['robot']['values'], {'S3': 45})
+        self.assertEqual(cards['robot']['values']['S3'], 45)
+        self.assertEqual(cards['robot']['values']['S4'], 100)
 
         later = now + timedelta(seconds=2)
         self.store.set_mqtt_connection(False, received_at=utc_now_text(later))
@@ -136,6 +139,16 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertFalse(cards['konveyor']['online'])
         self.assertFalse(cards['konveyor']['fresh'])
         self.assertEqual(cards['konveyor']['values']['pwm'], 128)
+
+        live_stamp = utc_now_text(later + timedelta(seconds=2))
+        self.store.apply_heartbeat(self.module_id, received_at=live_stamp)
+        self.store.apply_status_line(self.module_id, 'MEGA|STATUS|AUTO=0|CONVEYOR=STOP|SETTLE_MS=280|STEP_US=800',
+                                     received_at=live_stamp)
+        cards = parameter_cards(self.store.get_dashboard_snapshot(self.module_id, now=later + timedelta(seconds=2)), None)
+        self.assertEqual(cards['konveyor']['field_fresh'], {'pwm': False, 'center_ms': False,
+                                                          'settle_ms': True, 'travel_ms': False})
+        self.assertTrue(cards['robot']['field_fresh']['step_us'])
+        self.assertFalse(cards['robot']['field_fresh']['S3'])
 
     def test_status_fields_flow_into_snapshot(self) -> None:
         self.store.apply_status_line(

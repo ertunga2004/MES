@@ -28,7 +28,7 @@ def main() -> None:
     if station_ports == '1':
         from .station_listeners import run_station_ports
 
-        run_station_ports(app, config.host, config.port)
+        run_station_ports(app, config.host, config.port, tablet_ipv4=config.tablet_ipv4)
     else:
         uvicorn.run(app, host=config.host, port=config.port, reload=False)
 

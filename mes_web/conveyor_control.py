@@ -28,6 +28,8 @@ class ConveyorControl:
         self.lock = RLock()
         self.broker = False
         self.bridge_at = None
+        self.bridge_uptime = None
+        self.bridge_rx_floor = None
         self.status_at = None
         self.last_sequence = None
         self.probe_at = None
@@ -36,17 +38,16 @@ class ConveyorControl:
         self.pending = None
         self.deadline = None
         self.ack_sequence = None
+        self.command_rx_floor = None
         self.result = None
 
     @staticmethod
     def _configuration_block(config):
         if config.command_mode.strip().lower() == "read_only":
             return "Bu MES oturumu salt okunur."
-        if config.mqtt_uses_legacy_public_broker:
-            return "Genel MQTT brokerında fiziksel konveyör kontrolü kapalı. Yetkili atölye brokerı gerekiyor."
-        if not config.mqtt_host.strip() or not config.mqtt_username or not config.mqtt_password:
-            return "Atölye MQTT brokerı ve MES erişim bilgileri yapılandırılmamış."
-        if not config.conveyor_control_enabled or not config.publish_enabled:
+        if not config.mqtt_host.strip():
+            return "MQTT broker adresi yapılandırılmamış."
+        if not config.conveyor_control_enabled or not config.mqtt_publish_allowed:
             return "Fiziksel konveyör kontrolü MES ayarlarında kapalı."
         return None
 
@@ -61,6 +62,7 @@ class ConveyorControl:
             self.pending = None
             self.deadline = None
             self.ack_sequence = None
+            self.command_rx_floor = None
 
     def _clear_confirmation(self):
         if self.result and self.result["state"] == "confirmed":
@@ -70,6 +72,7 @@ class ConveyorControl:
         self._unconfirmed()
         self._clear_confirmation()
         self.bridge_at = self.status_at = self.last_sequence = self.probe_at = None
+        self.bridge_uptime = self.bridge_rx_floor = None
         self.mode = self.motor = None
 
     def _expire(self, now):
@@ -94,6 +97,24 @@ class ConveyorControl:
             if payload in {"boot", "ok", "online"}:
                 self.bridge_at = now
 
+    def bridge_status(self, bridge):
+        uptime = parse_int(bridge["raw"].get("UPTIME_MS"))
+        queue = parse_int(bridge["raw"].get("QUEUE"))
+        if not bridge["wifi_connected"] or not bridge["mqtt_connected"] or uptime is None or uptime < 0:
+            return
+        with self.lock:
+            if not self.broker:
+                return
+            now = self.clock()
+            self._expire(now)
+            if self.bridge_uptime is not None and uptime < self.bridge_uptime:
+                self._reset_devices()
+            self.bridge_at, self.bridge_uptime = now, uptime
+            # A live empty-queue report follows the buffered UART lines on this MQTT connection.
+            if queue == 0 and self.bridge_rx_floor is None:
+                self.bridge_rx_floor = uptime
+                self.probe_at = None
+
     def receive_mega(self, payload, *, status):
         parsed = parse_status_line(payload) if status else None
         if status:
@@ -105,20 +126,26 @@ class ConveyorControl:
                 return
             _, fields = parse_key_value_line(payload, min_parts=2)
         sequence = parse_int(fields.get("BRIDGE_SEQ"))
-        age = parse_int(fields.get("BRIDGE_AGE_MS"))
-        if self.enabled and (sequence is None or age is None or not 0 <= age <= self.MAX_UART_AGE_MS):
-            return
+        rx_time = parse_int(fields.get("BRIDGE_RX_MS"))
+        if "BRIDGE_AGE_MS" in fields:
+            age = parse_int(fields["BRIDGE_AGE_MS"])
+            if age is None or not 0 <= age <= self.MAX_UART_AGE_MS:
+                return
         with self.lock:
             now = self.clock()
             self._expire(now)
             if not self.broker or self.bridge_at is None:
+                return
+            if self.enabled and (self.bridge_rx_floor is None or rx_time is None or rx_time <= self.bridge_rx_floor
+                                 or sequence is None or sequence < 0):
                 return
             if sequence is not None:
                 if self.last_sequence is not None and sequence <= self.last_sequence:
                     return
                 self.last_sequence = sequence
             if not status:
-                if self.pending and fields.get("CMD") == self.pending.upper():
+                if (self.pending and fields.get("CMD") == self.pending.upper()
+                        and (self.command_rx_floor is None or rx_time > self.command_rx_floor)):
                     self.ack_sequence = sequence
                 return
             self.status_at = now
@@ -130,6 +157,7 @@ class ConveyorControl:
                 if self._already_applied(self.pending):
                     self.result = {"command": self.pending, "state": "confirmed"}
                     self.pending = self.deadline = self.ack_sequence = None
+                    self.command_rx_floor = None
 
     def _already_applied(self, command):
         if command == "start":
@@ -143,7 +171,7 @@ class ConveyorControl:
         with self.lock:
             now = self.clock()
             self._expire(now)
-            if (self.enabled and self.broker and self.bridge_at is not None
+            if (self.enabled and self.broker and self.bridge_rx_floor is not None
                 and not self._mega_live(now)
                 and (self.probe_at is None or now - self.probe_at >= self.PROBE_INTERVAL)):
                 self.probe_at = now
@@ -182,6 +210,8 @@ class ConveyorControl:
             return "MQTT broker bağlantısı yok."
         if self.bridge_at is None:
             return "ESP32 bağlantısı yok."
+        if self.bridge_rx_floor is None:
+            return "ESP32’nin bekleyen mesajları tamamlaması bekleniyor."
         if not self._mega_live(now):
             return "Mega’dan güncel hat durumu bekleniyor."
         return start_block
@@ -213,4 +243,5 @@ class ConveyorControl:
             self.pending = command
             self.deadline = now + self.COMMAND_TIMEOUT
             self.result = self.ack_sequence = None
+            self.command_rx_floor = self.bridge_uptime
             return "sent"

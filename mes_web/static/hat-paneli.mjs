@@ -101,31 +101,36 @@ function renderStations(snapshot) {
       <a class="action" href="/atolye-onizleme">Kiosk Tasarımcı</a></details>`;
 }
 
-function reading(value, unit = '') {
-  return value == null ? unknown : `${value}${unit}`;
+function parameterRow(device, [label, key, format = String]) {
+  const value = device.values?.[key];
+  if (value == null || (Array.isArray(value) && !value.length)) {
+    return `<dt>${esc(label)}</dt><dd class="muted">Veri yok</dd>`;
+  }
+  const fresh = device.field_fresh?.[key];
+  return `<dt>${esc(label)}</dt><dd class="parameter-reading"><span>${esc(format(value))}</span>
+    ${badge(fresh ? 'Güncel' : 'Güncel değil', fresh ? 'ready' : '')}</dd>`;
 }
 
 function renderParameters({ parameters }) {
-  const giyotin = parameters.giyotin.values ?? {};
-  const robot = parameters.robot.values ?? {};
-  const color = parameters.color.values ?? {};
+  const degrees = value => `${value}°`;
+  const milliseconds = value => `${value} ms`;
   const labels = { KIRMIZI: 'Kırmızı', SARI: 'Sarı', MAVI: 'Mavi' };
   const rows = [
-    ['Giyotin', parameters.giyotin, [['Üst / bekleme açısı', reading(giyotin.home_angle, '°')],
-      ['Alt / çevrim açısı', reading(giyotin.cycle_angle, '°')], ['Servo hareket hızı', reading(giyotin.servo_speed_dps, '°/sn')]]],
-    ['Konveyör', parameters.konveyor, [['Bant sürüş ayarı (PWM)', reading(parameters.konveyor.values?.pwm)]]],
-    ['Robot Kolu', parameters.robot, [...['S1', 'S2', 'S3', 'S4'].map(axis => [`${axis} bildirilen hedef açı`, reading(robot[axis], '°')]),
-      ['Ölçülmüş konum', 'Sensör verisi yok']]],
-    ['Renk Sensörü', parameters.color, [['Kalibrasyon profili', color.profiles?.map(key => labels[key]).join(', ') || unknown],
-      ['Hazır durumu', color.ready == null ? unknown : color.ready ? 'Hazır' : 'Hazır değil']]],
+    ['Giyotin', parameters.giyotin, [['Başlangıç açısı', 'home_angle', degrees], ['Çevrim açısı', 'cycle_angle', degrees],
+      ['Komutlanan servo hızı', 'servo_speed_dps', value => `${value} °/s`]]],
+    ['Konveyör', parameters.konveyor, [['Bant sürüş ayarı (PWM)', 'pwm', value => `${value} / 255`],
+      ['Algılamadan duruşa ek süre', 'center_ms', milliseconds], ['Duruştan ölçüme bekleme', 'settle_ms', milliseconds],
+      ['Ölçümden robot alma noktasına', 'travel_ms', milliseconds]]],
+    ['Robot Kolu', parameters.robot, [...['S1', 'S2', 'S3', 'S4'].map(axis => [`${axis} bildirilen hedef açı`, axis, degrees]),
+      ['Adım gecikmesi', 'step_us', value => `${value} µs`], ['Bobin tutma', 'step_hold', value => value ? 'Açık' : 'Kapalı'],
+      ['Adım motoru hareketi', 'step_enabled', value => value ? 'Çalışıyor' : 'Duruyor']]],
+    ['Renk Sensörü', parameters.color, [['Kalibrasyon profili', 'profiles', profiles => profiles.map(key => labels[key]).join(', ')],
+      ['Hazır durumu', 'ready', value => value ? 'Hazır' : 'Hazır değil']]],
   ];
   return `<div class="cards">${rows.map(([title, device, fields]) => `<section class="card"><h2>${title}</h2>
-      <p>${badge(device.values ? device.fresh ? 'Cihaz bildirimi' : 'Güncel değil' : unknown, device.fresh ? 'ready' : '')}
-        ${badge(device.online ? 'Bağlı' : 'Bağlantı yok')}</p>
-      <dl>${fields.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}
-        <dt>Önerilen değer</dt><dd>—</dd><dt>Son cihaz bildirimi</dt><dd>${when(device.at)}</dd>
-        <dt>Onay</dt><dd>${device.confirmed ? 'Uygulandı' : device.confirmation === 'pending' ? 'Onay bekleniyor' : 'Uygulama onayı yok'}</dd>
-      </dl>${title === 'Robot Kolu' ? '<p><a href="/?tab=digital-twin&amp;detail=1">Robot pozunu simülasyonda dene</a></p>' : ''}</section>`).join('')}</div>`;
+      <p>${badge(device.online ? 'Bağlı' : 'Bağlantı yok')}</p>
+      <dl>${fields.map(field => parameterRow(device, field)).join('')}</dl>
+      ${title === 'Robot Kolu' ? '<p><a href="/?tab=digital-twin&amp;detail=1">Robot pozunu simülasyonda dene</a></p>' : ''}</section>`).join('')}</div>`;
 }
 
 function records(rows, empty) {

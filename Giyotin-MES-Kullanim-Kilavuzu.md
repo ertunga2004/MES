@@ -264,7 +264,17 @@ Depodaki güncel `giyotin_esp/src/main.cpp` protokol 4 biçiminde `session_id`, 
 
 - ESP32 MQTT/UART köprüsü: `giyotin_esp/src/main.cpp`
 - ESP32 derleme ve test konsolu notları: `giyotin_esp/README.md`
-- Nano çevrim ve permit denetimi: `Giyotin_kontrol/src/main.cpp`
+- Protocol 4 Nano çevrimi ve izin denetimi: `Giyotin_kontrol/main.cpp`
 - MES Giyotin durum yöneticisi: `mes_web/giyotin_runtime.py`
 - MQTT topic ayarları: `mes_web/config.py`
 - Eski referans belge: `MES-Entegrasyon/Giyotin-MES-Entegrasyon-Belgesi.md`
+
+### Nano derleme hedefleri
+
+`Giyotin Kontrol.cmd`, eski `ARM` / `DISARM` seri komutlarını kullanan `Giyotin_kontrol/pc_app/cli.py` uygulamasını açar. Varsayılan PlatformIO hedefi `nanoatmega328new`, bu akışın `Giyotin_kontrol/src/main.cpp` kaynağını derler. MES Protocol 4 için ayrı hedef kökteki `Giyotin_kontrol/main.cpp` kaynağını derler. Depo kökünden şu komutu çalıştırın.
+
+```powershell
+pio run --project-dir Giyotin_kontrol -e nanoatmega328new_protocol4
+```
+
+Komut yalnızca derleme yapar. Fiziksel Giyotin komutları MES başlatıcısında varsayılan olarak kapalıdır.

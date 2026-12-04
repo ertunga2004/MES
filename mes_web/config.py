@@ -5,6 +5,7 @@ import re
 import socket
 from dataclasses import dataclass, field
 from datetime import datetime
+from ipaddress import IPv4Interface
 from pathlib import Path
 
 
@@ -21,7 +22,7 @@ ALLOWED_PRESET_COMMANDS = (
     "cal s",
     "cal m",
 )
-LEGACY_PUBLIC_MQTT_HOST = "broker.emqx.io"
+DEFAULT_MQTT_HOST = "broker.emqx.io"
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -56,7 +57,7 @@ class AppConfig:
     module_title: str = "Konveyor Ana Hat"
     ui_phase: str = "live_ops"
     topic_root: str = "sau/iot/mega/konveyor"
-    mqtt_host: str = LEGACY_PUBLIC_MQTT_HOST
+    mqtt_host: str = DEFAULT_MQTT_HOST
     mqtt_port: int = 1883
     mqtt_username: str = field(default="", repr=False)
     mqtt_password: str = field(default="", repr=False)
@@ -86,10 +87,11 @@ class AppConfig:
     excel_flush_interval_sec: float = 1.0
     excel_batch_size: int = 25
     allowed_presets: tuple[str, ...] = field(default_factory=lambda: ALLOWED_PRESET_COMMANDS)
+    tablet_ipv4: IPv4Interface | None = None
 
     @property
-    def mqtt_uses_legacy_public_broker(self) -> bool:
-        return self.mqtt_host.strip().lower().rstrip(".") == LEGACY_PUBLIC_MQTT_HOST
+    def mqtt_publish_allowed(self) -> bool:
+        return self.publish_enabled and self.command_mode.strip().lower() != "read_only"
 
     @property
     def package_dir(self) -> Path:
@@ -224,8 +226,10 @@ class AppConfig:
 
     @classmethod
     def from_env(cls) -> "AppConfig":
+        tablet_ipv4 = os.getenv("MES_WEB_TABLET_IPV4", "").strip()
         return cls(
             host=os.getenv("MES_WEB_HOST", "127.0.0.1"),
+            tablet_ipv4=IPv4Interface(tablet_ipv4) if tablet_ipv4 else None,
             port=int(os.getenv("MES_WEB_PORT", "8080")),
             module_id=os.getenv("MES_WEB_MODULE_ID", "konveyor_main"),
             cutting_workflow_enabled=_env_bool("MES_WEB_CUTTING_WORKFLOW_ENABLED", False),
@@ -237,7 +241,7 @@ class AppConfig:
             module_title=os.getenv("MES_WEB_MODULE_TITLE", "Konveyor Ana Hat"),
             ui_phase=os.getenv("MES_WEB_UI_PHASE", "live_ops"),
             topic_root=os.getenv("MES_WEB_TOPIC_ROOT", "sau/iot/mega/konveyor"),
-            mqtt_host=os.getenv("MES_WEB_MQTT_HOST", LEGACY_PUBLIC_MQTT_HOST),
+            mqtt_host=os.getenv("MES_WEB_MQTT_HOST", DEFAULT_MQTT_HOST),
             mqtt_port=int(os.getenv("MES_WEB_MQTT_PORT", "1883")),
             mqtt_username=os.getenv("MES_WEB_MQTT_USERNAME", ""),
             mqtt_password=os.getenv("MES_WEB_MQTT_PASSWORD", ""),

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from contextlib import nullcontext
 import copy
 import hmac
 import json
@@ -2026,18 +2027,39 @@ def create_app() -> FastAPI:
         }
 
     @app.post("/api/modules/{module_id}/work-orders/start")
-    async def start_work_order(module_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def start_work_order(module_id: str, request: Request, payload: dict[str, Any]) -> dict[str, Any]:
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
-        try:
-            result = oee_state_manager.start_work_order(
+        panel_activation = 'expectedActiveOrderId' in payload
+        expected_active_id = payload.get('expectedActiveOrderId')
+        if panel_activation:
+            json_write(request)
+            if not workspace.pc_request(request):
+                raise HTTPException(403, 'Aktif ana iş emri yalnızca Atölye MES ana panelinden değiştirilebilir.')
+            if not isinstance(expected_active_id, str):
+                raise HTTPException(422, 'Onaylanan aktif iş emri gerekli.')
+
+        def activate():
+            return oee_state_manager.start_work_order(
                 str(payload.get("order_id") or payload.get("orderId") or ""),
                 operator_code=str(payload.get("operator_code") or payload.get("operatorCode") or ""),
                 operator_name=str(payload.get("operator_name") or payload.get("operatorName") or ""),
                 transition_reason=str(payload.get("transition_reason") or payload.get("transitionReason") or ""),
                 started_at=str(payload.get("started_at") or payload.get("startedAt") or ""),
+                expected_active_order_id=expected_active_id if panel_activation else None,
             )
+
+        try:
+            if panel_activation:
+                def activate_if_idle(_state):
+                    workspace.check_order_activation_devices()
+                    return activate()
+
+                with workspace.giyotin.lock if workspace.giyotin is not None else nullcontext():
+                    result = oee_state_manager.with_locked_state(activate_if_idle)
+            else:
+                result = activate()
         except WorkOrderTransitionReasonRequired as exc:
             raise HTTPException(
                 status_code=409,
@@ -2052,12 +2074,15 @@ def create_app() -> FastAPI:
                 },
             ) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=409 if panel_activation else 400, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=500, detail="OEE_STATE_WRITE_FAILED") from exc
 
         store.refresh_oee_runtime_state(module_id, force=True)
-        sync_work_order_runtime(result.get("state") if isinstance(result.get("state"), dict) else None)
+        if panel_activation:
+            record_physical_station_state(utc_now_text())
+        else:
+            sync_work_order_runtime(result.get("state") if isinstance(result.get("state"), dict) else None)
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         summary = str(result.get("summary") or "Is emri baslatildi.")
         store.append_system_log(
@@ -2101,15 +2126,12 @@ def create_app() -> FastAPI:
             "ferp_export": ferp_export,
         }
 
-    @app.post("/api/modules/{module_id}/work-orders/rollback-active")
-    async def rollback_active_work_order(module_id: str) -> dict[str, Any]:
-        if module_id != config.module_id:
-            raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
-
+    def rollback_work_order(expected_order_id: str | None = None) -> dict[str, Any]:
+        module_id = config.module_id
         try:
-            result = oee_state_manager.rollback_active_work_order()
+            result = oee_state_manager.rollback_active_work_order(expected_order_id=expected_order_id)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=409 if expected_order_id is not None else 400, detail=str(exc)) from exc
         except OSError as exc:
             raise HTTPException(status_code=500, detail="OEE_STATE_WRITE_FAILED") from exc
 
@@ -2131,6 +2153,22 @@ def create_app() -> FastAPI:
             "order_id": str(order.get("orderId") or ""),
             "returned_to_inventory": int(result.get("returned_to_inventory") or 0),
         }
+
+    @app.post("/api/modules/{module_id}/work-orders/rollback-active")
+    async def rollback_active_work_order(module_id: str) -> dict[str, Any]:
+        if module_id != config.module_id:
+            raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
+        return rollback_work_order()
+
+    @app.post("/api/workspace/line/rollback-active")
+    def rollback_line_order(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+        json_write(request)
+        if not workspace.pc_request(request):
+            raise HTTPException(status_code=403, detail="İş emri yalnızca Atölye MES bilgisayarından geri alınabilir.")
+        expected_order_id = payload.get("orderId")
+        if not isinstance(expected_order_id, str) or not expected_order_id.strip():
+            raise HTTPException(status_code=422, detail="Geri alınacak iş emri gerekli.")
+        return rollback_work_order(expected_order_id)
 
     @app.post("/api/modules/{module_id}/work-orders/reset")
     async def reset_work_orders(module_id: str) -> dict[str, Any]:

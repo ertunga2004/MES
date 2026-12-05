@@ -91,6 +91,10 @@ class AppConfig:
 
     @property
     def mqtt_publish_allowed(self) -> bool:
+        return self.publish_enabled and self.command_mode.strip().lower() not in {"read_only", "giyotin_only"}
+
+    @property
+    def giyotin_publish_allowed(self) -> bool:
         return self.publish_enabled and self.command_mode.strip().lower() != "read_only"
 
     @property

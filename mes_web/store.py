@@ -1355,7 +1355,7 @@ class DashboardStore:
 
     def command_permissions(self) -> dict[str, Any]:
         mode = str(self.config.command_mode or "full_live").strip().lower()
-        if mode == "read_only":
+        if mode in {"read_only", "giyotin_only"}:
             publish_enabled = False
             manual_command_enabled = False
         elif mode == "preset_live":

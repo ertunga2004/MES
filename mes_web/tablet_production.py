@@ -29,6 +29,18 @@ def can_start_tablet_order(order):
             and order.get("stationOrders", {}).keys() == TABLET_ACTIONS.keys())
 
 
+def panel_activation_reason(order):
+    if order['status'] == 'completed':
+        return 'Tamamlanmış iş emri yeniden etkinleştirilemez.'
+    if order['status'] != 'queued':
+        return 'Yalnızca sıradaki iş emirleri etkinleştirilebilir.'
+    if order.get('remainingQty', 0) <= 0:
+        return 'İş emrinde kalan üretim adedi yok.'
+    if not can_start_tablet_order(order):
+        return 'Dört istasyonlu üretim rotası, ürün rengi, adet birimi ve pozitif hedef gerekli.'
+    return None
+
+
 def routed_order(state, station, *, show_closed=False):
     work_orders = state["workOrders"]
     order_id = work_orders["activeOrderId"]
@@ -116,6 +128,39 @@ def board_for_order(state, station):
             for row in available_measurements(state, progress["order_key"], board["boxes"])
         ]
     return board
+
+
+def completed_giyotin_order(state):
+    work = state['workOrders']
+    if work['activeOrderId']:
+        return None
+    order_id = work['lastCompletedOrderId']
+    order = work['ordersById'].get(order_id)
+    station_order = order.get('stationOrders', {}).get('giyotin') if order else None
+    if not station_order or order['status'] != 'completed':
+        return None
+    progress = manual_coating_progress(state, cutting_enabled=True, order_id=order_id)
+    cutting_progress = progress['cutting']
+    return {'id': order_id, 'name': order['stockName'], 'stationOrderId': station_order['station_order_id'],
+            'completed': cutting_progress['cut_tapes'], 'target': cutting_progress['target_tapes'], 'closed': True}
+
+
+def giyotin_order_queue(runtime, completions):
+    work = runtime['workOrders']
+    active = work['activeOrderId']
+    sequence = ([active] if active else []) + [key for key in work['orderSequence'] if key != active]
+    pending = []
+    for key in sequence:
+        order = work['ordersById'].get(key)
+        station_order = order.get('stationOrders', {}).get('giyotin') if order else None
+        if not station_order or (key != active and order['status'] != 'queued'):
+            continue
+        order_key = manual_coating_order_key(order)
+        if order_key not in completions:
+            pending.append({'key': order_key, 'id': key, 'name': order['stockName'],
+                            'stationOrderId': station_order['station_order_id'], 'target': station_order['target_qty'],
+                            'unit': station_order['unit']})
+    return {'pending': pending, 'completed': list(reversed(completions.values()))}
 
 
 def unavailable_order(state, station):

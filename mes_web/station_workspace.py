@@ -1,5 +1,6 @@
 """Routes for the station-bound kiosk, staff dashboard and template designer."""
 
+from contextlib import nullcontext
 import os
 from typing import Any, Literal
 from uuid import UUID
@@ -20,14 +21,15 @@ from .oee_state import WorkOrderTransitionReasonRequired
 from .station_access import LOOPBACK, STATIONS, WorkspaceBoundary, listener_station
 from .station_workflow import StationWorkflow, require, text
 from .station_monitoring import monitoring_snapshot
-from .tablet_production import TABLET_ACTIONS, board_for_order, can_start_tablet_order, material_order, production_monitoring, unavailable_order
+from .tablet_production import (TABLET_ACTIONS, board_for_order, can_start_tablet_order, completed_giyotin_order,
+                                giyotin_order_queue, material_order, production_monitoring, unavailable_order)
 from .store import utc_now_text
 
 
 HEADERS = {'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"}
 CONVEYOR_PREVIEW_REASON = 'Bu ekran önizleme modunda. Fiziksel konveyör kontrolü kapalı.'
 GIYOTIN_ACTIONS = {
-    'giyotin-start': 'Çevrim izni isteniyor.',
+    'giyotin-start': 'Kesim izni isteniyor.',
     'giyotin-pause': 'İzin kaldırma işlemi başlatıldı.',
     'giyotin-stop': 'İzin kaldırma işlemi başlatıldı.',
     'giyotin-reconcile': 'Çevrim uzlaştırması kaydedildi.',
@@ -42,6 +44,7 @@ GIYOTIN_ERRORS = {
     'order_or_shift_ended': 'Giyotin vardiyasını açın ve MES’te bir iş emri başlatın.',
     'order_changed': 'Aktif iş emri değişti. Ekranı yenileyin.',
     'target_unavailable': 'Bu iş emri yeni çevrim için uygun değil.',
+    'invalid_permit_quantity': 'İzin adedi 1 ile iş emrinde kalan kesim adedi arasında bir tam sayı olmalı.',
     'invalid_calibration': 'Kalibrasyon değerleri geçersiz.',
     'invalid_resolution': 'Uzlaştırma seçimi geçersiz veya kayıt değişti.',
     'publish_failed': 'MQTT isteği doğrulanamadı. Cihaz durumunu kontrol edin.',
@@ -135,6 +138,7 @@ class StationWorkspace:
         self.static_dir = static_dir
         self.pc_mode = os.environ.get('MES_WEB_WORKSPACE_PC_MODE') == '1'
         self.preview = os.environ.get('MES_WEB_WORKSPACE_LOCAL_PREVIEW') == '1'
+        self.app = app
         self.workflow = StationWorkflow(oee_manager, demo=os.environ.get('MES_WEB_WORKSPACE_DEMO_DATA') == '1')
         self.oee_manager = oee_manager
         self.conveyor = conveyor if not (self.workflow.demo or self.preview) else None
@@ -143,6 +147,8 @@ class StationWorkspace:
             GiyotinRuntime(config, oee_manager, self.giyotin_shift, publish_giyotin, on_production=on_production)
             if config.giyotin_protocol4_enabled else None
         )
+        if self.preview and not config.mqtt_host:
+            app.state.preview_giyotin_runtime = self.giyotin
         self.anylogic = runner = (
             AnyLogicMqttClient(config.root_dir) if mqtt_anylogic_enabled()
             else AnyLogicSession(config.root_dir, previous_state_path=config.oee_runtime_state_path)
@@ -183,6 +189,8 @@ class StationWorkspace:
             board = self.board(state, station, runtime)
             preview = request.query_params.get('preview') == '1'
             board['canOperate'] = not preview
+            if station == 'giyotin':
+                board['giyotinRecords'] = not preview and self.pc_request(request) and self.cut_simulator() is None
             if not preview and self.can_start_at_tablet(request, station):
                 board['workOrderStart'] = self.tablet_order_start_options(runtime, board)
             if station == 'konveyor':
@@ -196,6 +204,36 @@ class StationWorkspace:
         def tablet_action(station: str, payload: StationAction, request: Request):
             require(request.query_params.get('preview') != '1', 'Bu ekran salt okunur.', 403)
             self.check_station(request, station)
+            if payload.action == 'giyotin-order-complete':
+                require(station == 'giyotin' and self.can_start_at_tablet(request, station),
+                        'Tamamlama yalnızca Giyotin ekranından yapılabilir.', 403)
+                key = text(payload.fields, 'orderKey', 'Güncel iş emrini', 160)
+                try:
+                    state, runtime = self.complete_giyotin_order(key)
+                except OSError as error:
+                    raise HTTPException(503, 'Giyotin tamamlama kaydı yazılamadı.') from error
+                board = self.board(state, station, runtime)
+                board['giyotinRecords'] = self.pc_request(request) and self.cut_simulator() is None
+                return JSONResponse({'message': 'Giyotin iş emri tamamlandı.', 'board': board}, headers=HEADERS)
+            if payload.action == 'giyotin-simulate-cut':
+                simulator = self.cut_simulator()
+                require(station == 'giyotin' and simulator is not None and self.pc_request(request),
+                        'Kes yalnızca izole sahte Giyotin ekranında kullanılabilir.', 403)
+                order_key = text(payload.fields, 'orderKey', 'İş emrini', 160)
+                request_id = text(payload.fields, 'requestId', 'İstek kimliğini', 80)
+
+                def submit(runtime):
+                    state = self.workflow.view(runtime)
+                    board = self.board(state, station, runtime)
+                    try:
+                        simulator.submit(board.get('erpOrder'), board.get('shift'), order_key, request_id)
+                    except ValueError as error:
+                        raise HTTPException(409, str(error)) from error
+                    board['giyotinCut'] = simulator.board(board.get('erpOrder'), board.get('shift'))
+                    return board
+
+                board = self.oee_manager.with_locked_state(submit)
+                return JSONResponse({'message': 'İstek gönderildi.', 'board': board}, headers=HEADERS)
             if payload.action == 'work-order-start':
                 require(self.can_start_at_tablet(request, station), 'Emri üretim kioskundan veya Atölye MES başlatıcısıyla bu PC’de başlatın.', 403)
                 order_id = text(payload.fields, 'orderId', 'İş emrini', 160)
@@ -279,7 +317,11 @@ class StationWorkspace:
             snapshot = line_snapshot(runtime, state, boards, equipment_snapshot(), request.url,
                                      self.giyotin.reported_settings() if self.giyotin is not None else None,
                                      tablet_ipv4=config.tablet_ipv4)
-            return JSONResponse({'pcMode': self.pc_request(request), **snapshot}, headers=HEADERS)
+            pc_mode = self.pc_request(request)
+            active = snapshot['active']
+            can_rollback = bool(pc_mode and active and active['id'] not in runtime['erpIntegration']['routes'])
+            return JSONResponse({'pcMode': pc_mode, 'canRollbackActive': can_rollback,
+                                 'orderActivationModule': config.module_id if pc_mode else None, **snapshot}, headers=HEADERS)
 
         @router.post('/api/workspace/line/local-order', dependencies=[Depends(json_write)])
         def local_order(request: Request, payload: LocalOrder):
@@ -438,6 +480,14 @@ class StationWorkspace:
         return bool(self.pc_mode and listener_station(request) is None and request.client
                     and request.client.host in LOOPBACK and request.url.hostname in LOOPBACK)
 
+    def check_order_activation_devices(self):
+        if self.giyotin is not None and self.giyotin.blocks_order_change():
+            raise ValueError('Giyotin çevrimi veya cihaz izni sonuçlanmadan iş emri değiştirilemez.')
+        if self.conveyor is not None:
+            conveyor = self.conveyor.board()
+            if conveyor['pending'] or conveyor['motor'] == 'run':
+                raise ValueError('Konveyör durmadan ve bekleyen komut sonuçlanmadan iş emri değiştirilemez.')
+
     @staticmethod
     def check_station(request, station):
         require(station in STATIONS, 'İstasyon bulunamadı.', 404)
@@ -462,6 +512,35 @@ class StationWorkspace:
                 'orders': [{'id': order['orderId'], 'name': order['stockName'], 'quantity': order['quantity']}
                            for order in candidates]}
 
+    def cut_simulator(self):
+        if self.preview and self.giyotin is None:
+            return getattr(self.app.state, 'giyotin_cut_simulator', None)
+        return None
+
+    def giyotin_completion_block(self, runtime):
+        protocol = runtime['cuttingWorkflow']['protocol4']
+        if protocol.get('pending') or protocol.get('review') or (self.giyotin and self.giyotin.blocks_order_change()):
+            return 'Bekleyen Giyotin izni veya çevrim sonucu doğrulanmalı.'
+        return None
+
+    def complete_giyotin_order(self, key):
+        def record(runtime):
+            state = self.workflow.view(runtime)
+            shift = state['shifts'].get('giyotin')
+            require(shift and shift.get('operator'), 'Önce Giyotin vardiyasını açın.')
+            reason = self.giyotin_completion_block(runtime)
+            require(not reason, reason)
+            completions = state['giyotinCompletions']
+            queue = giyotin_order_queue(runtime, completions)['pending']
+            require(queue and queue[0]['key'] == key, 'Giyotin iş emri sırası değişti. Güncel emri kontrol edin.')
+            completions[key] = {**queue[0], 'operator': shift['operator'], 'completedAt': utc_now_text()}
+            state['revision'] += 1
+            runtime['stationWorkspace'] = state
+            return state, runtime
+
+        with self.giyotin.lock if self.giyotin is not None else nullcontext():
+            return self.oee_manager.edit_station_workspace(record)
+
     def board(self, state, station, runtime=None):
         board = self.workflow.station_board(state, station)
         board['demo'] = self.workflow.demo
@@ -476,8 +555,23 @@ class StationWorkspace:
             board['materialOrder'] = material_order(runtime) if self.production_board(runtime, 'bantlama') else None
         if station == 'giyotin' and self.giyotin is not None:
             board['protocol4'] = self.giyotin.board(board['shift'])
+            board['protocol4']['permitEnabled'] = self.giyotin.config.giyotin_publish_allowed
+            if self.preview and getattr(self.app.state, 'preview_giyotin_controls', False):
+                board['protocol4']['previewControls'] = True
             if 'orderUnavailable' in board:
                 board['protocol4']['canStart'] = False
+        if station == 'giyotin':
+            simulator = self.cut_simulator()
+            order = board.get('erpOrder')
+            board['giyotinOrders'] = giyotin_order_queue(runtime, state.get('giyotinCompletions', {}))
+            board['giyotinOrders']['blockReason'] = self.giyotin_completion_block(runtime)
+            if not order and not self.workflow.demo:
+                board['giyotinCompletedOrder'] = completed_giyotin_order(runtime)
+            board['giyotinCut'] = simulator.board(order, board.get('shift')) if simulator else {
+                'simulated': False, 'state': 'idle', 'canCut': False,
+                'reason': 'Fiziksel kesim izinleri kapalı.',
+                'count': order['cutTapes'] if order else 0, 'target': order['cutTapesTarget'] if order else 0,
+            }
         if station == 'konveyor':
             board['manualConveyor'] = self.manual_conveyor
             board['conveyorControl'] = self.conveyor.board(self.conveyor_start_block(state, board.get('erpOrder'))) if self.conveyor else {

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Interface
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,8 +18,9 @@ from mes_web.anylogic_runner import AnyLogicRunner
 from mes_web.config import AppConfig
 from mes_web.conveyor_control import ConveyorControl
 from mes_web.excel_runtime import ExcelRuntimeSink
+from mes_web.giyotin_simulator import GiyotinCutSimulator
 from mes_web.mqtt_runtime import MqttIngestClient
-from mes_web.oee_state import OeeRuntimeStateManager
+from mes_web.oee_state import OeeRuntimeStateManager, build_work_order_snapshot
 from mes_web.parsers import parse_bridge_status_line
 from mes_web.station_access import STATION_PORTS
 from mes_web.station_listeners import StationListeners
@@ -117,6 +118,232 @@ class StationWorkspaceTests(unittest.TestCase):
             'action': 'shift-start', 'fields': {'operator': 'Test'},
         }, headers={'Origin': 'https://other.example'})
         self.assertEqual(rejected.status_code, 403)
+
+    def test_giyotin_keeps_completed_order_readable_on_main_and_station_ports(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1',
+                                                'MES_WEB_GIYOTIN_PROTOCOL4_ENABLED': '0'}))
+        self.app = app_module.create_app()
+        local = TestClient(self.app, base_url='http://127.0.0.1:18780', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        tablet = self.station_client('giyotin')
+        order_id = 'CLOSED-CUT-1'
+        self.assertEqual(local.post('/api/workspace/line/local-order', json={
+            'orderId': order_id, 'stockName': 'Test Kutusu', 'stockCode': 'KUTU-MAVI',
+            'color': 'blue', 'quantity': 1,
+        }).status_code, 201)
+        self.manager.start_work_order(order_id)
+        url = '/api/workspace/tablet/giyotin'
+        active = local.get(url).json()
+        self.assertEqual(active['erpOrder']['cutTapesTarget'], 2)
+        self.assertTrue(active['giyotinRecords'])
+        self.assertFalse(active['giyotinCut']['canCut'])
+        self.assertFalse(tablet.get(url).json()['giyotinRecords'])
+
+        runtime = self.manager.read_state()
+        work = runtime['workOrders']
+        work['ordersById'][order_id]['status'] = 'completed'
+        work['activeOrderId'] = ''
+        work['lastCompletedOrderId'] = order_id
+        runtime['cuttingWorkflow']['batches'][order_id] = {active['erpOrder']['key']: {'cut_tapes': 2}}
+        self.manager.write_state(runtime)
+        for client in (local, tablet):
+            closed = client.get(url).json()
+            self.assertNotIn('erpOrder', closed)
+            self.assertEqual(closed['giyotinCompletedOrder'], {
+                'id': order_id, 'name': 'Test Kutusu', 'stationOrderId': f'{order_id}-giyotin',
+                'completed': 2, 'target': 2, 'closed': True,
+            })
+            self.assertFalse(closed['giyotinCut']['canCut'])
+
+    def test_giyotin_completion_advances_only_station_queue_in_manager_order(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1',
+                                                'MES_WEB_GIYOTIN_PROTOCOL4_ENABLED': '0'}))
+        self.app = app_module.create_app()
+        local = TestClient(self.app, base_url='http://127.0.0.1:18780', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        tablet = self.station_client('giyotin')
+        line = '/api/workspace/line'
+        for order_id in ('CUT-A', 'CUT-B', 'CUT-C'):
+            self.assertEqual(local.post(f'{line}/local-order', json={
+                'orderId': order_id, 'stockName': 'Test Kutusu', 'stockCode': 'KUTU-MAVI',
+                'color': 'blue', 'quantity': 1,
+            }).status_code, 201)
+        self.manager.start_work_order('CUT-A')
+        self.assertEqual(local.post(f'{line}/queue', json={
+            'expected': ['CUT-B', 'CUT-C'], 'orderIds': ['CUT-C', 'CUT-B'],
+        }).status_code, 200)
+        url = '/api/workspace/tablet/giyotin'
+        initial = tablet.get(url).json()['giyotinOrders']
+        self.assertEqual([row['id'] for row in initial['pending']], ['CUT-A', 'CUT-C', 'CUT-B'])
+        first, second, third = initial['pending']
+        self.action(tablet, 'giyotin', 'giyotin-order-complete', 409, orderKey=first['key'])
+        self.action(tablet, 'giyotin', 'shift-start', operator='Deneme operatörü')
+        self.action(tablet, 'giyotin', 'giyotin-order-complete', 409, orderKey=second['key'])
+        for expected, order in enumerate((first, second, third), start=1):
+            result = self.action(tablet, 'giyotin', 'giyotin-order-complete', orderKey=order['key'])['board']['giyotinOrders']
+            self.assertEqual(len(result['pending']), 3 - expected)
+            self.assertEqual(result['completed'][0]['id'], order['id'])
+            self.assertEqual(result['completed'][0]['operator'], 'Deneme operatörü')
+            self.assertTrue(result['completed'][0]['completedAt'])
+        self.action(tablet, 'giyotin', 'giyotin-order-complete', 409, orderKey=first['key'])
+        self.assertEqual(local.get(line).json()['active']['id'], 'CUT-A')
+        self.assertEqual(tablet.get(url).json()['erpOrder']['cutTapes'], 0)
+        for station in ('bantlama', 'konveyor', 'paketleme'):
+            board = self.station_client(station).get(f'/api/workspace/tablet/{station}').json()
+            self.assertEqual(board['erpOrder']['stationOrderId'], f'CUT-A-{station}')
+
+    def test_workshop_can_return_only_the_confirmed_active_order_to_the_queue(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1'}))
+        self.app = app_module.create_app()
+        self.manager.import_work_orders([
+            {'order_id': 'ACTIVE-1', 'stock_code': 'BOX', 'quantity': 2},
+            {'order_id': 'WAITING-1', 'stock_code': 'BOX', 'quantity': 1},
+        ], replace_existing=False)
+        self.manager.start_work_order('ACTIVE-1')
+
+        local = TestClient(self.app, base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        line = '/api/workspace/line'
+        rollback = f'{line}/rollback-active'
+        self.assertIn('/static/hat-paneli.mjs', local.get('/?tab=work-orders').text)
+        self.assertTrue(local.get(line).json()['canRollbackActive'])
+        self.assertEqual(self.client().post(rollback, json={'orderId': 'ACTIVE-1'}).status_code, 403)
+        self.assertEqual(local.post(rollback, json={'orderId': 'WAITING-1'}).status_code, 409)
+        self.assertEqual(local.get(line).json()['active']['id'], 'ACTIVE-1')
+
+        response = local.post(rollback, json={'orderId': 'ACTIVE-1'})
+        self.assertEqual(response.status_code, 200, response.text)
+        state = local.get(line).json()
+        self.assertIsNone(state['active'])
+        self.assertFalse(state['canRollbackActive'])
+        self.assertCountEqual([order['id'] for order in state['queue']], ['ACTIVE-1', 'WAITING-1'])
+
+    def test_single_cut_is_only_routed_to_an_explicitly_isolated_simulator(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1',
+                                                'MES_WEB_WORKSPACE_LOCAL_PREVIEW': '0',
+                                                'MES_WEB_GIYOTIN_PROTOCOL4_ENABLED': '0'}))
+        url = '/api/workspace/tablet/giyotin'
+        sandbox_order = 'SIM-CUT-1'
+        payload = {'action': 'giyotin-simulate-cut', 'fields': {'requestId': 'req-1', 'orderKey': 'stale'}}
+        normal = app_module.create_app()
+        normal.state.giyotin_cut_simulator = GiyotinCutSimulator()
+        local = TestClient(normal, base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        self.assertFalse(local.get(url).json()['giyotinCut']['canCut'])
+        self.assertEqual(local.post(f'{url}/actions', json=payload).status_code, 403)
+
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_LOCAL_PREVIEW': '1'}))
+        preview = app_module.create_app()
+        simulator = GiyotinCutSimulator()
+        simulator.set_device(auto_complete=False)
+        preview.state.giyotin_cut_simulator = simulator
+        kiosk = TestClient(preview, base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+        self.addCleanup(kiosk.close)
+        self.assertEqual(kiosk.post('/api/workspace/line/local-order', json={
+            'orderId': sandbox_order, 'stockName': 'Test Kutusu', 'stockCode': 'KUTU-MAVI',
+            'color': 'blue', 'quantity': 1,
+        }).status_code, 201)
+        self.action(kiosk, 'giyotin', 'shift-start', operator='Test')
+        self.action(kiosk, 'giyotin', 'work-order-start', orderId=sandbox_order, priorityOrderId=sandbox_order)
+        board = kiosk.get(url).json()
+        payload['fields']['orderKey'] = board['erpOrder']['key']
+        self.assertTrue(board['giyotinCut']['canCut'])
+        self.assertEqual(kiosk.post(f'{url}/actions?preview=1', json=payload).status_code, 403)
+        first = kiosk.post(f'{url}/actions', json=payload)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()['board']['giyotinCut']['state'], 'requested')
+        self.assertEqual(kiosk.post(f'{url}/actions', json={**payload, 'fields': {**payload['fields'], 'requestId': 'req-2'}}).status_code, 409)
+        self.assertTrue(simulator.receive('CUT_DONE', 'req-1', 'event-1'))
+        self.assertEqual(kiosk.get(url).json()['giyotinCut']['count'], 1)
+
+    def test_main_panel_switch_preserves_progress_and_updates_all_four_tablets(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1',
+                                                'MES_WEB_GIYOTIN_PROTOCOL4_ENABLED': '1'}))
+        self.app = app_module.create_app()
+        local = TestClient(self.app, base_url='http://127.0.0.1:18780', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        line = '/api/workspace/line'
+        first, second = 'SWITCH-OLD', 'SWITCH-NEW'
+        for order_id in (first, second):
+            self.assertEqual(local.post(f'{line}/local-order', json={
+                'orderId': order_id, 'stockName': 'Kutu', 'stockCode': 'KUTU-MAVI', 'color': 'blue', 'quantity': 2,
+            }).status_code, 201)
+        self.manager.start_work_order(first)
+        order_key = local.get('/api/workspace/tablet/giyotin').json()['erpOrder']['key']
+        runtime = self.manager.read_state()
+        runtime['cuttingWorkflow']['batches'][first] = {order_key: {'cut_tapes': 1}}
+        self.manager.write_state(runtime)
+
+        snapshot = local.get(line).json()
+        self.assertEqual(snapshot['active']['id'], first)
+        self.assertIsNone(snapshot['queue'][0]['activationReason'])
+        endpoint = f"/api/modules/{snapshot['orderActivationModule']}/work-orders/start"
+        selected = {'orderId': second, 'expectedActiveOrderId': first}
+        self.assertEqual(self.station_client('giyotin').post(endpoint, json=selected).status_code, 403)
+        self.assertEqual(self.client().post(endpoint, json=selected).status_code, 403)
+        self.assertEqual(local.post(endpoint, json={**selected, 'expectedActiveOrderId': 'STALE'}).status_code, 409)
+
+        with patch.object(MqttIngestClient, 'publish_giyotin') as giyotin_publish, \
+                patch.object(MqttIngestClient, 'publish_command') as conveyor_publish:
+            response = local.post(endpoint, json=selected)
+            self.assertEqual(response.status_code, 200, response.text)
+            for station in ('giyotin', 'bantlama', 'konveyor', 'paketleme'):
+                board = self.station_client(station).get(f'/api/workspace/tablet/{station}').json()
+                self.assertEqual(board['erpOrder']['stationOrderId'], f'{second}-{station}')
+            updated = self.manager.read_state()
+            self.assertEqual(updated['workOrders']['ordersById'][first]['status'], 'queued')
+            self.assertEqual(updated['workOrders']['ordersById'][first]['startedAt'],
+                             runtime['workOrders']['ordersById'][first]['startedAt'])
+            self.assertEqual(updated['cuttingWorkflow']['batches'][first][order_key]['cut_tapes'], 1)
+            self.assertEqual(local.post(endpoint, json={'orderId': first, 'expectedActiveOrderId': second}).status_code, 200)
+            old_order = local.get('/api/workspace/tablet/giyotin').json()['erpOrder']
+            self.assertEqual((old_order['key'], old_order['cutTapes']), (order_key, 1))
+            giyotin_publish.assert_not_called()
+            conveyor_publish.assert_not_called()
+
+    def test_main_panel_rejects_pending_permit_and_ineligible_order_without_writing(self):
+        self.enterContext(patch.dict(os.environ, {'MES_WEB_WORKSPACE_PC_MODE': '1',
+                                                'MES_WEB_GIYOTIN_PROTOCOL4_ENABLED': '0'}))
+        self.app = app_module.create_app()
+        local = TestClient(self.app, base_url='http://127.0.0.1:18780', client=('127.0.0.1', 50000))
+        self.addCleanup(local.close)
+        line = '/api/workspace/line'
+        for order_id in ('BLOCK-A', 'BLOCK-B', 'BLOCK-DONE'):
+            self.assertEqual(local.post(f'{line}/local-order', json={
+                'orderId': order_id, 'stockName': 'Kutu', 'stockCode': 'KUTU-MAVI', 'color': 'blue', 'quantity': 1,
+            }).status_code, 201)
+        self.manager.import_work_orders([{'orderId': 'NO-ROUTE', 'stockCode': 'BOX', 'quantity': 1}], replace_existing=False)
+        self.manager.start_work_order('BLOCK-A')
+        runtime = self.manager.read_state()
+        runtime['workOrders']['ordersById']['BLOCK-DONE']['status'] = 'completed'
+        runtime['cuttingWorkflow']['protocol4']['pending'] = 'fake:1'
+        self.manager.write_state(runtime)
+        snapshot = local.get(line).json()
+        endpoint = f"/api/modules/{snapshot['orderActivationModule']}/work-orders/start"
+        for selected, message in (('BLOCK-DONE', 'Tamamlanmış'), ('NO-ROUTE', 'Dört istasyonlu'), ('BLOCK-B', 'Giyotin çevrimi')):
+            with self.subTest(selected=selected):
+                prior = self.manager.path.read_bytes()
+                response = local.post(endpoint, json={'orderId': selected, 'expectedActiveOrderId': 'BLOCK-A'})
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertIn(message, response.json()['detail'])
+                self.assertEqual(self.manager.path.read_bytes(), prior)
+                self.assertEqual(local.get(line).json()['active']['id'], 'BLOCK-A')
+
+    def test_resumed_work_order_timing_excludes_time_spent_on_another_order(self):
+        stations = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
+        self.manager.import_work_orders([{
+            'orderId': key, 'stockCode': 'KUTU-MAVI', 'productColor': 'blue', 'quantity': 1,
+            'station_orders': [{'station_code': station, 'station_order_id': f'{key}-{station}',
+                                'target_qty': 2 if station == 'giyotin' else 1, 'unit': 'adet'} for station in stations],
+        } for key in ('TIME-A', 'TIME-B')], replace_existing=False)
+        start = datetime(2026, 12, 4, 10, tzinfo=timezone.utc)
+        self.manager.start_work_order('TIME-A', now=start)
+        self.manager.start_work_order('TIME-B', expected_active_order_id='TIME-A', now=start + timedelta(minutes=1))
+        self.manager.start_work_order('TIME-A', expected_active_order_id='TIME-B', now=start + timedelta(minutes=3))
+        state = self.manager.read_state()
+        row = state['workOrders']['ordersById']['TIME-A']
+        snapshot = build_work_order_snapshot(state, row, now=start + timedelta(minutes=4))
+        self.assertEqual(snapshot['runtimeMs'], 120_000)
 
     def test_anylogic_routes_keep_simulation_controls_in_staff_workspace(self):
         url = '/api/workspace/anylogic'

@@ -250,10 +250,14 @@ class MqttIngestClient:
     def publish_giyotin(self, payload: dict[str, Any]) -> None:
         if self.giyotin is None:
             raise RuntimeError("MQTT_GIYOTIN_DISABLED")
-        self._publish(self.config.giyotin_command_topic, json.dumps(payload))
+        topic = self.config.giyotin_command_topic
+        if topic == self.config.topics['command']:
+            raise RuntimeError('MQTT_GIYOTIN_TOPIC_CONFLICT')
+        self._publish(topic, json.dumps(payload), giyotin=True)
 
-    def _publish(self, topic: str, payload: str) -> None:
-        if not self.config.mqtt_publish_allowed:
+    def _publish(self, topic: str, payload: str, *, giyotin: bool = False) -> None:
+        allowed = self.config.giyotin_publish_allowed if giyotin else self.config.mqtt_publish_allowed
+        if not allowed:
             raise RuntimeError("MQTT_PUBLISH_DISABLED")
         if self.client is None or self._mqtt is None:
             raise RuntimeError("MQTT_UNAVAILABLE")

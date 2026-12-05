@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .cutting_workflow import TAPES_PER_BOX, apply_cutting_action, cutting_batch, empty_cutting_workflow
-from .conveyor_handoff import handoff_view, observe_handoff_completion, observe_handoff_entry, resolve_handoff, start_handoff
+from .conveyor_handoff import handoff_view, observe_handoff_completion, observe_handoff_entry, pending_handoff, resolve_handoff, start_handoff
 from .erp_contract import RouteRejected, queue_production, request_digest, request_key, to_mes_order, utc_text, validate_release
 from .ferp_export import build_packing_closure
 from .ferp_labels import FerpLabelRegistryError, validate_label_payload
@@ -27,7 +27,8 @@ from .parsers import (
     parse_vision_tracks,
 )
 from .station_workflow import require
-from .tablet_production import TABLET_ACTIONS, can_start_tablet_order, has_packing_route, observe_tablet_exit, receive_empty_boxes, record_tablet_action
+from .tablet_production import (TABLET_ACTIONS, can_start_tablet_order, has_packing_route, observe_tablet_exit,
+                                panel_activation_reason, receive_empty_boxes, record_tablet_action)
 
 
 SHIFT_PRESETS: dict[str, dict[str, str]] = {
@@ -1525,6 +1526,8 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
         normalized = _normalize_work_order_row(raw_order, queued_at="")
         if isinstance(raw_order, dict) and isinstance(raw_order.get("stationOrders"), dict):
             normalized["stationOrders"] = raw_order["stationOrders"]
+        if isinstance(raw_order, dict) and isinstance(raw_order.get('activationPauses'), list):
+            normalized['activationPauses'] = [pause for pause in raw_order['activationPauses'] if isinstance(pause, dict)]
         order_id = normalized["orderId"] or str(raw_key or "").strip()
         if not order_id:
             continue
@@ -1816,6 +1819,12 @@ def _sync_work_order_row(order: dict[str, Any]) -> None:
     order["inventoryConsumedQty"] = min(order["completedQty"], max(0, round(_numeric(order.get("inventoryConsumedQty")))))
     order["productionQty"] = min(quantity, max(0, round(_numeric(order.get("productionQty")))))
     order["remainingQty"] = max(0, quantity - order["completedQty"])
+
+
+def _has_open_tablet_boxes(state, order):
+    run = state['cuttingWorkflow']['tabletRuns'].get(manual_coating_order_key(order), {})
+    return bool(run.get('activeBox') or any(box['stage'] in {'handoff', 'transit', 'exited', 'packed'}
+                                            for box in run.get('boxes', [])))
 
 
 def _persist_work_order_metrics(state: dict[str, Any], order: dict[str, Any], *, now: datetime) -> dict[str, Any]:
@@ -2788,8 +2797,22 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
         if status in {"pending_approval", "completed"} and auto_completed_at is not None
         else completed_at or stamp
     )
-    elapsed_ms = int((end_at - started_at).total_seconds() * 1000) if started_at is not None and end_at >= started_at else 0
-    unplanned_ms = _work_order_fault_ms(state, start_at=started_at, end_at=end_at) if started_at is not None and elapsed_ms > 0 else 0
+    active_windows = []
+    cursor = started_at
+    if cursor is not None and cursor < end_at:
+        for pause in order.get('activationPauses', []):
+            if not isinstance(pause, dict):
+                continue
+            pause_start = _parse_iso(str(pause.get('startedAt') or ''))
+            if pause_start is None or not cursor <= pause_start < end_at:
+                continue
+            active_windows.append((cursor, pause_start))
+            pause_end = _parse_iso(str(pause.get('endedAt') or '')) or end_at
+            cursor = min(end_at, max(pause_start, pause_end))
+        if cursor < end_at:
+            active_windows.append((cursor, end_at))
+    elapsed_ms = sum(int((end - start).total_seconds() * 1000) for start, end in active_windows)
+    unplanned_ms = sum(_work_order_fault_ms(state, start_at=start, end_at=end) for start, end in active_windows if start < end)
     runtime_ms = max(0, elapsed_ms - unplanned_ms)
     availability = (runtime_ms / elapsed_ms) if elapsed_ms > 0 else None
     if availability is not None:
@@ -4123,6 +4146,8 @@ class OeeRuntimeStateManager:
                     if code in station_orders and station_orders[code]["target_qty"] != merged["quantity"] * multiplier:
                         raise ValueError("STATION_ORDER_TARGET_MISMATCH")
                 merged["stationOrders"] = station_orders
+            if existing and existing.get('activationPauses'):
+                merged['activationPauses'] = existing['activationPauses']
             merged["manualCoatingKey"] = manual_coating_order_key(existing) if existing else uuid.uuid4().hex
             if existing and cutting_batch(state, order_id, merged["manualCoatingKey"]):
                 changes_unit = (merged["unit"].casefold() or "adet") != (existing["unit"].casefold() or "adet")
@@ -4294,19 +4319,38 @@ class OeeRuntimeStateManager:
         started_at: str = "",
         kiosk_station: str = "",
         kiosk_priority: str = "",
+        expected_active_order_id: str | None = None,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
         if stamp.tzinfo is None:
             stamp = stamp.astimezone()
-        state = self.read_state(strict=bool(kiosk_station))
+        panel_activation = expected_active_order_id is not None
+        state = self.read_state(strict=bool(kiosk_station) or panel_activation)
         work_orders = _work_orders_state(state)
         orders = _work_order_orders(state)
         normalized_order_id = str(order_id or "").strip()
         order = orders.get(normalized_order_id)
         if not isinstance(order, dict):
-            raise ValueError("WORK_ORDER_NOT_FOUND")
-        if str(work_orders.get("activeOrderId") or "").strip():
+            raise ValueError('Seçilen iş emri bulunamadı.' if panel_activation else 'WORK_ORDER_NOT_FOUND')
+        active_id = str(work_orders.get('activeOrderId') or '').strip()
+        outgoing = orders.get(active_id)
+        if panel_activation:
+            if active_id != expected_active_order_id:
+                raise ValueError('Aktif iş emri değişti. Listeyi yenileyip tekrar seçin.')
+            if reason := panel_activation_reason(order):
+                raise ValueError(reason)
+            protocol = state['cuttingWorkflow']['protocol4']
+            if protocol.get('pending') or protocol.get('review'):
+                raise ValueError('Giyotin çevrimi veya cihaz izni sonuçlanmadan iş emri değiştirilemez.')
+            if pending_handoff(state) or any(row['status'] == 'on_conveyor' for row in state['conveyorHandoffs'].values()):
+                raise ValueError('Konveyör teslimi sonuçlanmadan iş emri değiştirilemez.')
+            if outgoing:
+                if outgoing['status'] == 'pending_approval':
+                    raise ValueError('Aktif iş emrinin kapanış onayı bekleniyor.')
+                if _has_open_tablet_boxes(state, outgoing):
+                    raise ValueError('Aktif iş emrindeki açık kutular sonuçlanmadan emir değiştirilemez.')
+        elif active_id:
             raise ValueError("ACTIVE_WORK_ORDER_EXISTS")
         if str(order.get("status") or "") == "completed":
             raise ValueError("WORK_ORDER_ALREADY_COMPLETED")
@@ -4323,7 +4367,7 @@ class OeeRuntimeStateManager:
             require(normalized_order_id == priority or cleaned_reason, "Sıra dışı başlangıç için gerekçe girin.", 422)
             operator_name, operator_code, started_at = shift["operator"], kiosk_station, ""
 
-        start_dt = _parse_iso(started_at) or stamp
+        start_dt = stamp if panel_activation else _parse_iso(started_at) or stamp
         if start_dt.tzinfo is None:
             start_dt = start_dt.astimezone()
         start_text = _pseudo_iso_text(start_dt)
@@ -4343,18 +4387,29 @@ class OeeRuntimeStateManager:
                     tolerance_ms=tolerance_ms,
                 )
 
+        if panel_activation and outgoing:
+            outgoing['status'] = 'queued'
+            outgoing.setdefault('activationPauses', []).append({'startedAt': start_text, 'endedAt': ''})
+            work_orders['transitionLog'] = _prepend_capped(work_orders['transitionLog'], _work_order_log_row(
+                outgoing, event_type='suspended', stamp=start_text, note=f'{normalized_order_id} etkinleştirildi.'))
+
+        pauses = order.get('activationPauses', [])
+        resuming = bool(order['startedAt'] and pauses and not pauses[-1].get('endedAt'))
+        if resuming:
+            pauses[-1]['endedAt'] = start_text
         order["status"] = "active"
-        order["startedAt"] = start_text
+        if not resuming:
+            order["startedAt"] = start_text
+            order["startedBy"] = str(operator_code or "").strip() or "OPERATOR"
+            order["startedByName"] = str(operator_name or "").strip()
         order["autoCompletedAt"] = ""
         order["completedAt"] = ""
-        order["startedBy"] = str(operator_code or "").strip() or "OPERATOR"
-        order["startedByName"] = str(operator_name or "").strip()
         order["transitionReason"] = cleaned_reason
         work_orders["activeOrderId"] = normalized_order_id
         inventory_used = 0 if has_packing_route(order) else _consume_inventory_for_order(state, order, now=start_dt)
         _persist_work_order_metrics(state, order, now=start_dt)
         log_entry = _work_order_log_row(
-            order, event_type="started", stamp=start_text,
+            order, event_type='resumed' if resuming else 'started', stamp=start_text,
             note=cleaned_reason or (f"Depodan {inventory_used} adet dusuldu." if inventory_used else "Operator baslatti."),
         )
         if kiosk_station:
@@ -4372,7 +4427,7 @@ class OeeRuntimeStateManager:
                 f"{normalized_order_id} baslatildi. Kalan {order.get('remainingQty')} adet.",
                 now=start_dt,
             )
-        self.write_state(state, durable=bool(kiosk_station))
+        self.write_state(state, durable=bool(kiosk_station) or panel_activation)
         return {
             "state": state,
             "summary": state["lastEventSummary"],
@@ -4434,7 +4489,7 @@ class OeeRuntimeStateManager:
         }
 
     @_state_locked
-    def rollback_active_work_order(self, *, now: datetime | None = None) -> dict[str, Any]:
+    def rollback_active_work_order(self, *, expected_order_id: str | None = None, now: datetime | None = None) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
         if stamp.tzinfo is None:
             stamp = stamp.astimezone()
@@ -4443,14 +4498,15 @@ class OeeRuntimeStateManager:
         work_orders = _work_orders_state(state)
         orders = _work_order_orders(state)
         active_order_id = str(work_orders.get("activeOrderId") or "").strip()
+        if expected_order_id is not None and active_order_id != expected_order_id:
+            raise ValueError("Aktif iş emri değişti. Güncel emri kontrol edin.")
         order = orders.get(active_order_id)
         if not active_order_id or not isinstance(order, dict) or str(order.get("status") or "") not in WORK_ORDER_BLOCKING_STATUSES:
             raise ValueError("ACTIVE_WORK_ORDER_NOT_FOUND")
         if active_order_id in state["erpIntegration"]["routes"]:
             raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
 
-        run = state["cuttingWorkflow"]["tabletRuns"].get(manual_coating_order_key(order), {})
-        if run.get("activeBox") or any(box["stage"] in {"handoff", "transit", "exited", "packed"} for box in run.get("boxes", [])):
+        if _has_open_tablet_boxes(state, order):
             raise ValueError("Açık kutular uzlaştırılmadan iş emri geri alınamaz.")
 
         _sync_work_order_row(order)
@@ -4529,6 +4585,7 @@ class OeeRuntimeStateManager:
             order["remainingQty"] = max(0, round(_numeric(order.get("quantity"))))
 
         order["status"] = "queued"
+        order.pop('activationPauses', None)
         order["startedAt"] = ""
         order["autoCompletedAt"] = ""
         order["completedAt"] = ""

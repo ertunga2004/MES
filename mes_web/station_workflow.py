@@ -71,7 +71,7 @@ def empty_workspace():
         'revision': 0, 'orders': [], 'goals': dict.fromkeys(COLORS, 0),
         'cut': dict.fromkeys(COLORS, 0), 'used': dict.fromkeys(COLORS, 0),
         'packed': dict.fromkeys(COLORS, 0), 'boxes': [], 'activeBox': None,
-        'shifts': {}, 'shiftHistory': {}, 'templates': {}, 'templateRecords': {},
+        'shifts': {}, 'shiftHistory': {}, 'templates': {}, 'templateRecords': {}, 'giyotinCompletions': {},
         'carton': {'stage': 'open', 'reason': ''}, 'cutLog': [],
         'conveyorCheck': None,
         'wip': [], 'qualityLog': [], 'faults': [], 'materials': dict.fromkeys(COLORS, 0),

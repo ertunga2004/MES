@@ -6,7 +6,7 @@
   <title>Atölye MES</title>
   <link rel="stylesheet" href="/static/workspace-shell.css?v=1">
   <link rel="stylesheet" href="/static/workspace-navigation.css?v=2">
-  <link rel="stylesheet" href="/static/hat-paneli.css?v=5">
+  <link rel="stylesheet" href="/static/hat-paneli.css?v=6">
   <link rel="stylesheet" href="/static/calisan-izleme.css?v=6">
   <link rel="stylesheet" href="/static/conveyor-controls.css?v=1">
 </head>
@@ -31,6 +31,19 @@
       <div data-workspace-content><p>MES verisi yükleniyor…</p></div>
     </div>
   </main>
-  <script type="module" src="/static/hat-paneli.mjs?v=9"></script>
+  <dialog id="activate-order-dialog" class="card" aria-labelledby="activate-order-title">
+    <form id="activate-order-form">
+      <h2 id="activate-order-title">Aktif iş emri yap</h2>
+      <p>Önceki emir <strong data-previous-order></strong></p>
+      <p>Seçilen emir <strong data-selected-order></strong></p>
+      <label>Geçiş gerekçesi <textarea name="transitionReason" maxlength="240" rows="2"></textarea></label>
+      <p class="feedback" role="alert" data-error></p>
+      <div class="actions">
+        <button type="button" data-cancel-activation autofocus>Vazgeç</button>
+        <button type="submit">Aktif iş emri yap</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="/static/hat-paneli.mjs?v=11"></script>
 </body>
 </html>

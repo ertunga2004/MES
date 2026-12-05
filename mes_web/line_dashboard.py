@@ -8,7 +8,7 @@ from .erp_contract import delivery_summary
 from .manual_coating import manual_coating_order_key
 from .station_access import LAN_TABLET_STATIONS, STATIONS, STATION_PORTS
 from .store import parse_iso_text
-from .tablet_production import has_packing_route
+from .tablet_production import has_packing_route, panel_activation_reason
 
 
 LINE_STATIONS = {
@@ -131,7 +131,7 @@ def line_snapshot(runtime, state, boards, equipment, url, giyotin, *, tablet_ipv
             good = sum(row['stage'] == 'packed' for row in boxes)
             bad = sum(row['stage'] == 'rejected' for row in boxes)
             view['remaining'] = max(0, view['target'] - good)
-        return {**view, 'good': good, 'bad': bad, 'erp': delivery,
+        return {**view, 'good': good, 'bad': bad, 'erp': delivery, 'activationReason': panel_activation_reason(order),
                 'ferp': (run.get('erpDelivery') or {}).get('status') if not route else None}
 
     current = order_view(active) if active else None

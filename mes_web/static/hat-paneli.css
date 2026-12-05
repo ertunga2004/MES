@@ -24,6 +24,10 @@
 .order-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; padding-block: .55rem; }
 .order-row + .order-row { border-top: 1px solid var(--border); }
 .order-row strong { display: block; overflow-wrap: anywhere; }
+#activate-order-dialog { width: min(28rem, calc(100% - 2rem)); }
+#activate-order-dialog::backdrop { background: rgba(0, 0, 0, .62); }
+#activate-order-dialog textarea { display: block; width: 100%; margin: .35rem 0 .75rem; font: inherit; }
+#activate-order-dialog strong { overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: 650; }
 details { margin: .9rem 0; }
 dl { margin: .6rem 0 0; }

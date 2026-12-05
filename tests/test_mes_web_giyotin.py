@@ -14,6 +14,7 @@ from openpyxl import load_workbook
 from mes_web import app as app_module
 from mes_web.config import AppConfig
 from mes_web.excel_runtime import ExcelRuntimeSink
+from mes_web.giyotin_nano_fake import FakeGiyotinNano
 from mes_web.giyotin_runtime import GiyotinError, GiyotinRuntime
 from mes_web.manual_coating import manual_coating_progress
 from mes_web.mqtt_runtime import MqttIngestClient
@@ -21,7 +22,8 @@ from mes_web.oee_state import OeeRuntimeStateManager
 
 
 LINKS = dict(wifi_connected=True, mqtt_connected=True, nano_connected=True, dropped_publish=0)
-IDLE = dict(nano_ready=True, cycle_busy=False, permit_active=False, event_pending=False, nano_state="PERMIT_REQUIRED")
+IDLE = dict(nano_ready=True, cycle_busy=False, permit_active=False, event_pending=False, nano_state="PERMIT_REQUIRED",
+            d2_pressed=False, d3_pressed=False)
 
 
 class GiyotinTests(unittest.TestCase):
@@ -64,9 +66,12 @@ class GiyotinTests(unittest.TestCase):
         self.message("bridge_status", LINKS)
         self.message("status", IDLE)
 
-    def start(self):
+    def start(self, quantity=None):
         order = self.board()["order"]
-        self.runtime.control("giyotin-start", {"orderId": order["id"], "orderKey": order["key"]})
+        fields = {"orderId": order["id"], "orderKey": order["key"]}
+        if quantity is not None:
+            fields["quantity"] = quantity
+        self.runtime.control("giyotin-start", fields)
         return self.writes()[-1]["permit_id"]
 
     def writes(self):
@@ -80,6 +85,84 @@ class GiyotinTests(unittest.TestCase):
         event_id = f"{original}:{number}"
         self.message("logs", {"event": kind, "event_id": event_id, "permit_id": number, "at_uptime_ms": 999})
         return event_id
+
+    def logical_nano(self):
+        self.manager.rollback_active_work_order()
+        self.manager.import_work_orders([{'orderId': 'IE-3', 'stockCode': 'BOX', 'quantity': 2}], replace_existing=False)
+        self.manager.start_work_order('IE-3')
+        nano = FakeGiyotinNano(self.runtime)
+
+        def publish(payload):
+            self.publish(payload)
+            nano.enqueue(payload)
+
+        self.runtime.publish = publish
+        nano.refresh()
+        return nano
+
+    def test_three_permits_require_three_separate_button_pairs(self):
+        nano = self.logical_nano()
+        self.start(3)
+        nano.refresh()
+        self.assertEqual(self.board()['remainingPermits'], 3)
+        self.assertIsNone(nano.cycle)
+        nano.set_buttons(True, False)
+        self.assertIsNone(nano.cycle)
+        nano.set_buttons(False, False)
+        for finished in range(1, 4):
+            self.assertEqual(len(self.writes()), finished)
+            nano.set_buttons(True, True)
+            number = nano.cycle
+            self.assertIsNotNone(number)
+            self.assertEqual(self.board()['order']['completed'], finished - 1)
+            nano.complete()
+            nano.emit('logs', event='CUT_DONE', permit_id=number, event_id=nano.event_id(number))
+            nano.set_buttons(True, True)
+            self.assertIsNone(nano.cycle)
+            self.assertEqual(self.board()['order']['completed'], finished)
+            self.assertEqual(self.board()['remainingPermits'], 3 - finished)
+            self.assertEqual(len(self.writes()), finished)
+            nano.set_buttons(False, False)
+            nano.refresh()
+        nano.set_buttons(True, True)
+        self.assertIsNone(nano.cycle)
+        self.assertEqual([row['permit'] for row in self.writes()], [1, 1, 1])
+
+    def test_default_and_invalid_quantities(self):
+        nano = self.logical_nano()
+        for count in (0, -1, 5, 1.5, 2.0, '3', True):
+            with self.subTest(count=count), self.assertRaisesRegex(GiyotinError, 'invalid_permit_quantity'):
+                self.start(count)
+        self.assertEqual(self.writes(), [])
+        self.start()
+        nano.refresh()
+        self.assertEqual(self.board()['remainingPermits'], 1)
+        nano.set_buttons(True, True)
+        nano.complete()
+        nano.set_buttons(False, False)
+        nano.refresh()
+        self.assertEqual(self.board()['remainingPermits'], 0)
+        self.assertEqual(self.board()['order']['completed'], 1)
+        self.assertEqual(len(self.writes()), 1)
+        with self.assertRaisesRegex(GiyotinError, 'invalid_permit_quantity'):
+            self.start(4)
+
+    def test_connection_loss_cancels_unused_quota_and_reconnect_does_not_resume(self):
+        nano = self.logical_nano()
+        self.start(3)
+        nano.refresh()
+        nano.set_buttons(True, True)
+        nano.complete()
+        self.assertEqual(self.board()['remainingPermits'], 2)
+        nano.set_online(False)
+        self.assertEqual(self.board()['remainingPermits'], 0)
+        nano.set_online(True)
+        nano.set_buttons(False, False)
+        nano.refresh()
+        nano.set_buttons(True, True)
+        self.assertIsNone(nano.cycle)
+        self.assertEqual(self.board()['order']['completed'], 1)
+        self.assertEqual(sum(row['permit'] for row in self.writes()), 1)
 
     def test_parameter_freshness_follows_individual_live_nano_readings(self):
         self.assertEqual(self.runtime.reported_settings()['values'], {})
@@ -122,7 +205,7 @@ class GiyotinTests(unittest.TestCase):
         self.message("heartbeat", {"session_id": self.session, "protocol": 3})
         self.assertEqual(self.sent, [])
         self.link()
-        first = self.start()
+        first = self.start(2)
         self.assertEqual(self.writes(), [{"action": "PERMIT", "session_id": self.session, "permit_id": 1, "permit": 1}])
         self.assertIs(type(self.writes()[0]["permit"]), int)
         self.message("status", {**IDLE, "nano_state": "WAIT_RELEASE", "permit_active": True})
@@ -146,9 +229,8 @@ class GiyotinTests(unittest.TestCase):
         self.assertEqual(self.writes()[-1]["permit_id"], first + 1)
         second = self.writes()[-1]["permit_id"]
         self.event("CUT_DONE", second)
-        self.assertEqual(self.writes()[-1]["permit"], 0)
-        self.assertEqual(self.board()["mode"], "revoking")
-        self.ack(second + 1, 0)
+        self.assertEqual(len(self.writes()), 2)
+        self.assertEqual(self.board()["remainingPermits"], 0)
         self.message("status", IDLE)
         self.assertFalse(self.board()["canStart"])
         progress = manual_coating_progress(self.manager.read_state(), cutting_enabled=True)
@@ -156,11 +238,12 @@ class GiyotinTests(unittest.TestCase):
 
     def test_late_event_after_order_change_and_reconnect_uses_issued_order(self):
         self.link()
-        first = self.start()
+        first = self.start(2)
         self.event("CUT_START", first)
         self.manager.rollback_active_work_order()
         self.manager.start_work_order("IE-2", transition_reason="test switch")
         self.runtime.tick()
+        self.assertEqual(self.board()['remainingPermits'], 0)
         self.assertEqual(self.writes()[-1]["permit"], 0)
         self.session = "esp-B"
         self.link()
@@ -206,9 +289,10 @@ class GiyotinTests(unittest.TestCase):
         self.assertFalse(self.board()["canStart"])
         self.message("status", IDLE)
         self.assertTrue(self.board()["canStart"])
-        self.assertEqual(self.start(), first + 2)
+        self.assertEqual(self.start(2), first + 2)
         self.shift = None
         self.runtime.tick()
+        self.assertEqual(self.board()['remainingPermits'], 0)
         self.assertEqual(self.writes()[-1]["permit"], 0)
 
     def test_expiry_and_nano_reset_stop_automatic_grants(self):
@@ -232,9 +316,10 @@ class GiyotinTests(unittest.TestCase):
 
     def test_uncertain_cycle_requires_explicit_reconciliation_and_no_double_credit(self):
         self.link()
-        first = self.start()
+        first = self.start(2)
         self.message("status", {**IDLE, "nano_state": "CYCLE_UNCERTAIN"})
         event_id = self.event("CYCLE_UNCERTAIN", first)
+        self.assertEqual(self.board()['remainingPermits'], 0)
         self.assertEqual(self.board()["order"]["completed"], 0)
         self.assertFalse(any(row.get("event_ack_id") == event_id for row in self.sent))
         review = self.board()["review"]
@@ -306,7 +391,7 @@ class GiyotinTests(unittest.TestCase):
             self.link()
             self.assertEqual(self.board()["order"]["stationOrderId"], "ATOLYE-1-KES")
             self.assertEqual(self.board()["order"]["target"], 2)
-            first = self.start()
+            first = self.start(2)
             first_event = self.event("CUT_DONE", first)
             self.event("CUT_DONE", first)
             self.message("status", IDLE)
@@ -468,6 +553,24 @@ class GiyotinTests(unittest.TestCase):
             mqtt.publish_giyotin({"action": "PING"})
         self.runtime.tick()
         client.publish.assert_not_called()
+
+    def test_giyotin_only_opens_ready_controls_without_enabling_conveyor_or_robot_publishes(self):
+        config = replace(self.config, command_mode='giyotin_only', conveyor_control_enabled=True)
+        mqtt = MqttIngestClient(config, Mock())
+        client = Mock()
+        client.publish.return_value = SimpleNamespace(rc=0)
+        mqtt.client, mqtt._mqtt = client, SimpleNamespace(MQTT_ERR_SUCCESS=0)
+        self.runtime = GiyotinRuntime(config, self.manager, lambda: self.shift,
+                                       mqtt.publish_giyotin, clock=lambda: self.now)
+        mqtt.giyotin = self.runtime
+        mqtt._on_connect(client, None, None, 0)
+        self.link()
+        self.assertTrue(self.board()['canStart'])
+        self.assertFalse(mqtt.conveyor.enabled)
+        with self.assertRaisesRegex(RuntimeError, 'MQTT_PUBLISH_DISABLED'):
+            mqtt.publish_command('start')
+        self.assertEqual([call.args[0] for call in client.publish.call_args_list], [config.giyotin_command_topic])
+        self.assertEqual(json.loads(client.publish.call_args.args[1]), {'action': 'STATUS'})
 
     def test_tablet_actions_and_old_manual_endpoint(self):
         env = {"MES_WEB_WORKSPACE_LOCAL_PREVIEW": "1", "MES_WEB_WORKSPACE_ACCESS_ENABLED": "0",

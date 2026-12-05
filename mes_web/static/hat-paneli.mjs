@@ -2,6 +2,8 @@ import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=3';
 
 const workspace = document.querySelector('[data-workspace-content]');
 const feedback = document.querySelector('#feedback');
+const activationDialog = document.querySelector('#activate-order-dialog');
+const activationForm = document.querySelector('#activate-order-form');
 const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: 'İstasyonlar',
   parameters: 'Parametreler', history: 'Geçmiş ve Tanılama', management: 'Yönetim' };
 const requestedTab = new URLSearchParams(location.search).getAll('tab').at(-1);
@@ -19,6 +21,7 @@ let painted = '';
 let busy = false;
 let refreshTask;
 let connectionLost = false;
+let activation;
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -61,10 +64,15 @@ function orderRow(order, controls = '') {
 
 function renderOrders(snapshot) {
   const { active, queue, completed, pcMode } = snapshot;
+  const rollback = active && snapshot.canRollbackActive
+    ? `<button type="button" data-rollback-order="${esc(active.id)}">İş emrini geri al</button>` : '';
   const controls = (order, index) => [
     ['up', 'Yukarı', index === 0], ['down', 'Aşağı', index === queue.length - 1], ['first', 'Sıradaki yap', index === 0],
   ].map(([action, label, disabled]) => `<button type="button" data-move="${action}" data-order="${esc(order.id)}"
     aria-label="${esc(order.id)} · ${label}"${disabled ? ' disabled' : ''}>${label}</button>`).join('');
+  const activationControl = order => !snapshot.orderActivationModule ? '' : order.activationReason
+    ? `<span class="muted">${esc(order.activationReason)}</span>`
+    : `<button type="button" data-activate-order="${esc(order.id)}" aria-label="Aktif iş emri yap · ${esc(order.id)}">Aktif iş emri yap</button>`;
   const localOrder = pcMode ? `<details id="local-order-entry"><summary>Yerel iş emri ekle</summary>
     <form id="local-order-form" class="local-order-fields">
       <label>Emir numarası <input name="orderId" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._\\-]*" required></label>
@@ -76,12 +84,13 @@ function renderOrders(snapshot) {
     </form>
     <p class="muted">Yerel emir MES kuyruğuna kaydedilir. ERP aktarım dosyası koli kapanışında hazırlanır.</p>
   </details>` : '';
-  return `<section class="card"><h2>Aktif iş emri</h2>${active ? orderRow(active) : '<p>Açık emir yok.</p>'}</section>
+  return `<section class="card"><h2 id="active-order-heading" tabindex="-1">Aktif iş emri</h2>${active ? orderRow(active,
+    `${active.status === 'active' ? '' : badge('Aktif')}${rollback}`) : '<p>Açık emir yok.</p>'}</section>
     <h2 class="section-title">İş emri kuyruğu</h2><section class="card" aria-label="İş emri kuyruğu">
-      ${queue.map((order, index) => orderRow(order, controls(order, index))).join('') || '<p>Kuyruk boş.</p>'}</section>
+      ${queue.map((order, index) => orderRow(order, `${controls(order, index)}${activationControl(order)}`)).join('') || '<p>Kuyruk boş.</p>'}</section>
     ${localOrder}
     <details id="completed"><summary>Tamamlananlar (${completed.length})</summary>
-      ${completed.map(order => orderRow(order)).join('') || '<p>Tamamlanan emir yok.</p>'}</details>`;
+      ${completed.map(order => orderRow(order, activationControl(order))).join('') || '<p>Tamamlanan emir yok.</p>'}</details>`;
 }
 
 function kioskUrl(snapshot, station) {
@@ -139,7 +148,8 @@ function records(rows, empty) {
 
 function renderHistory(snapshot) {
   const history = snapshot.history.map(row => `<strong>${esc(row.orderId)}</strong> · ${esc(({ started: 'Başlatıldı', completed: 'Tamamlandı',
-    accepted: 'Kapanış onaylandı', auto_completed: 'Hedefe ulaştı', returned: 'Kuyruğa döndü' })[row.eventType] || row.eventType)}
+    accepted: 'Kapanış onaylandı', auto_completed: 'Hedefe ulaştı', returned: 'Kuyruğa döndü',
+    suspended: 'Kuyruğa döndü', resumed: 'Yeniden etkinleştirildi' })[row.eventType] || row.eventType)}
     ${row.outOfOrder ? badge('Sıra dışı başlangıç') : ''}<br>${esc(row.startedByName || row.startedBy)}
     ${row.station ? ` · ${esc(snapshot.stations.find(station => station.id === row.station)?.name)}` : ''}
     ${row.outOfOrder ? ` · İlk sıradaki emir ${esc(row.priorityOrderId)}` : ''}${row.note ? `<br>${esc(row.note)}` : ''}
@@ -185,7 +195,8 @@ async function request(path, body) {
   if (body) Object.assign(options, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const response = await fetch(path, options);
   const result = await response.json();
-  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'İşlem tamamlanamadı.');
+  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail :
+    result.detail?.code === 'WORK_ORDER_REASON_REQUIRED' ? 'Emirler arasındaki bekleme için geçiş gerekçesi girin.' : 'İşlem tamamlanamadı.');
   return result;
 }
 
@@ -195,7 +206,7 @@ function notify(message, error = false) {
 }
 
 function refresh(force = false) {
-  if (!force && (busy || workspace.contains(document.activeElement))) return;
+  if (!force && (busy || activationDialog.open || workspace.contains(document.activeElement))) return;
   if (refreshTask) return force ? refreshTask.then(() => refresh(true)) : refreshTask;
   refreshTask = readWorkspace();
   return refreshTask;
@@ -225,6 +236,25 @@ async function readWorkspace() {
 workspace.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button || busy) return;
+  if (button.dataset.activateOrder) {
+    const order = data?.queue.find(item => item.id === button.dataset.activateOrder);
+    if (!data?.orderActivationModule || !order || order.activationReason) return;
+    activation = { module: data.orderActivationModule, order: order.id, previous: data.active?.id ?? '' };
+    activationForm.reset();
+    activationDialog.querySelector('[data-previous-order]').textContent = activation.previous || 'Açık emir yok';
+    activationDialog.querySelector('[data-selected-order]').textContent = activation.order;
+    activationDialog.querySelector('[role="alert"]').textContent = '';
+    activationDialog.showModal();
+    return;
+  }
+  const rollbackOrder = button.dataset.rollbackOrder;
+  if (rollbackOrder) {
+    if (window.confirm(`${rollbackOrder} iş emri kuyruğa geri alınsın mı?`)) {
+      await change('/api/workspace/line/rollback-active', { orderId: rollbackOrder },
+        `${rollbackOrder} kuyruğa geri alındı.`, button);
+    }
+    return;
+  }
   if (button.dataset.copy) {
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
@@ -243,6 +273,33 @@ workspace.addEventListener('click', async event => {
   const target = { up: index - 1, down: index + 1, first: 0 }[button.dataset.move];
   orderIds.splice(target, 0, order);
   await change('/api/workspace/line/queue', { expected, orderIds }, 'Kuyruk sırası kaydedildi.', button);
+});
+
+activationDialog.querySelector('[data-cancel-activation]').addEventListener('click', () => activationDialog.close());
+activationDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+activationForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || !activation) return;
+  const { module, order, previous } = activation;
+  const errorMessage = activationDialog.querySelector('[role="alert"]');
+  const buttons = [...activationForm.querySelectorAll('button')];
+  const transitionReason = activationForm.elements.transitionReason.value.trim();
+  busy = true;
+  buttons.forEach(button => { button.disabled = true; });
+  errorMessage.textContent = '';
+  try {
+    await request(`/api/modules/${encodeURIComponent(module)}/work-orders/start`,
+      { orderId: order, expectedActiveOrderId: previous, transitionReason });
+    activationDialog.close();
+    notify(`${order} aktif iş emri oldu.`);
+    await refresh(true);
+    workspace.querySelector('#active-order-heading')?.focus();
+  } catch (error) {
+    errorMessage.textContent = error.message;
+  } finally {
+    busy = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
 });
 
 async function change(path, body, message, button) {

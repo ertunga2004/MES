@@ -122,7 +122,6 @@ function taping(state, view) {
 }
 
 function cutting(state) {
-  if (state.protocol4) return protocolCutting(state.protocol4);
   const rows = colorEntries.map(([color]) => {
     const remaining = state.cut[color] - state.used[color];
     return `<tr><th scope="row">${colorMark(color)}</th><td>${state.cut[color]} / ${state.goals[color] * 2}</td><td>${readyPairs(state, color)}</td><td>${remaining % 2}</td></tr>`;
@@ -146,86 +145,33 @@ function cutting(state) {
   </div>`;
 }
 
-const giyotinModes = {
-  offline: 'Cihaz bağlantısı bekleniyor',
-  not_ready: 'Nano hazır değil',
-  awaiting_permit: 'Cihaz onayı bekleniyor',
-  permitted: 'İzin verildi · Fiziksel butonları kullan',
-  running: 'Çevrim sürüyor',
-  awaiting_event: 'Çevrim kaydı veya cihaz durumu bekleniyor',
-  revoking: 'İzin kaldırma onayı bekleniyor',
-  review: 'Çevrim uzlaştırması gerekli',
-};
-const giyotinReasons = {
-  paused: 'Üretim duraklatıldı.',
-  stopped: 'Üretim durduruldu.',
-  order_or_shift_ended: 'İş emri değişti veya vardiya kapandı.',
-  target_reached: 'İş emri hedefi tamamlandı.',
-  permit_expired: 'İzin süresi doldu. Yeni çevrim için yeniden başlatın.',
-  permit_unconfirmed: 'İzin cihaz tarafından doğrulanamadı.',
-  cycle_uncertain: 'Nano çevrim sonucunu doğrulayamadı.',
-  cycle_unconfirmed: 'Çevrim sonucu alınamadı.',
-  backend_restart: 'MES yeniden başlatıldığında açık çevrim kaydı bulundu.',
-  nano_reset: 'Nano yeniden başladı.',
-  telemetry_loss: 'Köprü yayın kaybı bildirdi. Cihaz ve MES kayıtlarını karşılaştırın.',
-  connection_lost: 'Cihaz bağlantısı kesildi.',
-  command_rejected: 'Cihaz komutu reddetti.',
-  publish_failed: 'MQTT yayını doğrulanamadı.',
-  unmatched_event: 'Çevrim olayı kayıtlı izinle eşleştirilemedi.',
-  unknown_permit: 'MES kaydı olmayan izin kapatılıyor.',
-};
-const giyotinNanoStates = {
-  SESSION_REQUIRED: 'Oturum bekleniyor', CONFIG_REQUIRED: 'Ayar gerekli',
-  WAIT_RELEASE: 'Butonlar bırakılmalı', WAIT_SECOND_BUTTON: 'İkinci buton bekleniyor', READY: 'Hazır',
-  CYCLE_RUNNING: 'Çevrim sürüyor', EVENT_PENDING: 'Olay onayı bekleniyor', CYCLE_UNCERTAIN: 'Çevrim belirsiz',
-};
 const hiddenField = (name, value) => `<input type="hidden" name="${name}" value="${esc(value)}">`;
 
-function giyotinStatus(state) {
-  const device = state.protocol4;
-  if (!device.online) return giyotinModes.offline;
-  if (['review', 'running', 'revoking'].includes(device.mode)) return giyotinModes[device.mode];
-  if (!device.order || state.orderUnavailable) return state.orderUnavailable?.message || 'Aktif Giyotin iş emri bekleniyor.';
-  if (!state.shift) return 'Vardiyayı açın.';
-  if (device.mode === 'ready' && device.canStart) return 'Başlat ile izin iste';
-  if (device.order.completed >= device.order.target) return 'İş emri hedefi tamamlandı.';
-  return giyotinModes[device.mode] || 'Çevrim izni kullanılamıyor.';
-}
-
-function protocolCutting(device) {
-  const { order, events, review } = device;
-  const text = device.canStart ? '' : giyotinReasons[review?.reason ?? device.reason];
-  const startFields = order ? hiddenField('orderId', order.id) + hiddenField('orderKey', order.key) : '';
-  const orderTitle = order?.stationOrderId ? `Ana emir ${order.id} · İstasyon emri ${order.stationOrderId}` : order?.id;
-  const buttonState = value => value === true ? 'Basılı' : value === false ? 'Bırakıldı' : '—';
-  const records = events.filter(row => row.count).map(row => `<div class="tablet-row">
-    <div><strong>${esc(row.stationOrderId || row.orderId)}</strong><span>${esc(row.operator ?? '')}</span></div>
-    <span>${esc(new Date(row.recordedAt).toLocaleString('tr-TR'))}</span>
-    ${pill(row.resolution ? 'Uzlaştırıldı' : 'Nano çevrimi', 'green')}</div>`).join('');
-  const resolve = review ? panel('Çevrim uzlaştırması', `<p class="tablet-muted">Fiziksel sonucu ve MES kaydını karşılaştırın.</p>${actionForm(
-    'giyotin-reconcile', hiddenField('reviewId', review.id) + `<label>Çevrim sonucu<select name="outcome" required>${options([
+function giyotinOrderPanel(state, readOnly) {
+  const queue = state.giyotinOrders;
+  const pending = queue?.pending ?? [];
+  const completed = queue?.completed ?? [];
+  const reason = state.giyotinLinkLost ? 'MES bağlantısı kesildi.' : !queue ? 'İş emri listesi için güncel MES oturumu gerekli.' :
+    !state.shift ? 'Emir tamamlamak için Giyotin vardiyasını açın.' : queue.blockReason;
+  const orderDetails = order => `<div><strong>${esc(order.id)}</strong><p class="tablet-muted">${esc(order.name)} · ${esc(order.stationOrderId)} · ${esc(order.target)} ${esc(order.unit)}</p></div>`;
+  const pendingRows = pending.map((order, index) => `<div class="tablet-row giyotin-order-row" data-order="${esc(order.id)}">
+    ${orderDetails(order)}<div class="tablet-actions">${index === 0 ? pill('Aktif', 'green') : pill('Sırada')}
+    ${actionForm('giyotin-order-complete', hiddenField('orderKey', order.key), 'Tamamlandı',
+      { primary: index === 0, disabled: readOnly || index !== 0 || Boolean(reason) })}</div></div>`).join('');
+  const completedRows = completed.map(order => `<div class="tablet-row giyotin-order-row">
+    ${orderDetails(order)}<div>${pill('Tamamlandı', 'green')}
+    <p class="tablet-muted">${esc(order.operator)} · <time datetime="${esc(order.completedAt)}">${esc(new Date(order.completedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }))}</time></p></div></div>`).join('');
+  const review = state.protocol4?.review;
+  const reviewForm = review ? actionForm('giyotin-reconcile', hiddenField('reviewId', review.id) +
+    `<label>Çevrim sonucu<select name="outcome" required>${options([
       ...(review.canCredit ? [['completed', 'Tamamlandığı doğrulandı · Bir çevrim kaydet']] : []),
       ['no_credit', 'Kayıtlar doğrulandı · Sayaç değişmesin'],
-    ])}</select></label>` + checkField('Fiziksel sonucu ve MES kaydını kontrol ettim', 'confirmed'), 'Uzlaştırmayı kaydet')}`, true) : '';
-  return `<div class="content-grid tablet-grid">
-    ${panel('Çevrim kontrolü', `
-      ${text ? `<p class="tablet-muted">${esc(text)}</p>` : ''}
-      ${device.rejection ? `<p class="tablet-muted">${esc(device.rejection)}</p>` : ''}
-      ${stats([['Cihaz', device.online ? 'Çevrimiçi' : 'Çevrimdışı'],
-        ...(giyotinNanoStates[device.nanoState] ? [['Nano', giyotinNanoStates[device.nanoState]]] : []),
-        ['D2', buttonState(device.buttons[0])], ['D3', buttonState(device.buttons[1])]])}
-      <div class="tablet-actions tablet-giyotin-actions">
-        ${actionForm('giyotin-start', startFields, 'Başlat', { primary: true, disabled: !device.canStart })}
-        ${actionForm('giyotin-pause', '', 'Duraklat', { disabled: !device.canStop })}
-        ${actionForm('giyotin-stop', '', 'Durdur', { disabled: !device.canStop })}
-      </div>`)}
-    ${panel('İş emri ve üretim', order ? `<p>${esc([orderTitle, order.name].filter(Boolean).join(' · '))}</p>
-      ${stats([['Tamamlanan çevrim', `${order.completed} / ${order.target}`]])}
-      <progress class="tablet-progress" aria-label="Tamamlanan çevrim" max="${order.target}" value="${order.completed}"></progress>`
-      : blank('MES’te aktif iş emri bekleniyor.'))}
-    ${resolve}
-    ${panel('Son çevrim kayıtları', records ? `<div class="tablet-list">${records}</div>` : blank('Tamamlanmış cihaz çevrimi bekleniyor.'), true)}
-  </div>`;
+    ])}</select></label>` + checkField('Fiziksel sonucu ve MES kaydını kontrol ettim', 'confirmed'), 'Uzlaştırmayı kaydet') : '';
+  const deviceActions = state.protocol4?.canStop ? actionForm('giyotin-stop', '', 'Bekleyen izni kaldır') : '';
+  return `${panel('İş emirleri', `${reason ? `<p role="status" class="tablet-muted">${esc(reason)}</p>` : ''}
+    ${pendingRows || blank('Bekleyen Giyotin iş emri yok.')}`, true)}
+    ${panel('Tamamlanan iş emirleri', completedRows || blank('Henüz tamamlanan Giyotin iş emri yok.'), true)}
+    ${reviewForm || deviceActions ? details('Bekleyen cihaz işlemi', `${deviceActions}${reviewForm}`, 'giyotin-device-records') : ''}`;
 }
 
 function measurementOptions(measurements) {
@@ -442,10 +388,12 @@ function publishedTemplate(state, view) {
     ${hasSteps || (stepper && !fields && !results) ? '' : `<section class="tablet-record size-full"><h4>Kontrol listesi</h4>${checkForm}</section>`}</div></section>`;
 }
 
-function shiftControls(state, readOnly) {
+function shiftControls(state, readOnly, showStart = false) {
   if (readOnly && !state.shift) return panel('Vardiya', blank('Vardiya kapalı.'), true);
   if (!state.shift) return panel('Vardiya', actionForm('shift-start', field('Operatör adı', 'operator', 'text', 'maxlength="80"'), 'Vardiyayı başlat', { primary: true }), true);
-  return panel('Vardiya', `<div class="tablet-row"><strong>${esc(state.shift.operator)}</strong>${pill('Vardiya açık', 'green')}
+  const started = new Date(state.shift.startedAt);
+  const shiftStart = showStart && !Number.isNaN(+started) ? `<span>${esc(started.toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }))}</span>` : '';
+  return panel('Vardiya', `<div class="tablet-row"><strong>${esc(state.shift.operator)}</strong>${shiftStart}${pill('Vardiya açık', 'green')}
     ${readOnly ? '' : actionForm('shift-end', '', 'Vardiyayı bitir', { disabled: Boolean(state.activeBox) })}</div>`, true);
 }
 
@@ -469,6 +417,7 @@ function orderStart(available) {
 
 function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
+  const giyotin = station === 'giyotin';
   const view = { station, readOnly, completed };
   const unavailable = state.orderUnavailable;
   const publishedStepper = state.template?.design.cards.some(card => card.kind === 'stepper' && card.visible);
@@ -482,21 +431,23 @@ function renderTabletStation(station, { readOnly, state, completed }) {
   const step = state.stationStep;
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
     <header class="tablet-station-heading"><h2 id="tablet-station-title">${step ? 'İstasyon işlemi' : area.title}</h2>
-      ${progress ? `<p><strong>${esc(progress.id)}</strong> · ${esc(progress.name)} · ${esc(progress.target)} hedef / ${esc(progress.remaining)} kalan ${esc(progress.unit)}</p>` : ''}
-      ${progress && state.erpOrder?.stationOrderId ? `<p class="tablet-muted">İstasyon emri ${esc(state.erpOrder.stationOrderId)}</p>` : ''}
-      ${state.protocol4 ? `<p class="subtitle tablet-giyotin-status" data-giyotin-status role="status" aria-atomic="true">${esc(giyotinStatus(state))}</p>` :
-        step ? `<p class="subtitle" data-station-step>${esc(step.reason || step.label)}</p>` : `<p class="subtitle">${area.subtitle}</p>`}</header>
+      ${progress && !giyotin ? `<p><strong>${esc(progress.id)}</strong> · ${esc(progress.name)}
+        · ${esc(progress.target)} hedef / ${esc(progress.remaining)} kalan ${esc(progress.unit)}</p>` : ''}
+      ${progress && !giyotin && state.erpOrder?.stationOrderId ? `<p class="tablet-muted">İstasyon emri ${esc(state.erpOrder.stationOrderId)}</p>` : ''}
+      ${giyotin ? '' : step ? `<p class="subtitle" data-station-step>${esc(step.reason || step.label)}</p>` :
+          `<p class="subtitle">${area.subtitle}</p>`}</header>
     <fieldset class="station-controls${state.template?.design?.shiftPosition === 'compact' ? ' station-shift-compact' : ''}"${readOnly ? ' disabled' : ''}>
-      ${state.shift ? details(`Vardiya · ${esc(state.shift.operator)}`, shiftControls(state, readOnly), 'shift') : shiftControls(state, readOnly)}</fieldset>
-    ${!readOnly ? orderStart(state.workOrderStart) : ''}
+      ${state.shift ? details(`Vardiya · ${esc(state.shift.operator)}`, shiftControls(state, readOnly, giyotin), 'shift') : shiftControls(state, readOnly)}</fieldset>
+    ${!readOnly && !giyotin ? orderStart(state.workOrderStart) : ''}
     ${state.conveyorControl ? `<div data-conveyor-panel>${conveyorPanel(state.conveyorControl, !readOnly || state.staffConveyorCommands, state.erpOrder?.key)}</div>` : ''}
-    ${state.protocol4 && !unavailable ? `<fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
+    ${giyotin ? `<fieldset class="station-controls" data-giyotin-panel${readOnly ? ' disabled' : ''}>${giyotinOrderPanel(state, readOnly)}</fieldset>` : ''}
     <fieldset class="station-controls station-work"${readOnly || !state.shift ? ' disabled' : ''}>
-      ${state.protocol4 || unavailable || state.erpDelivery ? waitingSteps ? details('Bantlama adımları', waitingSteps, 'waiting-steps') : '' : area.render(state, view)}
-      ${templateContent}
+      ${giyotin || unavailable || state.erpDelivery ? waitingSteps ? details('Bantlama adımları', waitingSteps, 'waiting-steps') : '' : area.render(state, view)}
+      ${giyotin ? (!state.protocol4 && state.giyotinRecords && !unavailable ?
+        details('Yetkili kesim kayıtları', `${area.render(state, view)}${templateContent ?? ''}`, 'giyotin-records') : '') : templateContent}
       ${readOnly ? '' : details('Arıza bildirimi ve yardım', assistance(), 'assistance')}
     </fieldset>
-    ${state.erpDelivery ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
+    ${state.erpDelivery && !giyotin ? `<fieldset class="station-controls"${readOnly ? ' disabled' : ''}>${area.render(state, view)}</fieldset>` : ''}
   </section>`;
 }
 
@@ -544,6 +495,7 @@ function mountWorkspace(root, mode, lockedStation) {
   let dirty = false;
   let tapingProgress = 0;
   let pendingCut;
+  let legacyGiyotinRecords;
   let queue = Promise.resolve();
   const path = monitoring ? '/api/workspace/monitoring' : `/api/workspace/tablet/${lockedStation}`;
 
@@ -591,8 +543,14 @@ function mountWorkspace(root, mode, lockedStation) {
         return;
       }
       const nextBoard = monitoring ? next.stations[current] : next;
-      const protocol = nextBoard?.protocol4;
-      const deviceChanged = protocol && JSON.stringify(protocol) !== JSON.stringify(stationState()?.protocol4);
+      if (!readOnly && current === 'giyotin' && nextBoard.giyotinRecords === undefined
+          && location.port === '18780' && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+        legacyGiyotinRecords ??= requestData('/api/workspace/line').then(line => line.pcMode === true, () => false);
+        nextBoard.giyotinRecords = await legacyGiyotinRecords;
+      }
+      const giyotinChanged = current === 'giyotin' && (currentBoard?.giyotinLinkLost ||
+        ['giyotinOrders', 'protocol4'].some(key =>
+          JSON.stringify(nextBoard?.[key]) !== JSON.stringify(currentBoard?.[key])));
       const orderChanged = JSON.stringify(nextBoard?.erpOrder) !== JSON.stringify(stationState()?.erpOrder);
       const startOptionsChanged = JSON.stringify(nextBoard?.workOrderStart) !== JSON.stringify(currentBoard?.workOrderStart);
       const measurementsChanged = JSON.stringify(nextBoard?.lineMeasurements) !== JSON.stringify(stationState()?.lineMeasurements);
@@ -622,19 +580,18 @@ function mountWorkspace(root, mode, lockedStation) {
           form.querySelector('[data-waiting-measurement]').hidden = nextBoard.lineMeasurements.length > 0;
           data.lineMeasurements = nextBoard.lineMeasurements;
         }
-      } else if (!pending && deviceChanged) {
-        const status = outlet.querySelector('[data-giyotin-status]');
+      } else if (!pending && giyotinChanged) {
         const panel = outlet.querySelector('[data-giyotin-panel]');
-        if (!status) return;
-        const message = giyotinStatus(nextBoard);
-        if (status.textContent !== message) status.textContent = message;
         if (!panel) return;
         const focused = panel.contains(document.activeElement) ? document.activeElement : null;
         const task = focused?.closest('form')?.dataset.task;
-        if (task === 'giyotin-reconcile' && protocol.review?.id === focused.form.elements.reviewId.value) return;
-        if (monitoring) data.stations[current].protocol4 = protocol;
-        else data.protocol4 = protocol;
-        panel.innerHTML = protocolCutting(protocol);
+        if (task === 'giyotin-reconcile' && nextBoard.protocol4?.review?.id === focused.form.elements.reviewId.value) return;
+        const recordsOpen = panel.querySelector('[data-details="giyotin-device-records"]')?.open;
+        if (monitoring) data.stations[current] = nextBoard;
+        else data = next;
+        panel.innerHTML = giyotinOrderPanel(nextBoard, readOnly);
+        const records = panel.querySelector('[data-details="giyotin-device-records"]');
+        if (recordsOpen && records) records.open = true;
         if (task) panel.querySelector(`[data-task="${task}"] button:enabled`)?.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -645,6 +602,11 @@ function mountWorkspace(root, mode, lockedStation) {
         notify(error.message, 'error');
       }
       else if (!data) notify(error.message, 'error');
+      else if (!monitoring && !pending && current === 'giyotin' && !currentBoard?.giyotinLinkLost) {
+        currentBoard.giyotinLinkLost = true;
+        const cutPanel = outlet.querySelector('[data-giyotin-panel]');
+        if (cutPanel) cutPanel.innerHTML = giyotinOrderPanel(currentBoard, readOnly);
+      }
       else if (!pending && currentBoard?.conveyorControl) {
         updateConveyor({ enabled: false, startReason: 'MES bağlantısı kesildi.' });
       }
@@ -688,7 +650,7 @@ function mountWorkspace(root, mode, lockedStation) {
   function submit(action, fields, form) {
     const button = form?.querySelector('button');
     const lineCommand = isConveyorCommand(action);
-    if (button?.disabled || button?.hidden || (pending && ['step', 'finish', 'cut'].includes(action))) return;
+    if (button?.disabled || button?.hidden || (pending && ['step', 'finish', 'cut', 'giyotin-order-complete'].includes(action))) return;
     if (stationState()?.erpOrder && ['cut', 'start', 'step', 'pause', 'resume', 'finish', 'match', 'manual-exit', 'pack', 'park', 'seal', 'retry-erp'].includes(action)) {
       fields.orderKey = stationState().erpOrder.key;
     }
@@ -712,11 +674,6 @@ function mountWorkspace(root, mode, lockedStation) {
       document.activeElement === button ? '[data-action="stepper-advance"]' : null;
     if (button) button.disabled = true;
     if (checkbox) checkbox.disabled = true;
-    const permitStatus = action === 'giyotin-start' ? outlet.querySelector('[data-giyotin-status]') : null;
-    if (permitStatus) {
-      permitStatus.textContent = giyotinModes.awaiting_permit;
-      notify('', 'success');
-    }
     pending += 1;
     queue = queue.then(async () => {
       try {
@@ -733,6 +690,7 @@ function mountWorkspace(root, mode, lockedStation) {
           notify(next.board.conveyorControl.pending ? '' : next.message, 'success');
           return;
         }
+        if (current === 'giyotin') next.board.giyotinRecords ??= stationState()?.giyotinRecords;
         data = next.board;
         if (action === 'step') {
           tapingProgress = restoreTapingProgress(data);
@@ -749,10 +707,9 @@ function mountWorkspace(root, mode, lockedStation) {
         } else {
           dirty = false;
           paint();
-          notify(permitStatus ? '' : action === 'finish' && fields.outcome === 'good' ? `İş Tamamlandı · ${next.message}` : next.message, 'success');
+          notify(action === 'finish' && fields.outcome === 'good' ? `İş Tamamlandı · ${next.message}` : next.message, 'success');
         }
       } catch (error) {
-        if (permitStatus) permitStatus.textContent = giyotinStatus(stationState());
         notify(error.message, 'error');
         if (['seal', 'retry-erp', 'work-order-start'].includes(action)) dirty = false;
         if (button?.isConnected) button.disabled = false;
@@ -799,7 +756,7 @@ function mountWorkspace(root, mode, lockedStation) {
     const box = stationState()?.activeBox;
     if (clock && box) clock.textContent = duration(elapsedTaping(box, Date.now()));
   }, 500);
-  setInterval(refresh, 3000);
+  setInterval(refresh, current === 'giyotin' && !monitoring ? 1000 : 3000);
   void refresh();
 }
 

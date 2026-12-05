@@ -37,6 +37,13 @@ class Write:
     revision: str | None = None
 
 
+@dataclass
+class PermitRun:
+    binding: tuple[str, str, str]
+    remaining: int
+    permit_key: str | None = None
+
+
 def order_progress(state):
     progress = manual_coating_progress(state, cutting_enabled=True)
     return progress if progress and progress["cutting"]["order_open"] else None
@@ -126,10 +133,11 @@ class GiyotinRuntime:
         return self._quiet_status() and self.status.get("nano_state") in READY_STATES
 
     def _ready(self):
-        return self._transport() and self._idle() and self.status.get("nano_ready") is True
+        return (self._transport() and self._idle() and self.status.get("nano_ready") is True
+                and self.status.get("d2_pressed") is False and self.status.get("d3_pressed") is False)
 
     def _send(self, payload):
-        if not self.config.mqtt_publish_allowed:
+        if not self.config.giyotin_publish_allowed:
             return False
         try:
             self.publish(payload)
@@ -177,7 +185,7 @@ class GiyotinRuntime:
                     self._halt("stopped")
                 self.tick()
 
-    def _start_write(self, *, permit=None, calibration=None, expected=None):
+    def _start_write(self, *, permit=None, calibration=None, run=None):
         action = "CALIBRATE" if calibration is not None else "PERMIT"
         session = self.session
         write = None
@@ -189,8 +197,8 @@ class GiyotinRuntime:
                 shift = self.read_shift()
                 if (not progress or not shift or data.get("review") or data.get("pending")
                         or progress["cutting"]["legacy_blocked"]
-                        or progress["cutting"]["cut_tapes"] >= progress["cutting"]["target_tapes"]
-                        or (progress["order_id"], progress["order_key"], shift["startedAt"]) != expected):
+                        or not 1 <= run.remaining <= progress["cutting"]["target_tapes"] - progress["cutting"]["cut_tapes"]
+                        or (progress["order_id"], progress["order_key"], shift["startedAt"]) != run.binding):
                     return None, False
             numbers = data.setdefault("sequence", {})
             number = numbers[session] = numbers.get(session, 0) + 1
@@ -204,10 +212,10 @@ class GiyotinRuntime:
                 data["pending"] = key
                 station_order = progress["cutting"].get("station_order") or {}
                 data.setdefault("permits", {})[key] = {
-                    "sessionId": session, "permitId": number, "orderId": expected[0], "orderKey": expected[1],
+                    "sessionId": session, "permitId": number, "orderId": run.binding[0], "orderKey": run.binding[1],
                     "stationOrderId": station_order.get("station_order_id", ""),
                     "unit": station_order.get("unit", "adet"),
-                    "shiftStartedAt": expected[2], "operator": shift["operator"], "state": "issued",
+                    "shiftStartedAt": run.binding[2], "operator": shift["operator"], "state": "issued",
                     "issuedAt": datetime.now(timezone.utc).isoformat(),
                 }
             write = Write(action, number, self.clock(), self.status_version, permit, calibration=calibration)
@@ -227,6 +235,7 @@ class GiyotinRuntime:
         if permit != 0:
             self.rejection = None
         if permit == 1:
+            run.permit_key = f"{session}:{write.number}"
             self.pending_until = write.sent_at + PERMIT_SECONDS + self.config.bridge_stale_after_sec
         return True
 
@@ -368,10 +377,10 @@ class GiyotinRuntime:
         raw_id = fields.get("event_id") or payload.get("event_id")
         event_id = raw_id if isinstance(raw_id, str) and raw_id.strip() else None
 
-        credited = False
+        credited_key = None
 
         def save(state, data):
-            nonlocal credited
+            nonlocal credited_key
             permit = event_permit(data, payload, line, event_id, self.session)
             if kind == "CUT_START":
                 if permit and permit["state"] in {"issued", "started"} and not permit.get("startedAt"):
@@ -398,6 +407,7 @@ class GiyotinRuntime:
             if credited:
                 record_tape(state, permit)
                 permit.update(state="done", eventId=event_id)
+                credited_key = f'{permit["sessionId"]}:{permit["permitId"]}'
             events[event_id] = {**permit, "eventId": event_id, "recordedAt": stamp, "count": int(credited),
                                 "atUptimeMs": payload.get("at_uptime_ms")}
             if data.get("pending") == f'{permit["sessionId"]}:{permit["permitId"]}':
@@ -405,7 +415,14 @@ class GiyotinRuntime:
             return True, True
 
         ack = self.manager.edit_giyotin(save)
-        if credited and self.on_production:
+        if credited_key and self.run and self.run.permit_key == credited_key:
+            self.run.remaining -= 1
+            self.run.permit_key = None
+            self.pending_until = None
+            self.status_required = self.status_version + 1
+            if self.run.remaining == 0:
+                self.run, self.reason = None, "quota_complete"
+        if credited_key and self.on_production:
             self.on_production(stamp)
         if ack is None:
             self._halt("cycle_uncertain" if kind == "CYCLE_UNCERTAIN" else "unmatched_event")
@@ -443,7 +460,7 @@ class GiyotinRuntime:
         progress = order_progress(state)
         shift = self.read_shift() if self.run else None
         if self.run:
-            if not progress or not shift or self.run != (progress["order_id"], progress["order_key"], shift["startedAt"]):
+            if not progress or not shift or self.run.binding != (progress["order_id"], progress["order_key"], shift["startedAt"]):
                 self._halt("order_or_shift_ended")
             elif progress["cutting"]["cut_tapes"] >= progress["cutting"]["target_tapes"]:
                 self._halt("target_reached")
@@ -453,17 +470,18 @@ class GiyotinRuntime:
                 and not (self._fresh_status() and self.status.get("cycle_busy") is True)):
             self.pending_until = None
             self._halt("cycle_unconfirmed", review=True)
-        if (self.config.mqtt_publish_allowed and self._fresh_status() and not self.revoke and not self.write and not data.get("pending")
+        if (self.config.giyotin_publish_allowed and self._fresh_status() and not self.revoke and not self.write and not data.get("pending")
                 and self.status.get("permit_active") is True):
             self._halt("unknown_permit")
         write = self.write
         if write:
             self._confirm_write(write, now, data)
-        if self.write is None and self.revoke and self.config.mqtt_publish_allowed and now >= self.revoke_after:
+        if self.write is None and self.revoke and self.config.giyotin_publish_allowed and now >= self.revoke_after:
             self._start_write(permit=0)
-        elif (self.write is None and self.run and not self.event_acks and not data.get("review")
+        elif (self.write is None and self.run and not self.run.permit_key and not self.event_acks and not data.get("review")
               and not data.get("pending") and self._ready()):
-            self._start_write(permit=1, expected=self.run)
+            if not self._start_write(permit=1, run=self.run):
+                self._halt("target_unavailable")
 
     def _confirm_write(self, write, now, data):
         after = self._fresh_status() and self.status_version > write.status_version
@@ -517,7 +535,7 @@ class GiyotinRuntime:
 
     def control(self, action, fields):
         with self.lock:
-            if action != "giyotin-reconcile" and not self.config.mqtt_publish_allowed:
+            if action != "giyotin-reconcile" and not self.config.giyotin_publish_allowed:
                 raise GiyotinError("offline")
             if action in {"giyotin-pause", "giyotin-stop"}:
                 if not self.revoke:
@@ -557,12 +575,15 @@ class GiyotinRuntime:
                 raise GiyotinError("order_changed")
             if progress["cutting"]["legacy_blocked"] or progress["cutting"]["cut_tapes"] >= progress["cutting"]["target_tapes"]:
                 raise GiyotinError("target_unavailable")
+            quantity = fields.get("quantity", 1)
+            if type(quantity) is not int or not 1 <= quantity <= progress["cutting"]["target_tapes"] - progress["cutting"]["cut_tapes"]:
+                raise GiyotinError("invalid_permit_quantity")
             if not self._ready():
                 raise GiyotinError("not_ready")
-            binding = (progress["order_id"], progress["order_key"], shift["startedAt"])
-            if not self._start_write(permit=1, expected=binding):
+            run = PermitRun((progress["order_id"], progress["order_key"], shift["startedAt"]), quantity)
+            if not self._start_write(permit=1, run=run):
                 raise GiyotinError("order_changed")
-            self.run, self.reason = binding, None
+            self.run, self.reason = run, None
 
     def _reconcile(self, fields):
         outcome = fields.get("outcome")
@@ -616,6 +637,11 @@ class GiyotinRuntime:
                 return active if isinstance(active, bool) else None
             return None
 
+    def blocks_order_change(self):
+        with self.lock:
+            return bool(self.run or self.write or self.revoke or self.event_acks or
+                        any(self.status.get(key) is True for key in ('cycle_busy', 'permit_active', 'event_pending')))
+
     def board(self, shift):
         with self.lock:
             state = self.manager.read_state()
@@ -647,14 +673,15 @@ class GiyotinRuntime:
             return {
                 "online": online, "mode": mode, "reason": self.reason, "nanoState": status.get("nano_state"),
                 "nanoReady": status.get("nano_ready") is True, "buttons": [status.get("d2_pressed"), status.get("d3_pressed")],
+                "remainingPermits": self.run.remaining if self.run else 0,
                 "order": {"id": progress["order_id"], "key": progress["order_key"],
                           "name": order.get("stockName") or "", "completed": cutting["cut_tapes"],
                           "stationOrderId": (cutting.get("station_order") or {}).get("station_order_id", ""),
                           "target": cutting["target_tapes"]} if order else None,
                 "canStart": bool(shift and mode == "ready" and cutting and not self.write and not pending
                                  and not cutting["legacy_blocked"] and cutting["cut_tapes"] < cutting["target_tapes"]
-                                 and self.config.mqtt_publish_allowed),
-                "canStop": self.config.mqtt_publish_allowed and bool(self.run or pending or self.write and self.write.permit == 1),
+                                 and self.config.giyotin_publish_allowed),
+                "canStop": self.config.giyotin_publish_allowed and bool(self.run or pending or self.write and self.write.permit == 1),
                 "review": {**review, "canCredit": bool(data.get("permits", {}).get(review.get("permit"), {}).get("state")
                                                       in {"issued", "started", "closed"})} if review else None,
                 "calibration": self.calibration, "rejection": self.rejection, "pongAt": self.pong_at, "events": events[:12],

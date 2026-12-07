@@ -42,6 +42,14 @@ function metrics(rows) {
   return `<dl class="watch-metrics">${rows.map(([label, value, tone]) => `<div><dt>${esc(label)}</dt><dd${tone ? ` class="watch-${tone}"` : ''}>${esc(value)}</dd></div>`).join('')}</dl>`;
 }
 
+function orderMetrics(progress, unit) {
+  if (!progress) return [['İş emri', 'Aktif iş emri yok']];
+  return [
+    ['İş emri', [progress.id, progress.name].filter(Boolean).join(' · ')],
+    ['Tamamlanan / Hedef', `${amount(progress.completed)} / ${amount(progress.target)} ${unit}`],
+  ];
+}
+
 function tabletLink(id) {
   const url = esc(new URL(stations[id].path || `/operations/${id}`, location.origin).href);
   return `<a class="watch-tablet-link" href="${url}" target="_blank" rel="noopener"
@@ -160,7 +168,7 @@ function renderConveyor(region, data, expanded = false) {
   region.querySelector('[data-led]').innerHTML = led(lineStatus);
   const body = region.querySelector('[data-summary], [data-detail-body]');
   const content = metrics([
-    ['İş emri', data.orderId || 'Aktif iş emri yok'],
+    ...orderMetrics(data.stationProgress, 'kutu'),
     ['Vardiya', data.operator || 'Vardiya kapalı'],
   ]) + conveyorControls(data.control, {
     canCommand: true, orderKey: data.orderKey, sending: conveyorSending,
@@ -189,8 +197,10 @@ function render() {
         continue;
       }
       card.querySelector('[data-led]').innerHTML = led(data.status);
-      card.querySelector('[data-summary]').innerHTML = metrics([[station.count || 'Tamamlanan iş', amount(data.total)],
-        ['Toplam çalışma', duration(data.work?.activeMs ?? data.activeMs)]]);
+      const orderRows = Object.hasOwn(data, 'stationProgress') ? orderMetrics(data.stationProgress, station.unit) : [];
+      card.querySelector('[data-summary]').innerHTML = metrics([...orderRows,
+        [`Bugün · ${station.count || 'Tamamlanan iş'}`, amount(data.total)],
+        ['Bugünkü çalışma', duration(data.work?.activeMs ?? data.activeMs)]]);
     }
     return;
   }

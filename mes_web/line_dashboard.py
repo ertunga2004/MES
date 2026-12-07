@@ -41,7 +41,7 @@ def station_progress(station, board, order):
         done = sum(box['stage'] in {'exited', 'packed'} for box in boxes)
     else:
         done = sum(box['stage'] == 'packed' for box in boxes)
-    return {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target,
+    return {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target, 'completed': done,
             'remaining': max(0, target - done), 'unit': order['stationOrders'][station]['unit']}
 
 

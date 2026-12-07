@@ -18,6 +18,7 @@ from mes_web import app as app_module
 from mes_web.config import AppConfig
 from mes_web.erp_contract import PILOT_STATIONS
 from mes_web.erp_delivery import ErpSettings, deliver_next_event, signed_headers
+from mes_web.line_dashboard import station_progress
 from mes_web.mqtt_runtime import MqttIngestClient
 from mes_web.oee_state import OeeRuntimeStateManager
 from mes_web.station_access import RELEASE_ROUTE_PATH
@@ -133,8 +134,13 @@ class ErpReleaseTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 board = response.json()
                 self.assertEqual(board["erpOrder"]["stationOrderId"], operation["mes_job_id"])
+                self.assertEqual(board["erpOrder"]["operationSeq"], operation["operation_seq"])
                 self.assertEqual(board["stationProgress"]["target"], operation["target_qty"])
+                self.assertEqual(board["stationProgress"]["unit"], operation["unit"])
+                self.assertEqual(board["stationProgress"]["completed"], 0)
                 self.assertEqual(route[station]["target_qty"], operation["target_qty"])
+                if station == "giyotin":
+                    self.assertEqual(board["giyotinOrders"]["pending"][0]["operationSeq"], operation["operation_seq"])
 
     def test_validation_and_access_reject_partial_routes_and_persist_definitive_rejections(self):
         body = release_body()
@@ -217,6 +223,11 @@ class ErpDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
         cut = dict(orderId=ORDER, color="blue", count=1, length=100, lot="BANT-1", result="good", shield=True)
         action("giyotin", "cut", requestId="cut-1", **cut)
+        state = manager.read_state()
+        order = state["workOrders"]["ordersById"][ORDER]
+        for station, expected in {"giyotin": (1, 2), "bantlama": (0, 1), "konveyor": (0, 1), "paketleme": (0, 1)}.items():
+            progress = station_progress(station, board_for_order(state, station), order)
+            self.assertEqual((progress["completed"], progress["target"]), expected)
         action("giyotin", "cut", requestId="cut-2", **cut)
         action("giyotin", "cut", requestId="cut-2", **cut)
         manager.receive_tablet_boxes({"orderKey": order_key, "reference": "DEPOT-1", "quantity": 1},

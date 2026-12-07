@@ -592,8 +592,16 @@ class GiyotinTests(unittest.TestCase):
             self.assertEqual(client.post(f"{url}/actions", json=start).status_code, 409)
             response = client.post(f"{url}/actions", json={"action": "shift-start", "fields": {"operator": "Tablet"}})
             self.assertTrue(response.json()["board"]["protocol4"]["canStart"])
+            self.assertEqual(self.writes(), [])
+            self.assertFalse(client.get(f"{url}?preview=1").json()["protocol4"]["canStart"])
+            self.assertEqual(client.post(f"{url}/actions?preview=1", json=start).status_code, 403)
+            stale = {**start, "fields": {**fields, "orderKey": "stale"}}
+            self.assertEqual(client.post(f"{url}/actions", json=stale).status_code, 409)
+            self.assertEqual(self.writes(), [])
             response = client.post(f"{url}/actions", json=start)
             self.assertEqual(response.json()["board"]["protocol4"]["mode"], "awaiting_permit")
+            self.assertEqual(client.post(f"{url}/actions", json=start).status_code, 409)
+            self.assertEqual([command["permit"] for command in self.writes()], [1])
             self.assertEqual(client.post(f"{url}/actions", json={"action": "cut"}).status_code, 409)
             manual = {"request_id": "manual", "order_id": order["id"], "order_key": order["key"],
                       "operator": "Tablet", "quantity": 1}

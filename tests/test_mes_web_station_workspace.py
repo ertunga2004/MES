@@ -263,16 +263,23 @@ class StationWorkspaceTests(unittest.TestCase):
         local = TestClient(self.app, base_url='http://127.0.0.1:18780', client=('127.0.0.1', 50000))
         self.addCleanup(local.close)
         line = '/api/workspace/line'
+        dashboard = '/api/workspace/monitoring/dashboard'
+        production_stations = ('giyotin', 'bantlama', 'konveyor', 'paketleme')
         first, second = 'SWITCH-OLD', 'SWITCH-NEW'
         for order_id in (first, second):
             self.assertEqual(local.post(f'{line}/local-order', json={
                 'orderId': order_id, 'stockName': 'Kutu', 'stockCode': 'KUTU-MAVI', 'color': 'blue', 'quantity': 2,
             }).status_code, 201)
+        idle_stations = local.get(dashboard).json()['stations']
+        for station in production_stations:
+            self.assertIsNone(idle_stations[station]['stationProgress'])
         self.manager.start_work_order(first)
         order_key = local.get('/api/workspace/tablet/giyotin').json()['erpOrder']['key']
         runtime = self.manager.read_state()
         runtime['cuttingWorkflow']['batches'][first] = {order_key: {'cut_tapes': 1}}
         self.manager.write_state(runtime)
+        before = local.get(dashboard).json()['stations']['giyotin']['stationProgress']
+        self.assertEqual((before['id'], before['completed'], before['target']), (first, 1, 4))
 
         snapshot = local.get(line).json()
         self.assertEqual(snapshot['active']['id'], first)
@@ -287,9 +294,14 @@ class StationWorkspaceTests(unittest.TestCase):
                 patch.object(MqttIngestClient, 'publish_command') as conveyor_publish:
             response = local.post(endpoint, json=selected)
             self.assertEqual(response.status_code, 200, response.text)
-            for station in ('giyotin', 'bantlama', 'konveyor', 'paketleme'):
+            monitoring = local.get(dashboard).json()['stations']
+            for station in production_stations:
                 board = self.station_client(station).get(f'/api/workspace/tablet/{station}').json()
                 self.assertEqual(board['erpOrder']['stationOrderId'], f'{second}-{station}')
+                progress = monitoring[station]['stationProgress']
+                self.assertEqual(progress, board['stationProgress'])
+                self.assertEqual((progress['id'], progress['completed'], progress['target']),
+                                 (second, 0, 4 if station == 'giyotin' else 2))
             updated = self.manager.read_state()
             self.assertEqual(updated['workOrders']['ordersById'][first]['status'], 'queued')
             self.assertEqual(updated['workOrders']['ordersById'][first]['startedAt'],

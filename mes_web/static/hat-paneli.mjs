@@ -8,8 +8,8 @@ const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: '
   parameters: 'Parametreler', history: 'Geçmiş ve Tanılama', management: 'Yönetim' };
 const requestedTab = new URLSearchParams(location.search).getAll('tab').at(-1);
 const tab = Object.hasOwn(titles, requestedTab) ? requestedTab : 'line';
-const orderStates = { active: 'Aktif', pending_approval: 'Kapanış onayı bekliyor', queued: 'Sırada', completed: 'Tamamlandı' };
-const erpStates = { pending: 'Bekliyor', processed: 'İşlendi', error: 'Hata', unavailable: 'HTTP kaydı yok' };
+const orderStates = { active: 'Aktif', pending_approval: 'Kapanış onayı bekliyor', queued: 'Sırada', completed: 'MES üretimi kapandı' };
+const erpStates = { pending: 'Teslim bekliyor', processed: 'Olaylar teslim edildi', error: 'Teslim uyarısı', unavailable: 'HTTP kaydı yok' };
 const ferpStates = { queued: 'Dosya hazır', pending: 'Bekliyor', error: 'Hata', unknown: 'Bilinmiyor' };
 const connectionStates = {
   online: 'Bağlı', offline: 'Bağlantı yok', reconnecting: 'Bağlantı yeniden kuruluyor', unknown: 'Güncel durum bekleniyor',
@@ -89,8 +89,8 @@ function renderOrders(snapshot) {
     <h2 class="section-title">İş emri kuyruğu</h2><section class="card" aria-label="İş emri kuyruğu">
       ${queue.map((order, index) => orderRow(order, `${controls(order, index)}${activationControl(order)}`)).join('') || '<p>Kuyruk boş.</p>'}</section>
     ${localOrder}
-    <details id="completed"><summary>Tamamlananlar (${completed.length})</summary>
-      ${completed.map(order => orderRow(order, activationControl(order))).join('') || '<p>Tamamlanan emir yok.</p>'}</details>`;
+    <details id="completed"><summary>MES’te kapananlar (${completed.length})</summary>
+      ${completed.map(order => orderRow(order, activationControl(order))).join('') || '<p>MES’te kapanan emir yok.</p>'}</details>`;
 }
 
 function kioskUrl(snapshot, station) {
@@ -185,7 +185,7 @@ showWorkspaceNavigation(document.querySelector('[data-workspace-navigation]'), t
 if (tab === 'stations') {
   const monitor = document.querySelector('[data-workspace-stations]');
   monitor.hidden = false;
-  import('./calisan-izleme.mjs?v=7').catch(() => {
+  import('./calisan-izleme.mjs?v=8').catch(() => {
     monitor.querySelector('[data-watch-notice]').textContent = 'İstasyon izleme ekranı yüklenemedi. Sayfayı yenileyin.';
   });
 }

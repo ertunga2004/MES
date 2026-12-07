@@ -66,6 +66,13 @@ def empty_order_run():
     }
 
 
+def operation_sequence(state, order_id, station):
+    release = state['erpIntegration']['routes'].get(order_id)
+    if release:
+        return next((op['operation_seq'] for op in release['route']['operations'] if op['station_code'] == station), None)
+    return None
+
+
 def tablet_view(order, progress, route, run, station):
     color = order["productColor"]
     goals = dict.fromkeys(COLORS, 0)
@@ -113,6 +120,8 @@ def board_for_order(state, station):
     order, progress, route = context
     run = state["cuttingWorkflow"]["tabletRuns"].get(progress["order_key"])
     board = tablet_view(order, progress, route, run or empty_order_run(), station)
+    if (sequence := operation_sequence(state, order['orderId'], station)) is not None:
+        board['erpOrder']['operationSeq'] = sequence
     if station == "bantlama":
         board["emptyBoxesAvailable"] = sum(count for _, count in available_box_receipts(state, progress["order_key"]))
     board["boxes"] = [{"orderId": order["orderId"], **box} for box in board["boxes"]]
@@ -159,8 +168,10 @@ def giyotin_order_queue(runtime, completions):
         if order_key not in completions:
             pending.append({'key': order_key, 'id': key, 'name': order['stockName'],
                             'stationOrderId': station_order['station_order_id'], 'target': station_order['target_qty'],
-                            'unit': station_order['unit']})
-    return {'pending': pending, 'completed': list(reversed(completions.values()))}
+                            'unit': station_order['unit'], 'operationSeq': operation_sequence(runtime, key, 'giyotin')})
+    completed = [{**row, 'operationSeq': operation_sequence(runtime, row['id'], 'giyotin')}
+                 for row in reversed(completions.values())]
+    return {'pending': pending, 'completed': completed}
 
 
 def unavailable_order(state, station):

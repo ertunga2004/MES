@@ -191,6 +191,8 @@ class StationWorkspace:
             board['canOperate'] = not preview
             if station == 'giyotin':
                 board['giyotinRecords'] = not preview and self.pc_request(request) and self.cut_simulator() is None
+                if preview and 'protocol4' in board:
+                    board['protocol4'].update(canStart=False, canStop=False)
             if not preview and self.can_start_at_tablet(request, station):
                 board['workOrderStart'] = self.tablet_order_start_options(runtime, board)
             if station == 'konveyor':
@@ -376,6 +378,9 @@ class StationWorkspace:
                 state['cutLog'].extend(self.giyotin.production_records())
             dashboard = monitoring_snapshot(state, kiosks=runtime['stationKiosks'])
             dashboard['stations']['konveyor'] = self.conveyor_status(station_state, runtime)
+            for station in ('bantlama', 'giyotin', 'paketleme'):
+                board = self.board(station_state, station, runtime)
+                dashboard['stations'][station]['stationProgress'] = board.get('stationProgress')
             return JSONResponse(dashboard, headers=HEADERS)
 
         @router.post('/api/workspace/monitoring/conveyor/commands', dependencies=[Depends(json_write)])
@@ -607,6 +612,7 @@ class StationWorkspace:
         order = board.get('erpOrder')
         return {
             'control': board['conveyorControl'],
+            'stationProgress': board.get('stationProgress'),
             'orderKey': order['key'] if order else None,
             'orderId': board['orders'][0]['id'] if order and board['orders'] else None,
             'operator': board['shift']['operator'] if board['shift'] else None,

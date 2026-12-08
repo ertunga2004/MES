@@ -81,7 +81,7 @@ from erp_production.work_orders import (
     work_order_query,
 )
 from erp_production.outbox import request_close, request_pause, request_release, retry_outbox
-from erp_production.pilot_route import uses_pilot_route
+from erp_production.pilot_route import PILOT_STATIONS, uses_pilot_route
 from erp_production.reconciliation import list_reconciliations, reconcile_work_order
 from erp_production.routing import (
     activate_route_template, station_query, create_route_template, create_station, create_station_operation,
@@ -315,20 +315,33 @@ def _render_boms(request: Request, db: Session, error: str | None = None, status
 
 
 def _render_work_order_detail(request: Request, db: Session, order: WorkOrder, error: str | None = None, status_code: int = 200):
+    operations = sorted(order.operations, key=lambda row: row.seq)
+    pilot_route_candidate = uses_pilot_route(db, order)
+    outbox_rows = db.scalars(
+        select(MesOutbox).where(MesOutbox.work_order_id == order.id).order_by(MesOutbox.id.desc())
+    ).all()
+    route_release_note = None
+    if tuple(operation.station.mes_station_key for operation in operations) == PILOT_STATIONS:
+        if order.status in {"PLANNED", "RELEASED"} and not pilot_route_candidate:
+            if any(entry.command == "RELEASE" for entry in outbox_rows):
+                route_release_note = "Bu emir operasyon bazında bırakılmış. Tam rota için yeni bir emir planlayın."
+            elif order.status == "PLANNED":
+                route_release_note = "Bu ürünü ERP pilot kataloğuna ekleyin ve ERP’yi yeniden başlatın."
+        elif order.status == "DRAFT":
+            route_release_note = "Tam rotayı göndermek için emri Planlamaya al düğmesiyle planlayın."
     return templates.TemplateResponse(
         request=request,
         name="work_order_detail.html",
         context={
             "order": order,
-            "pilot_route_candidate": uses_pilot_route(db, order),
-            "operations": [operation for operation in sorted(order.operations, key=lambda row: row.seq)],
+            "pilot_route_candidate": pilot_route_candidate,
+            "route_release_note": route_release_note,
+            "operations": operations,
             "scrap_request_ids": {operation.id: str(uuid4()) for operation in order.operations},
             "materials": material_check(db, order),
             "material_tree": work_order_material_tree(db, order),
             "events": list_work_order_events(db, order.id),
-            "outbox_rows": db.scalars(
-                select(MesOutbox).where(MesOutbox.work_order_id == order.id).order_by(MesOutbox.id.desc())
-            ).all(),
+            "outbox_rows": outbox_rows,
             "inbox_rows": db.scalars(
                 select(MesInbox).where(MesInbox.work_order_id == order.id).order_by(MesInbox.id.desc()).limit(20)
             ).all(),

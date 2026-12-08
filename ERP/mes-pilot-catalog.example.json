@@ -1,0 +1,127 @@
+{
+  "work_centers": {
+    "GIYOTIN-01": "giyotin",
+    "BANTLAMA-01": "bantlama",
+    "KONVEYOR-01": "konveyor",
+    "PAKETLEME-01": "paketleme"
+  },
+  "products": {
+    "PKT-B-KIR": {
+      "color": "red",
+      "boxes_per_package": 3,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-K",
+        "bantlama": "P001",
+        "konveyor": "P001",
+        "paketleme": "PKT-B-KIR"
+      }
+    },
+    "PKT-B-MAVİ": {
+      "color": "blue",
+      "boxes_per_package": 3,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-M",
+        "bantlama": "P002",
+        "konveyor": "P002",
+        "paketleme": "PKT-B-MAVİ"
+      }
+    },
+    "PKT-B-SARI": {
+      "color": "yellow",
+      "boxes_per_package": 3,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-S",
+        "bantlama": "P003",
+        "konveyor": "P003",
+        "paketleme": "PKT-B-SARI"
+      }
+    },
+    "PKT-K-KIR": {
+      "color": "red",
+      "boxes_per_package": 1,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-K",
+        "bantlama": "P001",
+        "konveyor": "P001",
+        "paketleme": "PKT-K-KIR"
+      }
+    },
+    "PKT-K-MAVİ": {
+      "color": "blue",
+      "boxes_per_package": 1,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-M",
+        "bantlama": "P002",
+        "konveyor": "P002",
+        "paketleme": "PKT-K-MAVİ"
+      }
+    },
+    "PKT-K-SARI": {
+      "color": "yellow",
+      "boxes_per_package": 1,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-S",
+        "bantlama": "P003",
+        "konveyor": "P003",
+        "paketleme": "PKT-K-SARI"
+      }
+    },
+    "PKT-O-KIR": {
+      "color": "red",
+      "boxes_per_package": 2,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-K",
+        "bantlama": "P001",
+        "konveyor": "P001",
+        "paketleme": "PKT-O-KIR"
+      }
+    },
+    "PKT-O-MAVİ": {
+      "color": "blue",
+      "boxes_per_package": 2,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-M",
+        "bantlama": "P002",
+        "konveyor": "P002",
+        "paketleme": "PKT-O-MAVİ"
+      }
+    },
+    "PKT-O-SARI": {
+      "color": "yellow",
+      "boxes_per_package": 2,
+      "packaging_material_item_codes": [
+        "AMB"
+      ],
+      "outputs": {
+        "giyotin": "KB-S",
+        "bantlama": "P003",
+        "konveyor": "P003",
+        "paketleme": "PKT-O-SARI"
+      }
+    }
+  }
+}

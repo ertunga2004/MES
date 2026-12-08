@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from sqlalchemy.engine import URL
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 load_dotenv(PROJECT_ROOT / ".env")
 
 
@@ -148,8 +149,10 @@ class Settings:
             from urllib.parse import urlparse
 
             parsed = urlparse(self.mes_http_base_url)
-            if parsed.scheme != "https" or not parsed.netloc:
-                raise RuntimeError("HTTP gateway için ERP_MES_HTTP_BASE_URL HTTPS adresi olmalıdır.")
+            is_local_http = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+            if (not parsed.hostname or parsed.username is not None or parsed.password is not None
+                    or parsed.query or parsed.fragment or not (parsed.scheme == "https" or is_local_http)):
+                raise RuntimeError("ERP_MES_HTTP_BASE_URL için yerel HTTP veya HTTPS adresi girilmelidir.")
             if not self.mes_http_token:
                 raise RuntimeError("HTTP gateway için ERP_MES_HTTP_TOKEN yapılandırılmalıdır.")
             for path in (self.mes_release_path, self.mes_release_route_path, self.mes_pause_path,

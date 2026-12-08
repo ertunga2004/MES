@@ -21,6 +21,8 @@ Komut anahtarını ERP'de `ERP_MES_HTTP_TOKEN`, MES'te `MES_WEB_ERP_COMMAND_TOKE
 
 ERP kendi SQLite dosyasını, MES kendi çalışma durumu dosyasını kullanır. Uygulamalar farklı bilgisayarlara taşınırsa iki yönde HTTPS adresleri kullanın. Özel sertifika otoritesi için ERP'de `ERP_MES_HTTP_CA_FILE`, MES'te `MES_WEB_ERP_CA_FILE` ayarını kullanın. `MES_WEB_ERP_TEST_MODE=1` yalnız izole testte `TEST-` önekli operasyon kimliklerine izin verir.
 
+Depodaki örnek ERP verisi için `ERP/mes-pilot-catalog.example.json` dosyasında dokuz paket SKU’su tanımlıdır. Bu katalogla çalışan ERP ve MES süreçlerine aynı dosyayı gösterin.
+
 Aşağıdaki katalog sözleşmedeki örnek değerleri gösterir. Pilot öncesinde ERP’deki gerçek ürün ve çıktı kodlarını, BOM/yarı mamul eşlemelerini ve yerel iş merkezi kodlarını teyit edin.
 
 ```json

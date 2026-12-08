@@ -98,3 +98,11 @@ ERP resmi stok ve WIP hareketlerinin sahibidir. MES fiziksel gerçekleşmeyi ve 
 - [MES FERP JSON sözleşmesi](https://github.com/ertunga2004/MES/blob/at-zeze/pre-sql-two-station/docs/FERP_JSON_CONTRACT.md)
 - ERP sözleşmesi: [`erp-mes-contract.md`](erp-mes-contract.md)
 - ERP uygulama planı: [`erp-mes-uygulama-plani.md`](erp-mes-uygulama-plani.md)
+
+## 10. Yükseltme ve BOM regresyon düzeltmeleri — 4 Aralık 2026
+
+- `0016_station_operation_catalog`, birden fazla istasyondaki aynı eski operasyon adına istasyon kodu ekleyerek katalog adlarını ayırıyor. Rota bağları özgün istasyon ve operasyon adı üzerinden kuruluyor. `0014_multi_level_bom` ve `0015_release_route` yedek kopyaları `0016` sürümüne yükseldi. Sırasıyla 12 ve 16 rota–istasyon bağı, emir ve stok satırı sayıları korundu. SQLite bütünlük ve yabancı anahtar denetimleri geçti.
+- İç içe BOM’da operasyonu boş yaprak, doğrudan ebeveyn yarı mamulün operasyonunu yeniden devralıyor. Açıkça atanmış tüketim operasyonu korunuyor.
+- Hedefli doğrulama 7/7. Tüm paket 49 geçti, 22 başarısız. Kalan hatalar arasında eski operasyon alanlarına dayanan test verisi ve SQL sorguları ile menü beklentisi bulunuyor.
+
+Takip doğrulaması: Kalan 22 testte operasyon kataloğu kurulumları, rota SQL sorguları ve BOM ekranı beklentileri güncellendi. Tam ERP paketi 71/71 geçti. İki yedek kopyası tekrar yükseltildi. Rota–istasyon bağları ve iş emri, stok ve BOM tablolarındaki kayıtlar karşılaştırıldı. SQLite bütünlük ve yabancı anahtar kontrolleri geçti.

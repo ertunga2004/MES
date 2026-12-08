@@ -36,12 +36,24 @@ class Station(Base):
 
 class StationOperation(Base):
     __tablename__ = "station_operations"
-    __table_args__ = (UniqueConstraint("name", name="uq_station_operations_name"),)
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_station_operations_name"),
+        CheckConstraint("package_size IS NULL OR package_size IN ('P1', 'P2', 'P3')", name="ck_station_operations_package_size"),
+        CheckConstraint(
+            "(package_size IS NULL AND box_qty_per_package IS NULL) OR "
+            "(package_size = 'P1' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 1) OR "
+            "(package_size = 'P2' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 2) OR "
+            "(package_size = 'P3' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 3)",
+            name="ck_station_operations_package_ratio",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     station_id: Mapped[int] = mapped_column(ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    package_size: Mapped[str | None] = mapped_column(String(8))
+    box_qty_per_package: Mapped[int | None] = mapped_column(Integer)
 
     station: Mapped[Station] = relationship(back_populates="operations")
 
@@ -58,6 +70,14 @@ class Item(Base):
     __tablename__ = "items"
     __table_args__ = (
         CheckConstraint("item_type IN ('raw', 'semi', 'finished')", name="ck_items_item_type"),
+        CheckConstraint(
+            "(package_size IS NULL AND package_box_item_id IS NULL AND box_equivalent IS NULL AND minimum_stock IS NULL) OR "
+            "(package_size = 'P1' AND package_box_item_id IS NOT NULL AND box_equivalent IS NOT NULL AND box_equivalent = 1 AND minimum_stock IS NOT NULL AND minimum_stock >= 0) OR "
+            "(package_size = 'P2' AND package_box_item_id IS NOT NULL AND box_equivalent IS NOT NULL AND box_equivalent = 2 AND minimum_stock IS NOT NULL AND minimum_stock >= 0) OR "
+            "(package_size = 'P3' AND package_box_item_id IS NOT NULL AND box_equivalent IS NOT NULL AND box_equivalent = 3 AND minimum_stock IS NOT NULL AND minimum_stock >= 0)",
+            name="ck_items_package_metadata",
+        ),
+        Index("ix_items_package_box_item_id", "package_box_item_id"),
         UniqueConstraint("code", name="uq_items_code"),
     )
 
@@ -67,11 +87,23 @@ class Item(Base):
     uom: Mapped[str] = mapped_column(String(16), nullable=False)
     item_type: Mapped[str] = mapped_column(String(16), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    package_size: Mapped[str | None] = mapped_column(String(8))
+    package_box_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("items.id", ondelete="RESTRICT", name="fk_items_package_box_item_id_items")
+    )
+    box_equivalent: Mapped[int | None] = mapped_column(Integer)
+    minimum_stock: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
 
     stock_balance: Mapped["StockBalance"] = relationship(back_populates="item", cascade="all, delete-orphan")
+    package_box_item: Mapped["Item | None"] = relationship(
+        foreign_keys=[package_box_item_id], remote_side="Item.id", back_populates="package_products",
+    )
+    package_products: Mapped[list["Item"]] = relationship(
+        foreign_keys=[package_box_item_id], back_populates="package_box_item",
+    )
 
 
 class Bom(Base):
@@ -304,6 +336,13 @@ class RouteTemplateStep(Base):
 class WorkOrderOperation(Base):
     __tablename__ = "work_order_operations"
     __table_args__ = (
+        CheckConstraint(
+            "(package_size IS NULL AND box_qty_per_package IS NULL) OR "
+            "(package_size = 'P1' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 1) OR "
+            "(package_size = 'P2' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 2) OR "
+            "(package_size = 'P3' AND box_qty_per_package IS NOT NULL AND box_qty_per_package = 3)",
+            name="ck_work_order_operations_package_ratio",
+        ),
         UniqueConstraint("work_order_id", "seq", name="uq_work_order_operations_seq"),
         UniqueConstraint("mes_job_id", name="uq_work_order_operations_mes_job_id"),
         CheckConstraint("step_type IN ('TRANSFORM', 'PASS_THROUGH')", name="ck_work_order_operations_type"),
@@ -333,6 +372,8 @@ class WorkOrderOperation(Base):
     input_qty_per_output: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False, default=Decimal("1"))
     input_qty: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False, default=Decimal("1"))
     output_qty: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False, default=Decimal("1"))
+    package_size: Mapped[str | None] = mapped_column(String(8))
+    box_qty_per_package: Mapped[int | None] = mapped_column(Integer)
     mes_job_id: Mapped[str] = mapped_column(String(39), nullable=False)
     target_qty: Mapped[int] = mapped_column(Integer, nullable=False)
     completed_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

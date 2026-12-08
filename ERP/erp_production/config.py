@@ -65,11 +65,17 @@ class Settings:
         ):
             raise RuntimeError("ERP_MES_PILOT_CATALOG_PATH iş merkezlerini ve pilot ürünlerini içermelidir.")
         for product in catalog["products"].values():
+            empty_box_item_code = product.get("empty_box_item_code") if isinstance(product, dict) else None
             if (not isinstance(product, dict) or not isinstance(product.get("outputs"), dict)
-                    or not isinstance(product.get("empty_box_item_code"), str)
-                    or not product["empty_box_item_code"]
-                    or product.get("color") not in ("blue", "red", "yellow")):
-                raise RuntimeError("Pilot ürünü için renk, boş kutu kodu ve istasyon çıktıları gereklidir.")
+                    or product.get("color") not in ("blue", "red", "yellow")
+                    or (empty_box_item_code is not None
+                        and (not isinstance(empty_box_item_code, str) or not empty_box_item_code))):
+                raise RuntimeError("Pilot ürünü için renk ve istasyon çıktıları; eski kutu rotasında ayrıca boş kutu kodu gereklidir.")
+            boxes = product.get("boxes_per_package", 1)
+            packing_items = product.get("packaging_material_item_codes", [])
+            if (type(boxes) is not int or boxes not in (1, 2, 3) or not isinstance(packing_items, list)
+                    or any(not isinstance(code, str) or not code.strip() for code in packing_items)):
+                raise RuntimeError("Pilot paket oranı ve ambalaj kalemi kodları geçersiz.")
         return catalog
 
     @property

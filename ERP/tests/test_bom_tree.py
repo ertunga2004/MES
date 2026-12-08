@@ -31,6 +31,7 @@ from erp_production.models import (
     RouteTemplateStep,
     StockBalance,
     Station,
+    StationOperation,
     WorkOrder,
     WorkOrderOperation,
 )
@@ -111,6 +112,13 @@ def test_non_positive_quantity_is_rejected(qty: Decimal) -> None:
         BomLineInput(component_item_id=1, qty_per_unit=qty)
 
 
+def add_operation(db: Session, station: Station, name: str) -> StationOperation:
+    operation = StationOperation(station_id=station.id, name=name)
+    db.add(operation)
+    db.flush()
+    return operation
+
+
 def test_tree_endpoint_returns_flat_and_operation_grouped_tree(db: Session) -> None:
     bom, product, _, screw = create_sample_bom(db)
     add_bom_line(db, bom, screw.id, Decimal("2"), None, "tester")
@@ -119,11 +127,11 @@ def test_tree_endpoint_returns_flat_and_operation_grouped_tree(db: Session) -> N
     assert flat["route_grouped"] is False
     assert len(flat["groups"]) == 1 and len(flat["groups"][0]["components"]) == 2
 
-    center = Station(code="CUT-01", name="Giyotin/Kesim", mes_station_key="cut", default_operation_name="Kesim")
+    center = Station(code="CUT-01", name="Giyotin/Kesim", mes_station_key="cut")
     route = RouteTemplate(product_item_id=product.id, version=1, active=True)
     db.add_all([center, route])
     db.flush()
-    db.add(RouteTemplateStep(route_template_id=route.id, seq=10, station_id=center.id, operation_name="Kesim",
+    db.add(RouteTemplateStep(route_template_id=route.id, seq=10, operation_id=add_operation(db, center, "Kesim").id,
                              step_type="TRANSFORM", input_item_id=None,
                              output_item_id=product.id, input_qty_per_output=Decimal("1")))
     db.flush()
@@ -131,7 +139,7 @@ def test_tree_endpoint_returns_flat_and_operation_grouped_tree(db: Session) -> N
     db.commit()
     grouped = get_bom_tree(bom.id, db)
     assert grouped["route_grouped"] is True
-    assert grouped["groups"][0]["operation"] == "10 · Giyotin/Kesim"
+    assert grouped["groups"][0]["operation"] == "10 · Kesim"
 
 
 def test_edit_delete_and_reorder_are_audited(db: Session) -> None:
@@ -150,7 +158,7 @@ def test_edit_delete_and_reorder_are_audited(db: Session) -> None:
 
 def test_existing_work_order_reads_current_bom_for_material_check(db: Session) -> None:
     bom, product, steel, screw = create_sample_bom(db)
-    center = Station(code="WC-01", name="Kesim", mes_station_key="kesim", default_operation_name="Kesim")
+    center = Station(code="WC-01", name="Kesim", mes_station_key="kesim")
     db.add(center)
     db.flush()
     order = WorkOrder(wo_no="WO-1", mes_job_id="JOB-1", product_item_id=product.id,
@@ -165,11 +173,11 @@ def test_existing_work_order_reads_current_bom_for_material_check(db: Session) -
 
 def test_bom_page_renders_tree_and_no_formula_entry(db: Session) -> None:
     bom, product, _, _ = create_sample_bom(db)
-    center = Station(code="CUT-HTML", name="Giyotin/Kesim", mes_station_key="cut-html", default_operation_name="Kesim")
+    center = Station(code="CUT-HTML", name="Giyotin/Kesim", mes_station_key="cut-html")
     route = RouteTemplate(product_item_id=product.id, version=1, active=True)
     db.add_all([center, route])
     db.flush()
-    db.add(RouteTemplateStep(route_template_id=route.id, seq=10, station_id=center.id, operation_name="Kesim",
+    db.add(RouteTemplateStep(route_template_id=route.id, seq=10, operation_id=add_operation(db, center, "Kesim").id,
                              step_type="TRANSFORM", output_item_id=product.id,
                              input_qty_per_output=Decimal("1")))
     bom.lines[0].operation_seq = 10
@@ -228,7 +236,8 @@ def test_bom_page_renders_accessible_row_actions_and_hides_list_units(db: Sessio
 
     assert 'aria-haspopup="menu"' in html and 'aria-expanded="false"' in html
     assert 'role="menu"' in html and 'role="menuitem"' in html
-    assert root_menu.count('role="menuitem"') == 1
+    assert root_menu.count('role="menuitem"') == 2
+    assert "BOM’u komple sil" in root_menu
     assert 'data-bom-open-form="add-sibling"' in root_menu and "Bileşen ekle" in root_menu
     assert "Alt bileşen ekle" not in root_menu
     assert 'data-bom-open-form="add-sibling"' in semi_menu
@@ -259,12 +268,12 @@ def test_route_uses_structured_step_fields_and_checks_order_and_station(db: Sess
     station = Station(code="CUT-ROUTE", name="Giyotin", mes_station_key="cut-route")
     db.add(station)
     db.flush()
-    step = RouteStepInput(seq=10, station_id=station.id, operation_name="Panel kesimi",
+    step = RouteStepInput(seq=10, operation_id=add_operation(db, station, "Panel kesimi").id,
                           instructions="Ölçüyü kontrol et", output_item_id=product.id,
                           input_item_id=raw.id)
     route = RouteTemplateCreate(product_item_id=product.id, version=1, steps=[step])
     validate_route(db, route.product_item_id, route.steps)
-    assert route.steps[0].model_dump()["operation_name"] == "Panel kesimi"
+    assert db.get(StationOperation, step.operation_id).name == "Panel kesimi"
     with pytest.raises(ValueError, match="10, 20, 30"):
         RouteTemplateCreate(product_item_id=product.id, version=1, steps=[
             step.model_copy(update={"seq": 1})
@@ -300,8 +309,7 @@ def test_route_accepts_active_semi_as_last_output(db: Session) -> None:
         active=True,
         steps=[RouteStepInput(
             seq=10,
-            station_id=station.id,
-            operation_name="Kesim",
+            operation_id=add_operation(db, station, "Kesim").id,
             input_item_id=raw.id,
             output_item_id=semi.id,
             input_qty=Decimal("1"),
@@ -320,9 +328,9 @@ def test_route_quantity_pairs_use_each_item_unit_and_allow_semi_finished_output(
     db.add_all([cut, pack])
     db.flush()
     route = RouteTemplateCreate(product_item_id=product.id, version=1, active=True, steps=[
-        RouteStepInput(seq=10, station_id=cut.id, operation_name="Kesim", input_item_id=raw.id,
+        RouteStepInput(seq=10, operation_id=add_operation(db, cut, "Kesim").id, input_item_id=raw.id,
                        output_item_id=semi.id, input_qty=Decimal("2"), output_qty=Decimal("5")),
-        RouteStepInput(seq=20, station_id=pack.id, operation_name="Paketleme", input_item_id=semi.id,
+        RouteStepInput(seq=20, operation_id=add_operation(db, pack, "Paketleme").id, input_item_id=semi.id,
                        output_item_id=product.id, input_qty=Decimal("3"), output_qty=Decimal("2")),
     ])
     template = create_route_template(db, route)
@@ -356,7 +364,7 @@ def test_route_page_has_form_rows_and_escapes_instructions(db: Session) -> None:
     db.add(station)
     db.flush()
     route = RouteTemplate(product_item_id=product.id, version=1, active=True, steps=[
-        RouteTemplateStep(seq=10, station_id=station.id, operation_name="Kesim",
+        RouteTemplateStep(seq=10, operation_id=add_operation(db, station, "Kesim").id,
                           instructions="<script>alert(1)</script>", step_type="TRANSFORM",
                           output_item_id=product.id, input_qty_per_output=Decimal("1")),
     ])
@@ -380,7 +388,9 @@ def test_route_page_has_form_rows_and_escapes_instructions(db: Session) -> None:
     edit_html = _render_routes(Request(scope), db, edit_route=route).body.decode()
     assert f'name="edit_route_id" value="{route.id}"' in edit_html
     assert 'name="version" type="number" min="1" value="2" readonly' in edit_html
-    assert 'name="operation_name" value="Kesim"' in edit_html
+    assert 'name="operation_id"' in edit_html
+    assert "Kesim · " in edit_html
+    assert "data-station-label" in edit_html
 
 
 def test_user_interface_templates_use_station_naming() -> None:
@@ -401,13 +411,12 @@ def test_api_removes_old_work_center_path() -> None:
 
 def test_operation_description_is_snapshotted_and_legacy_release_payload_is_additive(db: Session) -> None:
     bom, product, raw, _ = create_sample_bom(db)
-    station = Station(code="CUT-SNAPSHOT", name="Giyotin", mes_station_key="cut-snapshot",
-                      default_operation_name="Sac kesimi")
+    station = Station(code="CUT-SNAPSHOT", name="Giyotin", mes_station_key="cut-snapshot")
     route = RouteTemplate(product_item_id=product.id, version=1, active=True)
     db.add_all([station, route])
     db.flush()
-    step = RouteTemplateStep(route_template_id=route.id, seq=10, station_id=station.id,
-                             operation_name="Panel kesimi", instructions="x" * 700,
+    operation = add_operation(db, station, "Panel kesimi")
+    step = RouteTemplateStep(route_template_id=route.id, seq=10, operation_id=operation.id, instructions="x" * 700,
                              step_type="TRANSFORM", input_item_id=raw.id, output_item_id=product.id,
                              input_qty_per_output=Decimal("1"))
     db.add(step)
@@ -419,7 +428,7 @@ def test_operation_description_is_snapshotted_and_legacy_release_payload_is_addi
     db.flush()
     operations = snapshot_operations(db, order, route)
     db.flush()
-    step.operation_name = "Değişti"
+    operation.name = "Değişti"
     db.commit()
     assert operations[0].operation_name == "Panel kesimi"
     assert operations[0].instructions == "x" * 700
@@ -493,7 +502,12 @@ def test_revision_0010_renames_station_data_and_backfills_operation_details(tmp_
     with sqlite3.connect(db_path) as connection:
         assert connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='work_centers'").fetchone() is None
         assert connection.execute("SELECT station_id FROM work_orders WHERE id=1").fetchone() == (1,)
-        assert connection.execute("SELECT seq,operation_name,instructions FROM route_template_steps WHERE id=1").fetchone() == (10, "Giyotin 01 işlemi", None)
+        assert connection.execute(
+            "SELECT step.seq, operation.name, step.instructions, operation.station_id "
+            "FROM route_template_steps AS step "
+            "JOIN station_operations AS operation ON operation.id=step.operation_id "
+            "WHERE step.id=1"
+        ).fetchone() == (10, "Giyotin 01 işlemi", None, 1)
         assert connection.execute("SELECT seq,operation_name FROM work_order_operations WHERE work_order_id=1").fetchone() == (10, "Giyotin 01 işlemi")
         assert connection.execute("SELECT operation_seq FROM bom_lines WHERE id=1").fetchone() == (10,)
         assert connection.execute("SELECT input_qty,output_qty FROM route_template_steps WHERE id=1").fetchone() == (1.25, 1)
@@ -523,13 +537,13 @@ def test_route_editor_keeps_step_order_and_passthrough_controls(db: Session) -> 
     db.add_all(stations)
     db.flush()
     route = RouteTemplate(product_item_id=product.id, version=1, active=True, steps=[
-        RouteTemplateStep(seq=10, station_id=stations[0].id, operation_name="Kesim",
+        RouteTemplateStep(seq=10, operation_id=add_operation(db, stations[0], "Kesim").id,
                           step_type="TRANSFORM", input_item_id=raw.id, output_item_id=semi.id,
                           input_qty=Decimal("0.1"), output_qty=Decimal("1")),
-        RouteTemplateStep(seq=20, station_id=stations[1].id, operation_name="Aktarma",
+        RouteTemplateStep(seq=20, operation_id=add_operation(db, stations[1], "Aktarma").id,
                           step_type="PASS_THROUGH", input_item_id=semi.id, output_item_id=semi.id,
                           input_qty=Decimal("1"), output_qty=Decimal("1")),
-        RouteTemplateStep(seq=30, station_id=stations[2].id, operation_name="Paketleme",
+        RouteTemplateStep(seq=30, operation_id=add_operation(db, stations[2], "Paketleme").id,
                           step_type="TRANSFORM", input_item_id=semi.id, output_item_id=product.id,
                           input_qty=Decimal("1"), output_qty=Decimal("1")),
     ])
@@ -542,7 +556,7 @@ def test_route_editor_keeps_step_order_and_passthrough_controls(db: Session) -> 
     assert 'name="seq" value="10"' in html
     assert 'name="seq" value="20"' in html
     assert 'name="seq" value="30"' in html
-    for field in ("station_id", "operation_name", "step_type", "input_item_id", "input_qty",
+    for field in ("operation_id", "step_type", "input_item_id", "input_qty",
                   "output_item_id", "output_qty", "instructions", "seq"):
         assert f'name="{field}"' in html
     for marker in ("data-step", "data-type", "data-input", "data-output", "data-input-mirror",
@@ -569,11 +583,11 @@ def test_defined_routes_render_as_vertical_timelines(db: Session) -> None:
     db.add_all(stations)
     db.flush()
     route = RouteTemplate(product_item_id=product.id, version=2, active=True, steps=[
-        RouteTemplateStep(seq=10, station_id=stations[0].id, operation_name="Kesim",
+        RouteTemplateStep(seq=10, operation_id=add_operation(db, stations[0], "Kesim").id,
                           instructions="Bant ölçüsünü kontrol et", step_type="TRANSFORM",
                           input_item_id=raw.id, output_item_id=semi.id,
                           input_qty=Decimal("0.1"), output_qty=Decimal("1")),
-        RouteTemplateStep(seq=20, station_id=stations[1].id, operation_name="Montaj",
+        RouteTemplateStep(seq=20, operation_id=add_operation(db, stations[1], "Montaj").id,
                           step_type="TRANSFORM", input_item_id=semi.id, output_item_id=product.id,
                           input_qty=Decimal("2"), output_qty=Decimal("1")),
     ])
@@ -710,6 +724,36 @@ def test_parent_with_children_cannot_change_operation_and_delete_audits_descenda
     assert any(row.component_item_id == raw.id and row.parent_component_item_id == assembly.id for row in removed)
 
 
+def test_produced_component_can_be_reassigned_to_its_route_producer(db: Session) -> None:
+    bom, product, _, raw = create_sample_bom(db)
+    assembly = add_item(db, "SF-TAPED-BOX", "semi")
+    parent = _add_nested_parent(db, bom, assembly, operation_seq=30)
+    add_bom_line(db, bom, raw.id, Decimal("1"), None, "tester", parent_line_id=parent.id)
+    route = RouteTemplate(product_item_id=product.id, version=1, active=True)
+    station = Station(code="ST-TAPE", name="Bantlama", mes_station_key="st-tape")
+    db.add_all([route, station])
+    db.flush()
+    for seq, name, step_type, input_id, output_id in (
+        (10, "Bantlama", "TRANSFORM", None, assembly.id),
+        (20, "Kalite", "PASS_THROUGH", assembly.id, assembly.id),
+        (30, "Paketleme", "TRANSFORM", assembly.id, product.id),
+    ):
+        route.steps.append(RouteTemplateStep(
+            seq=seq, operation_id=add_operation(db, station, name).id, step_type=step_type,
+            input_item_id=input_id, output_item_id=output_id,
+        ))
+    db.flush()
+
+    update_bom_line(db, bom, parent, Decimal("1"), 10, "tester")
+    assert parent.operation_seq == 10
+    assert get_bom_tree(bom.id, db)["warnings"] == []
+    child = next(row for row in bom_explosion(bom.lines) if row.parent_line is parent)
+    assert child.consumption_seq == 10
+
+    with pytest.raises(HTTPException, match="üretim operasyonu"):
+        update_bom_line(db, bom, parent, Decimal("1"), 20, "tester")
+
+
 def test_nested_bom_child_update_and_move_stay_within_siblings(db: Session) -> None:
     bom, _, _, _ = create_sample_bom(db)
     assembly = add_item(db, "SF-CHILD-ORDER", "semi")
@@ -772,7 +816,7 @@ def test_work_order_route_validation_includes_nested_bom_operations(db: Session)
     db.add(station)
     db.flush()
     db.add(RouteTemplateStep(
-        route_template_id=route.id, seq=10, station_id=station.id, operation_name="Kesim",
+        route_template_id=route.id, seq=10, operation_id=add_operation(db, station, "Kesim").id,
         step_type="TRANSFORM", output_item_id=product.id,
     ))
     db.flush()

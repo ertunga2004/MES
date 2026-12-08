@@ -36,7 +36,7 @@
 
           <h4>Operasyonlar</h4>
           <div class="table-wrap"><table>
-            <thead><tr><th>Operasyon adı</th><th>Durum</th><th>Eylem</th></tr></thead>
+            <thead><tr><th>Operasyon adı</th>{% if station.mes_station_key == 'paketleme' %}<th>Paket boyutu</th><th>Kutu / paket</th>{% endif %}<th>Durum</th><th>Eylem</th></tr></thead>
             <tbody>
               {% for operation in station.operations %}
                 {% set route_use_count = (operation_route_usage|default({})).get(operation.id, 0) %}
@@ -46,6 +46,10 @@
                     <label class="sr-only" for="operation-{{ operation.id }}-name">{{ station.name }} operasyon adı</label>
                     <input id="operation-{{ operation.id }}-name" form="operation-{{ operation.id }}" name="name" value="{{ operation.name }}" maxlength="80" required>
                   </td>
+                  {% if station.mes_station_key == 'paketleme' %}
+                  <td><select form="operation-{{ operation.id }}" aria-label="{{ operation.name }} paket boyutu" name="package_size"><option value="" {% if not operation.package_size %}selected{% endif %}>Standart</option><option value="P1" {% if operation.package_size == 'P1' %}selected{% endif %}>P1</option><option value="P2" {% if operation.package_size == 'P2' %}selected{% endif %}>P2</option><option value="P3" {% if operation.package_size == 'P3' %}selected{% endif %}>P3</option></select></td>
+                  <td><select form="operation-{{ operation.id }}" aria-label="{{ operation.name }} kutu adedi" name="box_qty_per_package"><option value="" {% if operation.box_qty_per_package is none %}selected{% endif %}>—</option><option value="1" {% if operation.box_qty_per_package == 1 %}selected{% endif %}>1</option><option value="2" {% if operation.box_qty_per_package == 2 %}selected{% endif %}>2</option><option value="3" {% if operation.box_qty_per_package == 3 %}selected{% endif %}>3</option></select></td>
+                  {% endif %}
                   <td><label><input form="operation-{{ operation.id }}" type="checkbox" name="active" value="true" {% if operation.active %}checked{% endif %}> Aktif</label></td>
                   <td><div class="item-actions">
                     <button class="secondary" form="operation-{{ operation.id }}" type="submit">Kaydet</button>
@@ -61,12 +65,16 @@
                     {% endif %}
                   </div></td>
                 </tr>
-              {% else %}<tr><td colspan="3">Bu istasyonda henüz operasyon yok.</td></tr>{% endfor %}
+              {% else %}<tr><td colspan="{{ 5 if station.mes_station_key == 'paketleme' else 3 }}">Bu istasyonda henüz operasyon yok.</td></tr>{% endfor %}
             </tbody>
           </table></div>
           <form method="post" action="/stations/{{ station.id }}/operations" class="form-grid">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="field"><label for="new-operation-{{ station.id }}">Operasyon ekle</label><input id="new-operation-{{ station.id }}" name="name" maxlength="80" placeholder="Örn. Kesim" required></div>
+            {% if station.mes_station_key == 'paketleme' %}
+            <div class="field"><label for="new-operation-size-{{ station.id }}">Paket boyutu</label><select id="new-operation-size-{{ station.id }}" name="package_size"><option value="">Standart operasyon</option><option value="P1">P1 · 1 kutu</option><option value="P2">P2 · 2 kutu</option><option value="P3">P3 · 3 kutu</option></select></div>
+            <div class="field"><label for="new-operation-boxes-{{ station.id }}">Kutu / paket</label><select id="new-operation-boxes-{{ station.id }}" name="box_qty_per_package"><option value="">Seçin</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+            {% endif %}
             <button type="submit">Operasyon ekle</button>
           </form>
         </div>

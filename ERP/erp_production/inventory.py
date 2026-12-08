@@ -21,11 +21,22 @@ from erp_production.models import (
     WorkOrder,
     WorkOrderOperation,
 )
+from erp_production.packages import (
+    validate_active_package_bom,
+    validate_package_item_metadata,
+    validate_package_route,
+)
 from erp_production.schemas import BomCreate, BomLineInput, BomUpdate, ItemCreate, ItemUpdate, StockMovementCreate
 
 
 def create_item(db: Session, data: ItemCreate) -> Item:
-    item = Item(**data.model_dump())
+    values = data.model_dump()
+    box_equivalent = validate_package_item_metadata(
+        db, item_id=None, item_type=values["item_type"], uom=values["uom"],
+        package_size=values["package_size"], package_box_item_id=values["package_box_item_id"],
+        minimum_stock=values["minimum_stock"],
+    )
+    item = Item(**values, box_equivalent=box_equivalent)
     db.add(item)
     try:
         db.flush()
@@ -40,7 +51,8 @@ def create_item(db: Session, data: ItemCreate) -> Item:
 
 def update_item(db: Session, item: Item, data: ItemUpdate) -> Item:
     values = data.model_dump(exclude_unset=True)
-    if any(value is None for value in values.values()):
+    package_fields = {"package_size", "package_box_item_id", "minimum_stock"}
+    if any(value is None for key, value in values.items() if key not in package_fields):
         raise HTTPException(status_code=422, detail="Ürün alanları null bırakılamaz.")
     if values.get("item_type") and values["item_type"] != "finished":
         if db.scalar(select(Bom.id).where(Bom.product_item_id == item.id).limit(1)):
@@ -61,6 +73,15 @@ def update_item(db: Session, item: Item, data: ItemUpdate) -> Item:
         )
         if active_component:
             raise HTTPException(status_code=409, detail="Aktif BOM'da kullanılan bileşen pasife alınamaz.")
+    package_user = db.scalar(select(Item.id).where(
+        Item.package_box_item_id == item.id,
+    ).limit(1))
+    if package_user:
+        next_type = values.get("item_type", item.item_type)
+        next_uom = values.get("uom", item.uom)
+        next_active = values.get("active", item.active)
+        if next_type != "semi" or str(next_uom).strip().casefold() != "adet" or not next_active:
+            raise HTTPException(status_code=409, detail="Paket SKU'larda kutu ailesi olarak kullanılan ürün aktif, adet birimli semi kalmalıdır.")
     normalized: dict[str, object] = {}
     for key, value in values.items():
         if isinstance(value, str):
@@ -68,10 +89,55 @@ def update_item(db: Session, item: Item, data: ItemUpdate) -> Item:
             if not value:
                 raise HTTPException(status_code=422, detail=f"{key} alanı boş bırakılamaz.")
         normalized[key] = value
-    for key, value in normalized.items():
-        setattr(item, key, value)
+    package_values = {
+        "package_size": normalized.get("package_size", item.package_size),
+        "package_box_item_id": normalized.get("package_box_item_id", item.package_box_item_id),
+        "minimum_stock": normalized.get("minimum_stock", item.minimum_stock),
+    }
+    package_structure_changed = any(
+        package_values[key] != getattr(item, key)
+        for key in ("package_size", "package_box_item_id")
+    )
+    if item.package_size is not None and package_values["package_size"] is None:
+        has_setup = db.scalar(select(RouteTemplate.id).where(
+            RouteTemplate.product_item_id == item.id, RouteTemplate.active.is_(True)
+        ).limit(1)) or db.scalar(select(Bom.id).where(
+            Bom.product_item_id == item.id, Bom.active.is_(True)
+        ).limit(1))
+        if has_setup:
+            raise HTTPException(status_code=409, detail="Etkin rota veya BOM kullanan paket SKU'nun paket metadata alanları kaldırılamaz.")
+    if package_structure_changed and db.scalar(select(WorkOrder.id).where(
+        WorkOrder.product_item_id == item.id
+    ).limit(1)):
+        raise HTTPException(status_code=409, detail="Paket boyutu veya kutu ailesi iş emri geçmişi oluştuktan sonra değiştirilemez.")
+    effective_type = normalized.get("item_type", item.item_type)
+    effective_uom = normalized.get("uom", item.uom)
+    box_equivalent = validate_package_item_metadata(
+        db, item_id=item.id, item_type=effective_type, uom=effective_uom,
+        package_size=package_values["package_size"],
+        package_box_item_id=package_values["package_box_item_id"],
+        minimum_stock=package_values["minimum_stock"],
+    )
+    normalized.update(package_values)
+    normalized["box_equivalent"] = box_equivalent
     try:
+        for key, value in normalized.items():
+            setattr(item, key, value)
+        active_routes = db.scalars(select(RouteTemplate).where(
+            RouteTemplate.product_item_id == item.id, RouteTemplate.active.is_(True)
+        ).options(joinedload(RouteTemplate.steps).joinedload(RouteTemplateStep.operation))).unique().all()
+        for route in active_routes:
+            validate_package_route(db, item, route.steps)
+        if item.package_size is not None:
+            active_boms = db.scalars(select(Bom).where(
+                Bom.product_item_id == item.id, Bom.active.is_(True)
+            )).all()
+            for bom in active_boms:
+                _validate_package_bom(db, bom)
         db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Ürün kodu başka bir kayıtta kullanılıyor.") from exc
@@ -80,6 +146,8 @@ def update_item(db: Session, item: Item, data: ItemUpdate) -> Item:
 
 
 def delete_item(db: Session, item: Item) -> None:
+    if db.scalar(select(Item.id).where(Item.package_box_item_id == item.id).limit(1)):
+        raise HTTPException(status_code=409, detail="Paket SKU'ların kutu ailesi olarak bağlı olan ürün silinemez.")
     has_bom_use = db.scalar(
         select(BomLine.id).where(BomLine.component_item_id == item.id).limit(1)
     ) or db.scalar(select(Bom.id).where(Bom.product_item_id == item.id).limit(1))
@@ -254,7 +322,28 @@ def _audit_removed_tree(db: Session, bom: Bom, line: BomLine, actor: str) -> lis
     return removed
 
 
+def _validate_package_bom(db: Session, bom: Bom) -> None:
+    try:
+        validate_active_package_bom(db, bom)
+    except HTTPException:
+        db.rollback()
+        raise
+
+
+def _validate_production_operation(db: Session, bom: Bom, line: BomLine, operation_seq: int | None) -> None:
+    producer_id = db.scalar(select(RouteTemplateStep.id).join(RouteTemplate).where(
+        RouteTemplate.product_item_id == bom.product_item_id,
+        RouteTemplate.active.is_(True),
+        RouteTemplateStep.seq == operation_seq,
+        RouteTemplateStep.step_type == "TRANSFORM",
+        RouteTemplateStep.output_item_id == line.component_item_id,
+    ))
+    if producer_id is None:
+        raise HTTPException(status_code=422, detail="Yarı mamul için etkin rotadaki üretim operasyonunu seçin.")
+
+
 def _activate_bom(db: Session, bom: Bom) -> None:
+    _validate_package_bom(db, bom)
     db.query(Bom).filter(
         Bom.product_item_id == bom.product_item_id,
         Bom.id != bom.id,
@@ -323,7 +412,7 @@ def update_bom(db: Session, bom: Bom, data: BomUpdate, actor: str = "system") ->
                                 parent_component_item_id=_parent_component_id(db, bom, line.parent_line_id))
                 continue
             if old_line.children and old_line.operation_seq != line_data.operation_seq:
-                raise HTTPException(status_code=422, detail="Alt bileşenleri olan satırın üretim operasyonu değiştirilemez.")
+                _validate_production_operation(db, bom, old_line, line_data.operation_seq)
             if (old_line.qty_per_unit != line_data.qty_per_unit
                     or old_line.operation_seq != line_data.operation_seq):
                 _audit_bom_line(db, bom, old_line.component_item_id, "UPDATE", old_line.qty_per_unit,
@@ -339,6 +428,8 @@ def update_bom(db: Session, bom: Bom, data: BomUpdate, actor: str = "system") ->
         _activate_bom(db, bom)
     elif values.get("active") is False:
         bom.active = False
+    elif bom.active:
+        _validate_package_bom(db, bom)
     try:
         db.commit()
     except IntegrityError as exc:
@@ -375,6 +466,8 @@ def add_bom_line(db: Session, bom: Bom, component_item_id: int, qty_per_unit: De
     db.flush()
     _audit_bom_line(db, bom, component_item_id, "ADD", None, qty_per_unit, actor,
                     parent_component_item_id=_parent_component_id(db, bom, parent_line_id))
+    if bom.active:
+        _validate_package_bom(db, bom)
     db.commit()
     return db.scalars(select(Bom).options(joinedload(Bom.product), joinedload(Bom.lines).joinedload(BomLine.component))
                       .where(Bom.id == bom.id)).unique().one()
@@ -385,7 +478,7 @@ def update_bom_line(db: Session, bom: Bom, line: BomLine, qty_per_unit: Decimal,
     data = BomLineInput(component_item_id=line.component_item_id, qty_per_unit=qty_per_unit,
                         operation_seq=operation_seq, parent_line_id=parent_line_id)
     if line.children and line.operation_seq != operation_seq:
-        raise HTTPException(status_code=422, detail="Alt bileşenleri olan satırın üretim operasyonu değiştirilemez.")
+        _validate_production_operation(db, bom, line, operation_seq)
     _validate_bom_items(db, bom.product_item_id, [data], bom=bom)
     duplicate = db.scalar(select(BomLine.id).where(
         BomLine.bom_id == bom.id, BomLine.parent_line_id.is_(parent_line_id),
@@ -399,6 +492,8 @@ def update_bom_line(db: Session, bom: Bom, line: BomLine, qty_per_unit: Decimal,
         line.qty_per_unit = qty_per_unit
         line.operation_seq = operation_seq
         line.parent_line_id = parent_line_id
+        if bom.active:
+            _validate_package_bom(db, bom)
         db.commit()
     return db.scalars(select(Bom).options(joinedload(Bom.product), joinedload(Bom.lines).joinedload(BomLine.component))
                       .where(Bom.id == bom.id)).unique().one()
@@ -413,6 +508,8 @@ def delete_bom_line(db: Session, bom: Bom, line: BomLine, actor: str) -> None:
     ).order_by(BomLine.position, BomLine.id)).all()
     for position, remaining in enumerate(siblings):
         remaining.position = position
+    if bom.active:
+        _validate_package_bom(db, bom)
     db.commit()
 
 

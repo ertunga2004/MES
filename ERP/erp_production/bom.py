@@ -57,7 +57,7 @@ def bom_route_warnings(
     for (seq, item_id), rows in produced_groups.items():
         actual = sum((row.effective_qty_per_unit for row in rows), start=Decimal("0"))
         step = by_seq.get(seq)
-        if step is None or step.output_item_id != item_id:
+        if step is None or step.step_type != "TRANSFORM" or step.output_item_id != item_id:
             item_code = rows[0].line.component.code
             append_group_warning(
                 rows, "unproduced", seq, None, actual,
@@ -208,6 +208,8 @@ def bom_explosion(lines: list[BomLine]) -> list[BomExplosionLine]:
             production_seq = line.operation_seq
         else:
             consumption_seq = line.operation_seq
+            if consumption_seq is None and parent is not None:
+                consumption_seq = parent.operation_seq
         result.append(BomExplosionLine(
             line=line,
             effective_qty_per_unit=effective_qty,

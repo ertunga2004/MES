@@ -237,6 +237,8 @@ def _route_read(route: RouteTemplate) -> RouteTemplateRead:
             "output_uom": step.output_item.uom,
             "input_qty": step.input_qty, "output_qty": step.output_qty,
             "input_qty_per_output": Decimal(step.input_qty) / Decimal(step.output_qty),
+            "package_size": step.operation.package_size,
+            "box_qty_per_package": step.operation.box_qty_per_package,
         } for step in sorted(route.steps, key=lambda row: row.seq)],
     )
 
@@ -249,11 +251,17 @@ def _bom_query():
 
 
 def _render_items(request: Request, db: Session, error: str | None = None, status_code: int = 200):
-    items = db.scalars(select(Item).options(joinedload(Item.stock_balance)).order_by(Item.code)).all()
+    items = db.scalars(select(Item).options(
+        joinedload(Item.stock_balance), joinedload(Item.package_box_item),
+    ).order_by(Item.code)).unique().all()
+    package_box_items = db.scalars(select(Item).where(
+        Item.active.is_(True), Item.item_type == "semi", func.lower(Item.uom) == "adet",
+    ).order_by(Item.code)).all()
     return templates.TemplateResponse(
         request=request,
         name="items.html",
-        context={"items": items, "csrf_token": csrf_token(request), "error": error},
+        context={"items": items, "package_box_items": package_box_items,
+                 "csrf_token": csrf_token(request), "error": error},
         status_code=status_code,
     )
 
@@ -1040,6 +1048,8 @@ def station_create_form(request: Request, code: str = Form(...), name: str = For
 
 @ui.post("/stations/{station_id}/operations")
 def station_operation_create_form(station_id: int, request: Request, name: str = Form(...),
+                                  package_size: str = Form(""),
+                                  box_qty_per_package: str = Form(""),
                                   submitted_csrf: str = Form(..., alias="csrf_token"),
                                   db: Session = Depends(get_db)):
     validate_csrf(request, submitted_csrf)
@@ -1047,7 +1057,10 @@ def station_operation_create_form(station_id: int, request: Request, name: str =
     if station is None:
         raise HTTPException(status_code=404, detail="İstasyon bulunamadı.")
     try:
-        create_station_operation(db, station, StationOperationCreate(name=name))
+        create_station_operation(db, station, StationOperationCreate(
+            name=name, package_size=package_size or None,
+            box_qty_per_package=box_qty_per_package or None,
+        ))
     except (HTTPException, ValidationError) as exc:
         error_status = exc.status_code if isinstance(exc, HTTPException) else 422
         return templates.TemplateResponse(request=request, name="stations.html",
@@ -1059,6 +1072,8 @@ def station_operation_create_form(station_id: int, request: Request, name: str =
 @ui.post("/stations/{station_id}/operations/{operation_id}/update")
 def station_operation_update_form(station_id: int, operation_id: int, request: Request,
                                   name: str = Form(...), active: bool = Form(False),
+                                  package_size: str = Form(""),
+                                  box_qty_per_package: str = Form(""),
                                   submitted_csrf: str = Form(..., alias="csrf_token"),
                                   db: Session = Depends(get_db)):
     validate_csrf(request, submitted_csrf)
@@ -1066,7 +1081,10 @@ def station_operation_update_form(station_id: int, operation_id: int, request: R
     if operation is None or operation.station_id != station_id:
         raise HTTPException(status_code=404, detail="İstasyona bağlı operasyon bulunamadı.")
     try:
-        update_station_operation(db, operation, StationOperationUpdate(name=name, active=active))
+        update_station_operation(db, operation, StationOperationUpdate(
+            name=name, active=active, package_size=package_size or None,
+            box_qty_per_package=box_qty_per_package or None,
+        ))
     except (HTTPException, ValidationError) as exc:
         error_status = exc.status_code if isinstance(exc, HTTPException) else 422
         return templates.TemplateResponse(request=request, name="stations.html",
@@ -1395,12 +1413,20 @@ def items_create_form(
     name: str = Form(...),
     uom: str = Form(...),
     item_type: str = Form(...),
+    package_size: str = Form(""),
+    package_box_item_id: str = Form(""),
+    minimum_stock: str = Form(""),
     submitted_csrf: str = Form(..., alias="csrf_token"),
     db: Session = Depends(get_db),
 ):
     validate_csrf(request, submitted_csrf)
     try:
-        create_item(db, ItemCreate(code=code, name=name, uom=uom, item_type=item_type))
+        create_item(db, ItemCreate(
+            code=code, name=name, uom=uom, item_type=item_type,
+            package_size=package_size or None,
+            package_box_item_id=package_box_item_id or None,
+            minimum_stock=minimum_stock or None,
+        ))
     except (HTTPException, ValidationError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return _render_items(request, db, str(message), 409)
@@ -1416,6 +1442,9 @@ def items_update_form(
     uom: str = Form(...),
     item_type: str = Form(...),
     active: bool = Form(False),
+    package_size: str = Form(""),
+    package_box_item_id: str = Form(""),
+    minimum_stock: str = Form(""),
     submitted_csrf: str = Form(..., alias="csrf_token"),
     db: Session = Depends(get_db),
 ):
@@ -1424,7 +1453,12 @@ def items_update_form(
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı.")
     try:
-        update_item(db, item, ItemUpdate(code=code, name=name, uom=uom, item_type=item_type, active=active))
+        update_item(db, item, ItemUpdate(
+            code=code, name=name, uom=uom, item_type=item_type, active=active,
+            package_size=package_size or None,
+            package_box_item_id=package_box_item_id or None,
+            minimum_stock=minimum_stock or None,
+        ))
     except (HTTPException, ValidationError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
         return _render_items(request, db, str(message), 409)

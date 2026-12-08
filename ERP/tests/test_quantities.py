@@ -33,8 +33,7 @@ def test_quantity_schemas_accept_decimal_comma_without_changing_positive_rule() 
     stock_move = StockMovementCreate(item_id=1, move_type="RECEIPT", quantity="2,5")
     route_step = RouteStepInput(
         seq=10,
-        station_id=1,
-        operation_name="Kesim",
+        operation_id=1,
         input_item_id=1,
         output_item_id=2,
         input_qty="2,5",

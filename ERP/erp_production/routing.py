@@ -14,8 +14,13 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from erp_production.bom import bom_explosion
 from erp_production.models import (
-    Item, MesOutbox, OperationScrap, RouteTemplate, RouteTemplateStep,
+    Bom, Item, MesOutbox, OperationScrap, RouteTemplate, RouteTemplateStep,
     Station, StationOperation, StockBalance, StockMove, WorkOrder, WorkOrderEvent, WorkOrderOperation,
+)
+from erp_production.packages import (
+    validate_package_bom,
+    validate_package_route,
+    validate_station_package_metadata,
 )
 from erp_production.schemas import (
     RouteTemplateCreate, StationCreate, StationOperationCreate, StationOperationUpdate, StationUpdate,
@@ -92,7 +97,11 @@ def create_station(db: Session, data: StationCreate) -> Station:
 
 
 def create_station_operation(db: Session, station: Station, data: StationOperationCreate) -> StationOperation:
-    row = StationOperation(station_id=station.id, name=data.name, active=True)
+    validate_station_package_metadata(station, data.package_size, data.box_qty_per_package)
+    row = StationOperation(
+        station_id=station.id, name=data.name, active=True,
+        package_size=data.package_size, box_qty_per_package=data.box_qty_per_package,
+    )
     db.add(row)
     try:
         db.commit()
@@ -104,8 +113,22 @@ def create_station_operation(db: Session, station: Station, data: StationOperati
 
 def update_station_operation(db: Session, row: StationOperation, data: StationOperationUpdate) -> StationOperation:
     values = data.model_dump(exclude_unset=True)
-    if any(value is None for value in values.values()):
+    package_fields = {"package_size", "box_qty_per_package"}
+    if any(value is None for key, value in values.items() if key not in package_fields):
         raise HTTPException(status_code=422, detail="Operasyon alanları null bırakılamaz.")
+    package_size = values.get("package_size", row.package_size)
+    boxes_per_package = values.get("box_qty_per_package", row.box_qty_per_package)
+    validate_station_package_metadata(row.station, package_size, boxes_per_package)
+    package_metadata_changed = (
+        package_size != row.package_size or boxes_per_package != row.box_qty_per_package
+    )
+    if package_metadata_changed and db.scalar(
+        select(RouteTemplateStep.id)
+        .join(RouteTemplate, RouteTemplate.id == RouteTemplateStep.route_template_id)
+        .where(RouteTemplateStep.operation_id == row.id, RouteTemplate.active.is_(True))
+        .limit(1)
+    ):
+        raise HTTPException(status_code=409, detail="Etkin rotada kullanılan paket operasyonunun boyut/oranı değiştirilemez; önce yeni rota sürümü oluşturun.")
     for key, value in values.items():
         setattr(row, key, value)
     try:
@@ -199,6 +222,19 @@ def validate_route(db: Session, product_item_id: int, steps: list) -> None:
         if index and step.input_item_id != previous_output_id:
             raise HTTPException(status_code=422, detail=f"{step.seq}. adımın girdisi önceki adımın çıktısıyla eşleşmelidir.")
         previous_output_id = step.output_item_id
+    validate_package_route(db, product, ordered)
+
+
+def _validate_active_package_bom_for_route(db: Session, template: RouteTemplate) -> None:
+    product = db.get(Item, template.product_item_id)
+    if product is None or product.package_size is None:
+        return
+    bom = db.scalar(select(Bom).where(
+        Bom.product_item_id == product.id,
+        Bom.active.is_(True),
+    ))
+    if bom is not None:
+        validate_package_bom(db, product, bom, template.steps)
 def create_route_template(db: Session, data: RouteTemplateCreate) -> RouteTemplate:
     validate_route(db, data.product_item_id, data.steps)
     template = RouteTemplate(
@@ -209,6 +245,7 @@ def create_route_template(db: Session, data: RouteTemplateCreate) -> RouteTempla
     try:
         db.flush()
         if data.active:
+            _validate_active_package_bom_for_route(db, template)
             db.query(RouteTemplate).filter(
                 RouteTemplate.product_item_id == template.product_item_id,
                 RouteTemplate.id != template.id,
@@ -216,6 +253,9 @@ def create_route_template(db: Session, data: RouteTemplateCreate) -> RouteTempla
             ).update({RouteTemplate.active: False}, synchronize_session=False)
             template.active = True
         db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Bu ürünün rota sürümü zaten kayıtlı.") from exc
@@ -224,6 +264,7 @@ def create_route_template(db: Session, data: RouteTemplateCreate) -> RouteTempla
 
 def activate_route_template(db: Session, template: RouteTemplate) -> RouteTemplate:
     validate_route(db, template.product_item_id, template.steps)
+    _validate_active_package_bom_for_route(db, template)
     db.query(RouteTemplate).filter(
         RouteTemplate.product_item_id == template.product_item_id,
         RouteTemplate.id != template.id,
@@ -290,6 +331,8 @@ def snapshot_operations(
             input_item_id=step.input_item_id, output_item_id=step.output_item_id,
             input_qty_per_output=step.input_qty_per_output, mes_job_id=mes_job_id,
             input_qty=step.input_qty, output_qty=step.output_qty,
+            package_size=step.operation.package_size,
+            box_qty_per_package=step.operation.box_qty_per_package,
             target_qty=target, status="PLANNED", mes_sync_status="PENDING", version=1,
         )
         db.add(operation)
@@ -310,6 +353,8 @@ def operation_read(operation: WorkOrderOperation) -> dict:
         "output_uom": operation.output_item.uom,
         "input_qty": operation.input_qty, "output_qty": operation.output_qty,
         "input_qty_per_output": Decimal(operation.input_qty) / Decimal(operation.output_qty),
+        "package_size": operation.package_size,
+        "box_qty_per_package": operation.box_qty_per_package,
         "target_qty": operation.target_qty, "completed_qty": operation.completed_qty,
         "good_qty": max(0, operation.completed_qty - operation.scrap_qty), "scrap_qty": operation.scrap_qty,
         "status": operation.status, "mes_sync_status": operation.mes_sync_status,

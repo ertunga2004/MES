@@ -134,6 +134,10 @@ class TelemetryJournal:
                             CREATE INDEX IF NOT EXISTS camera_link ON camera_records(
                                 json_extract(data, '$.item_id'), json_extract(data, '$.measure_id'), at
                             );
+                            CREATE TABLE IF NOT EXISTS conveyor_color_records (
+                                id INTEGER PRIMARY KEY, at TEXT NOT NULL, color TEXT NOT NULL
+                            );
+                            CREATE INDEX IF NOT EXISTS conveyor_color_time ON conveyor_color_records(at DESC, id DESC);
                             CREATE TABLE IF NOT EXISTS system_events (
                                 id INTEGER PRIMARY KEY, at TEXT NOT NULL, device TEXT NOT NULL,
                                 kind TEXT NOT NULL, message TEXT NOT NULL, level TEXT NOT NULL, code TEXT NOT NULL
@@ -143,6 +147,23 @@ class TelemetryJournal:
         with closing(sqlite3.connect(self.path, check_same_thread=False)) as conn, conn:
             conn.row_factory = sqlite3.Row
             yield conn
+
+    def save_conveyor_color(self, at, color):
+        stamp = local_stamp(at)
+        if stamp is not None:
+            with self.connection() as conn:
+                conn.execute('INSERT INTO conveyor_color_records (at, color) VALUES (?, ?)',
+                             (stamp.isoformat(timespec='milliseconds'), color))
+
+    def conveyor_colors(self, *, page, limit):
+        with self.connection() as conn:
+            conn.execute('BEGIN')
+            count = conn.execute('SELECT count(*) FROM conveyor_color_records').fetchone()[0]
+            pages = max(1, (count + limit - 1) // limit)
+            page = min(page, pages)
+            rows = conn.execute('SELECT at, color FROM conveyor_color_records ORDER BY at DESC, id DESC LIMIT ? OFFSET ?',
+                                (limit, (page - 1) * limit)).fetchall()
+        return {'items': [dict(row) for row in rows], 'page': page, 'pages': pages}
 
     def save_camera(self, row):
         if self.path is None:

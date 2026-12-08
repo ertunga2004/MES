@@ -48,9 +48,11 @@ def manual_coating_progress(state: dict[str, Any], *, cutting_enabled: bool = Fa
         tablet_run = state["cuttingWorkflow"].get("tabletRuns", {}).get(order_key, {})
         replacement_tapes = sum(TAPES_PER_BOX for box in tablet_run.get("boxes", [])
                                 if box.get("stage") == "rejected") if "bantlama" in station_orders else 0
-        available_boxes = max(0, min(target, cut_tapes // TAPES_PER_BOX) - completed)
+        box_target = station_orders.get("bantlama", {}).get("target_qty", target)
+        tape_target = station_orders.get("giyotin", {}).get("target_qty", target * TAPES_PER_BOX)
+        available_boxes = max(0, min(box_target, cut_tapes // TAPES_PER_BOX) - completed)
         progress["cutting"] = {
-            "target_tapes": target * TAPES_PER_BOX + replacement_tapes,
+            "target_tapes": tape_target + replacement_tapes,
             "cut_tapes": cut_tapes,
             "unpaired_tapes": cut_tapes % TAPES_PER_BOX,
             "available_boxes": available_boxes,

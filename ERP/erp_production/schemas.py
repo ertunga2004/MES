@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from erp_production.quantities import parse_quantity
 
 ItemType = Literal["raw", "semi", "finished"]
+PackageSize = Literal["P1", "P2", "P3"]
 MoveType = Literal["RECEIPT", "ISSUE", "ADJUSTMENT", "SCRAP"]
 
 
@@ -20,6 +21,9 @@ class ItemCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     uom: str = Field(min_length=1, max_length=16)
     item_type: ItemType
+    package_size: PackageSize | None = None
+    package_box_item_id: int | None = Field(default=None, gt=0)
+    minimum_stock: int | None = Field(default=None, ge=0)
 
     @field_validator("code", "name", "uom")
     @classmethod
@@ -29,6 +33,11 @@ class ItemCreate(BaseModel):
             raise ValueError("Bu alan boş bırakılamaz.")
         return value
 
+    @field_validator("package_size", mode="before")
+    @classmethod
+    def normalize_package_size(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
 
 class ItemUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=64)
@@ -36,6 +45,14 @@ class ItemUpdate(BaseModel):
     uom: str | None = Field(default=None, min_length=1, max_length=16)
     item_type: ItemType | None = None
     active: bool | None = None
+    package_size: PackageSize | None = None
+    package_box_item_id: int | None = Field(default=None, gt=0)
+    minimum_stock: int | None = Field(default=None, ge=0)
+
+    @field_validator("package_size", mode="before")
+    @classmethod
+    def normalize_package_size(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
 
 
 class ItemRead(BaseModel):
@@ -47,6 +64,10 @@ class ItemRead(BaseModel):
     uom: str
     item_type: ItemType
     active: bool
+    package_size: PackageSize | None = None
+    package_box_item_id: int | None = None
+    box_equivalent: int | None = None
+    minimum_stock: int | None = None
 
 
 class BomLineInput(BaseModel):
@@ -282,6 +303,8 @@ class StationUpdate(BaseModel):
 
 class StationOperationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    package_size: PackageSize | None = None
+    box_qty_per_package: int | None = Field(default=None, ge=1)
 
     @field_validator("name")
     @classmethod
@@ -291,10 +314,17 @@ class StationOperationCreate(BaseModel):
             raise ValueError("Operasyon adı boş bırakılamaz.")
         return value
 
+    @field_validator("package_size", mode="before")
+    @classmethod
+    def normalize_package_size(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
 
 class StationOperationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     active: bool | None = None
+    package_size: PackageSize | None = None
+    box_qty_per_package: int | None = Field(default=None, ge=1)
 
     @field_validator("name")
     @classmethod
@@ -304,9 +334,15 @@ class StationOperationUpdate(BaseModel):
             raise ValueError("Operasyon adı boş bırakılamaz.")
         return value
 
+    @field_validator("package_size", mode="before")
+    @classmethod
+    def normalize_package_size(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
     @model_validator(mode="after")
     def has_changes(self) -> "StationOperationUpdate":
-        if self.name is None and self.active is None:
+        if (self.name is None and self.active is None and self.package_size is None
+                and self.box_qty_per_package is None):
             raise ValueError("En az bir operasyon alanı gönderilmelidir.")
         return self
 
@@ -320,6 +356,8 @@ class StationOperationRead(BaseModel):
     station_name: str
     name: str
     active: bool
+    package_size: PackageSize | None = None
+    box_qty_per_package: int | None = None
 
 
 class StationRead(BaseModel):
@@ -408,6 +446,8 @@ class RouteStepRead(BaseModel):
     input_qty: Decimal
     output_qty: Decimal
     input_qty_per_output: Decimal
+    package_size: PackageSize | None = None
+    box_qty_per_package: int | None = None
 
 
 class RouteTemplateRead(BaseModel):
@@ -439,6 +479,8 @@ class WorkOrderOperationRead(BaseModel):
     input_qty: Decimal
     output_qty: Decimal
     input_qty_per_output: Decimal
+    package_size: PackageSize | None = None
+    box_qty_per_package: int | None = None
     target_qty: int
     completed_qty: int
     good_qty: int

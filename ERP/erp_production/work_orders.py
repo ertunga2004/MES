@@ -27,6 +27,7 @@ from erp_production.models import (
     WorkOrderEvent,
     WorkOrderOperation,
 )
+from erp_production.packages import validate_package_bom, validate_package_item_metadata
 from erp_production.schemas import (
     MaterialCheckRead,
     WorkOrderCancelRequest,
@@ -93,6 +94,18 @@ def _validate_references(db: Session, data: WorkOrderCreate) -> None:
             BomLine.operation_seq.not_in(route_seqs),
         ).limit(1)):
             raise HTTPException(status_code=422, detail="BOM içinde seçili rotada bulunmayan operasyon sırası var.")
+    if product is not None and product.package_size is not None:
+        if not product.active or not bom.active or route is None or not route.active:
+            raise HTTPException(status_code=422, detail="Paket SKU iş emri için aktif ürün, BOM ve tam rota gereklidir.")
+        validate_package_item_metadata(
+            db, item_id=product.id, item_type=product.item_type, uom=product.uom,
+            package_size=product.package_size, package_box_item_id=product.package_box_item_id,
+            minimum_stock=product.minimum_stock,
+        )
+        route_steps = db.scalars(select(RouteTemplateStep).where(
+            RouteTemplateStep.route_template_id == route.id
+        ).options(joinedload(RouteTemplateStep.operation).joinedload(StationOperation.station))).all()
+        validate_package_bom(db, product, bom, route_steps)
     if not data.route_template_id and (operation is None or not operation.active or station is None or not station.active):
         raise HTTPException(status_code=422, detail="Aktif operasyon ve bağlı istasyon bulunamadı.")
 

@@ -12,6 +12,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from mes_web import app as app_module
@@ -177,6 +178,53 @@ class ErpReleaseTests(unittest.TestCase):
 
 
 class ErpDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    def test_three_boxes_produce_one_package_and_one_erp_receipt_event(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        manager = OeeRuntimeStateManager(root / "runtime.json")
+        body = release_body()
+        catalog = {**CATALOG, "products": {
+            "KUTU-MAVI": {**CATALOG["products"]["KUTU-MAVI"], "boxes_per_package": 3},
+        }}
+        targets = (6, 3, 3, 1)
+        for operation, target in zip(body["operations"], targets):
+            operation["target_qty"] = target
+        self.assertEqual(manager.release_erp_route(body, catalog)[0], 200)
+        self.assertFalse(manager.release_erp_route(body, catalog)[2])
+        manager.start_work_order(ORDER)
+        state = manager.read_state()
+        order = state["workOrders"]["ordersById"][ORDER]
+        order_key = board_for_order(state, "giyotin")["erpOrder"]["key"]
+        shift = {"operator": "Test", "startedAt": int(time.time() * 1000)}
+
+        def action(station, name, **fields):
+            manager.edit_tablet_production(station, name, {"orderKey": order_key, **fields}, shift)
+
+        for station, target in zip(PILOT_STATIONS, targets):
+            self.assertEqual(station_progress(station, board_for_order(state, station), order)["target"], target)
+        action("giyotin", "cut", orderId=ORDER, color="blue", requestId="cuts",
+               count=6, length=100, lot="BANT-1", result="good", shield=True)
+        manager.receive_tablet_boxes({"orderKey": order_key, "reference": "DEPOT-1", "quantity": 3},
+                                     shift, workspace_shift=False)
+        for number in range(1, 4):
+            box = f"BOX-{number}"
+            action("bantlama", "start", box=box, color="blue")
+            for index in range(5):
+                action("bantlama", "step", activeBoxId=box, index=index, checked=True)
+            action("bantlama", "finish", activeBoxId=box, outcome="good")
+            action("konveyor", "manual-exit", box=box, observedColor="blue", reason="Test", delivered=True)
+            action("paketleme", "pack", box=box, size="B", count=1, label=box, weight=100, protected=True)
+            if number < 3:
+                with self.assertRaisesRegex(HTTPException, "tüm renk hedeflerini"):
+                    action("paketleme", "seal", confirmed=True)
+        action("paketleme", "seal", confirmed=True)
+        state = manager.read_state()
+        order = state["workOrders"]["ordersById"][ORDER]
+        self.assertEqual((order["status"], order["completedQty"]), ("completed", 1))
+        events = [json.loads(row["body"]) for row in state["erpIntegration"]["events"].values()]
+        packing_events = [event for event in events if event["mes_job_id"] == body["operations"][-1]["mes_job_id"]]
+        self.assertEqual([(event["event_type"], event["payload"]["completed_qty_total"])
+                          for event in packing_events], [("TARGET_REACHED", 1)])
+
     def test_hmac_matches_contract_example(self):
         body = (b'{"contract_version":"1","source_event_id":"sim-1","mes_job_id":null,"event_type":"STATION_STATE",'
                 b'"occurred_at_utc":"2026-11-28T10:15:30Z","payload":{"state":"online"}}')

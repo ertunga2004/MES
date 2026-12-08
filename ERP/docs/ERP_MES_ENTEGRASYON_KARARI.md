@@ -2,12 +2,12 @@
 
 **Amaç:** ERP ile MES’i ortak Wi-Fi/LAN üzerinde çalıştırmak; üretim sırasında internet veya ücretli bulut servisine ihtiyaç duymamak.  
 **MES inceleme kaynağı:** [`at-zeze/pre-sql-two-station`](https://github.com/ertunga2004/MES/tree/at-zeze/pre-sql-two-station), 29 Kasım 2026 tarihinde incelenen `9ba3aa1` commit'i.  
-**Durum:** Mimari karar ve önerilen pilot planıdır. Aşağıdaki `RELEASE_ROUTE` v3 akışı iki ekipçe onaylanıp uygulanana kadar mevcut/çalışır özellik değildir.
+**Durum:** Tek bilgisayarlı pilot, ERP v3 rota gönderimini ve MES’in imzalı olay teslimini kullanır. İzole yazılım doğrulamasında 30 adet P3 emri `APPLIED` ile onaylandı ve dört operasyonuyla MES kuyruğunda göründü.
 
 ## 1. Karar özeti
 
-- ERP ve MES aynı bilgisayarda çalışabilir; ayrı bilgisayarlarda da çalışabilir. Her iki durumda da aynı yerel ağa bağlanmaları yeterlidir. Operatör tabletleri tarayıcıyla ilgili uygulama sunucusuna bağlanır.
-- ERP ile MES arasındaki iş emri ve üretim bildirimi alışverişi yerel ağ üzerinden JSON tabanlı HTTP API ile yapılır. Sırların ve trafiğin korunması için saha kurulumunda HTTPS kullanılmalıdır.
+- ERP ve MES aynı bilgisayarda ayrı işlemler ve portlarla çalışır. Operatör tabletleri aynı Wi-Fi üzerinden MES ekranlarına bağlanır.
+- İş emri ve üretim olayları bilgisayar içinde loopback HTTP üzerinden JSON olarak iletilir. İleride uygulamalar ayrı bilgisayarlara taşınırsa iki yön için HTTPS kullanılır.
 - **FastAPI**, HTTP API sunmak için kullanılan Python framework'üdür. HTTP API ile FastAPI birbirinin alternatifi değildir; FastAPI ile HTTP endpoint'leri oluşturulur.
 - MQTT yerel cihazlar, ESP32/firmware telemetrisi ve cihaz komutları içindir. ERP ile MES arasındaki iş emri ve stok/üretim kayıtlarının ana entegrasyon yolu MQTT topic'i değildir.
 - ERP ve MES kendi veritabanı/runtime dosyalarının sahibidir. SQLite, workbook veya çalışma dosyaları ortak ağ klasöründe paylaşılmaz.
@@ -15,22 +15,22 @@
 
 ## 2. Bilgisayar ve ağ yerleşimi
 
-| Yerleşim | Sunucu bilgisayar(lar) | Diğer cihazlar |
+| Yön | Tam istek adresi | Gönderen uygulamanın ayarı |
 | --- | --- | --- |
-| Tek bilgisayarlı pilot | ERP ve MES farklı portlarda aynı bilgisayarda; her uygulamanın kendi verisi | Tablet/telefon tarayıcıyla aynı Wi-Fi üzerinden bağlanır |
-| İki bilgisayarlı kullanım | Bilgisayar A: ERP ve ERP SQLite; Bilgisayar B: MES, MES runtime ve MQTT/cihaz bağlantısı | Tablet/telefonlar ilgili sunucunun yerel IP/adresini açar |
+| ERP → MES iş emri | `POST http://127.0.0.1:18780/api/mes/work-orders/release-route` | ERP’de `ERP_MES_HTTP_BASE_URL=http://127.0.0.1:18780` |
+| MES → ERP üretim olayı | `POST http://127.0.0.1:8000/api/mes/events` | MES’te `MES_WEB_ERP_EVENTS_URL=http://127.0.0.1:8000/api/mes/events` |
 
-Mevcut ERP varsayılan portu `8000`, MES standart web portu `8080`'dir. MES'in tablet profilleri için ayrıca `18780` ana tablet, `18781` Bantlama, `18782` Paketleme, `18783` Giyotin, `18785` Konveyör, `18786` teknisyen, `18787` kalite ve `18788` malzeme portları belgelenmiştir. Gerçek kurulumda kullanılacak profil ve ERP/MES IP'leri sabitlenmeli veya DHCP rezervasyonu yapılmalıdır. Sunucular LAN'dan erişim için loopback dışına bind edilmelidir; güvenlik duvarında yalnız gerekli yerel ağ erişimine izin verilmelidir. İnternete port yönlendirme açılmamalıdır.
+Pilot, MES ana panelinin `18780` portunu kullanan tablet profiliyle çalışır. Operatör tabletlerinde `127.0.0.1` yerine ortak bilgisayarın yerel IP adresi kullanılır. İstasyon portları Bantlama `18781`, Paketleme `18782`, Giyotin `18783`, Konveyör `18785`, teknisyen `18786`, kalite `18787` ve malzeme `18788` olarak belgelenmiştir. Tablet erişimi gerekiyorsa ilgili MES ekranlarını yerel ağda dinletin ve güvenlik duvarında yalnız gerekli tablet erişimine izin verin.
 
-İki bilgisayar senaryosunda HTTPS sertifikası ve ERP→MES bağlantı adresi kurulup doğrulanmalıdır. Wi-Fi erişim noktasında istemciler arası iletişimi engelleyen client/AP isolation kapalı olmalı veya ERP, MES ve tabletler için yerel erişim kuralı tanımlanmalıdır. ERP ve MES aynı bilgisayardaysa bağlantı yerel loopback üzerinden kurulabilir; tablet erişimi için web sunucuları yine LAN'a açılır.
+Komut anahtarı, olay imza sırrı ve pilot katalog ayarları için [tek bilgisayarlı HTTP kurulumunu](ERP_HTTP_PILOT.md#yapılandırma) kullanın.
 
 ## 3. ERP → MES: tüm rotayı önceden yükleme
 
 ### Mevcut durum
 
-ERP sözleşmesinin mevcut v1/v2 tasarımı operasyon-bazlı komutları ve rota operasyonlarının ayrı `RELEASE` ile gönderilmesini tanımlar. İncelenen MES'te `POST /api/modules/{module_id}/work-orders/import` import endpoint'i vardır; istek `orders` ve `replace_existing` alır, ancak yanıtındaki `status: accepted` tek başına rotanın kalıcı kaydedildiğini kanıtlamaz. ERP'deki mevcut kodun v3 `RELEASE_ROUTE` desteklediği varsayılmamalıdır.
+ERP, v1/v2 operasyon komutlarının yanı sıra pilot için v3 `RELEASE_ROUTE` gönderimini destekler. İncelenen MES dalındaki `POST /api/modules/{module_id}/work-orders/import` genel iş emri içe aktarma ucudur. Pilot, rotanın kalıcı kaydını `APPLIED` ile onaylayan v3 komut ucunu kullanır.
 
-### Pilot önerisi — ekip onayı ve uygulama bekliyor
+### Tam rota pilotu
 
 MES tablet akışının iş başlamadan önce istasyon sipariş kimliklerini hazır beklemesi nedeniyle, pilot emrinde operasyonları sırayla serbest bırakmak yerine ana emir ve bütün rota istasyonlarını **tek bir `RELEASE_ROUTE` v3 komutuyla** MES'e önceden yükleyelim. Aynı pilot emrinde v2 sıra ile `RELEASE` ve v3 `RELEASE_ROUTE` birlikte kullanılmamalıdır.
 
@@ -78,7 +78,7 @@ ERP resmi stok ve WIP hareketlerinin sahibidir. MES fiziksel gerçekleşmeyi ve 
 2. ERP ve MES ekiplerinin `RELEASE_ROUTE` v3 endpoint/şemasını, idempotency ve `APPLIED/REJECTED` yanıtını ortak onaylaması.
 3. ERP tarafında v3 outbox/adapter ve MES tarafında tam rota import adaptörünü uygulamak; mevcut sürüm doğrulamasını güncellemek.
 4. MES kalıcı outbound event kuyruğu ile ERP HMAC event teslimini ve tekrar denemeyi uygulamak.
-5. Önce tek bilgisayarda bir kutuluk pilotu yürütmek; sonra iki bilgisayarlı aynı-LAN kurulumunu doğrulamak.
+5. Tek bilgisayarda `8000` ve `18780` portlarıyla bir kutuluk pilotu ve MES olay tesliminin kesinti sonrası toparlanmasını doğrulamak.
 6. Operatör/tablet bağlantısı, yedekleme ve geri yükleme adımlarını yazılı hale getirmek.
 
 ## 8. Pilot kabul koşulları
@@ -89,12 +89,12 @@ ERP resmi stok ve WIP hareketlerinin sahibidir. MES fiziksel gerçekleşmeyi ve 
 - Aynı MES olayı tekrar gönderildiğinde ERP ikinci kez stok hareketi oluşturmaz.
 - İnternet kesilince LAN üretimi sürer. ERP/MES uygulama erişimi geçici kesilirse MES olay kuyruğunda veri korunur ve erişim gelince teslim edilir.
 - Wi-Fi tamamen koparken MES'e ulaşmamış fiziksel üretim otomatik olarak ERP'de var sayılmaz; bağlantı geri gelince operatör/sorumlu sayaç mutabakatı yapar.
-- ERP ve MES ayrı bilgisayarlarda aynı Wi-Fi üzerinden çalışır; tabletler uygun ekranları açar ve sunucu portları yalnız gerekli LAN cihazlarına açıktır.
+- ERP ve MES aynı bilgisayarda loopback üzerinden haberleşir. Tablet kullanılıyorsa istasyon ekranları ortak bilgisayarın yerel IP adresinden açılır.
 - Paketleme hedef olayı ve mutabakat ERP ana emrini tamamlar; stok/WIP hareketleri izlenebilir ve tekrarsızdır.
 
 ## 9. Kaynaklar
 
 - [MES branch](https://github.com/ertunga2004/MES/tree/at-zeze/pre-sql-two-station)
 - [MES FERP JSON sözleşmesi](https://github.com/ertunga2004/MES/blob/at-zeze/pre-sql-two-station/docs/FERP_JSON_CONTRACT.md)
-- ERP sözleşmesi: [`erp-mes-contract.md`](erp-mes-contract.md)
-- ERP uygulama planı: [`erp-mes-uygulama-plani.md`](erp-mes-uygulama-plani.md)
+- [ERP sözleşmesi](erp-mes-contract.md)
+- [ERP uygulama planı](erp-mes-uygulama-plani.md)

@@ -16,6 +16,7 @@ from mes_web import app as app_module
 from mes_web.config import AppConfig
 from mes_web.mqtt_runtime import MqttIngestClient
 from mes_web.plant_projection import runtime_projection
+from mes_web.station_listeners import StationListeners
 from mes_web.store import DashboardStore
 from mes_web.telemetry_journal import CSV_HEADER, LOCAL_TIME, TelemetryJournal
 
@@ -64,6 +65,42 @@ class TelemetryJournalTests(unittest.TestCase):
         self.assertEqual(export.status_code, 200)
         entries = list(csv.reader(io.StringIO(export.content.decode('utf-8-sig')), delimiter=';'))
         self.assertEqual((len(entries), entries[1][5], entries[1][12]), (2, "'=1+2", 'Kod okunamadı'))
+
+    def test_conveyor_colors_are_persisted_from_mqtt_without_vision(self):
+        config = replace(self.config, vision_ingest_enabled=False)
+        store = DashboardStore(config)
+        ingest = MqttIngestClient(config, store)
+        lines = [
+            ('MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=1|FINAL=KIRMIZI', False),
+            ('MEGA|AUTO|QUEUE=ENQ|MEASURE_ID=1|ITEM_ID=3|COLOR=KIRMIZI', False),
+            ('MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=2|FINAL=BOS', False),
+            ('MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=3|FINAL=SARI', True),
+            ('MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=4|FINAL=MAVI', False),
+            ('MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=5|FINAL=BELIRSIZ', False),
+        ]
+        with patch('mes_web.mqtt_runtime.utc_now_text', return_value='2026-12-07T21:34:56.000+00:00'):
+            for line, retained in lines:
+                ingest._on_message(None, None, SimpleNamespace(topic=config.topics['logs'], payload=line, retain=retained))
+
+        restarted = DashboardStore(config)
+        with patch.multiple(app_module, config=config, store=restarted):
+            app = StationListeners(app_module.create_app())
+            path = '/api/workspace/conveyor-colors'
+            client = TestClient(app, base_url='http://127.0.0.1:18780')
+            self.addCleanup(client.close)
+            page = client.get(path, params={'limit': 2})
+            self.assertEqual(page.status_code, 200)
+            self.assertEqual(page.json(), {'items': [
+                {'at': '2026-12-08T00:34:56.000+03:00', 'color': 'uncertain'},
+                {'at': '2026-12-08T00:34:56.000+03:00', 'color': 'blue'},
+            ], 'page': 1, 'pages': 2})
+            second = client.get(path, params={'page': 2, 'limit': 2}).json()
+            self.assertEqual([row['color'] for row in second['items']], ['red'])
+            self.assertIn('data-workspace-content', client.get('/?tab=conveyor-colors').text)
+            self.assertEqual(client.get(self.camera).json()['items'], [])
+            tablet = TestClient(app, base_url='http://127.0.0.1:18785')
+            self.addCleanup(tablet.close)
+            self.assertEqual(tablet.get(path).status_code, 403)
 
     def test_system_connection_events_record_loss_and_recovery_once(self):
         now = datetime(2026, 11, 27, 13, tzinfo=timezone.utc)

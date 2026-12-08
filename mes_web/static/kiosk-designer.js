@@ -1,5 +1,5 @@
 import { kioskRequest } from "./kiosk-request.js?v=2";
-import { showWorkspaceNavigation } from "./workspace-navigation.mjs?v=3";
+import { showWorkspaceNavigation } from "./workspace-navigation.mjs?v=4";
 
 const form = document.getElementById("design-form");
 const fields = form.elements;

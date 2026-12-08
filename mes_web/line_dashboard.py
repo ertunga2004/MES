@@ -40,7 +40,8 @@ def station_progress(station, board, order):
     elif station == 'konveyor':
         done = sum(box['stage'] in {'exited', 'packed'} for box in boxes)
     else:
-        done = sum(box['stage'] == 'packed' for box in boxes)
+        box_target = order['stationOrders'].get('bantlama', {}).get('target_qty', target)
+        done = sum(box['stage'] == 'packed' for box in boxes) // (box_target // target)
     return {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target, 'completed': done,
             'remaining': max(0, target - done), 'unit': order['stationOrders'][station]['unit']}
 

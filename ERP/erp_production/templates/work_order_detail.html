@@ -30,6 +30,30 @@
   </header>
   {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 
+  {% if route_release_note %}
+  <section class="page-section">
+    <h2>MES'e tam rota bırakma</h2>
+    <button type="button" disabled aria-describedby="route-release-note">MES'e RELEASE_ROUTE gönder</button>
+    <p id="route-release-note" class="muted">{{ route_release_note }}</p>
+  </section>
+  {% elif order.status == 'PLANNED' and (operations|length == 1 and operations[0].route_template_step_id is none or pilot_route_candidate) %}
+  <section class="page-section">
+    <h2>{% if pilot_route_candidate %}MES'e tam rota bırakma{% else %}MES'e bırakma{% endif %}</h2>
+    {% set latest_outbox = outbox_rows[0] if outbox_rows else none %}
+    {% if latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status == 'FAILED' and not latest_outbox.result %}
+    <p class="alert alert-warning">Sonucun belirsiz olduğu denemeyi aynı request_id ile sürdürün: <code>{{ latest_outbox.request_id }}</code></p>
+    {% elif latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status in ['PENDING', 'IN_FLIGHT', 'ACCEPTED'] %}
+    <p>{{ status_badge(latest_outbox.status, 'MES sonucu bekleniyor: ' ~ latest_outbox.status) }} · {{ latest_outbox.request_id }}</p>
+    {% else %}
+    <p>Üretim emri PLANNED durumunda kalır; RELEASE yalnızca MES'te işi çalıştırılabilir yapar, fiziksel çevrim izni vermez.</p>
+    <form method="post" action="/work-orders/{{ order.id }}/release">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
+      <button type="submit">{% if pilot_route_candidate %}MES'e RELEASE_ROUTE gönder{% else %}MES'e RELEASE gönder{% endif %}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <dl class="detail-grid">
     <div><dt>Durum</dt><dd>{{ status_badge(order.status) }}</dd></div>
     <div><dt>Hedef / tamamlanan</dt><dd class="numeric">{{ order.target_qty|round|int }} / {{ order.completed_qty|round|int }}</dd></div>
@@ -99,24 +123,6 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
       <div class="form-grid"><div class="field"><label for="plan_reason">Planlama gerekçesi</label><input id="plan_reason" name="reason" value="Planlandı" maxlength="500" required></div><button type="submit">Planlamaya al</button></div>
     </form>
-  </section>
-  {% endif %}
-
-  {% if order.status == 'PLANNED' and (operations|length == 1 and operations[0].route_template_step_id is none or pilot_route_candidate) %}
-  <section class="page-section">
-    <h2>{% if pilot_route_candidate %}MES'e tam rota bırakma{% else %}MES'e bırakma{% endif %}</h2>
-    {% set latest_outbox = outbox_rows[0] if outbox_rows else none %}
-    {% if latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status == 'FAILED' and not latest_outbox.result %}
-    <p class="alert alert-warning">Sonucun belirsiz olduğu denemeyi aynı request_id ile sürdürün: <code>{{ latest_outbox.request_id }}</code></p>
-    {% elif latest_outbox and latest_outbox.command in ['RELEASE', 'RELEASE_ROUTE'] and latest_outbox.status in ['PENDING', 'IN_FLIGHT', 'ACCEPTED'] %}
-    <p>{{ status_badge(latest_outbox.status, 'MES sonucu bekleniyor: ' ~ latest_outbox.status) }} · {{ latest_outbox.request_id }}</p>
-    {% else %}
-    <p>Üretim emri PLANNED durumunda kalır; RELEASE yalnızca MES'te işi çalıştırılabilir yapar, fiziksel çevrim izni vermez.</p>
-    <form method="post" action="/work-orders/{{ order.id }}/release">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected_version" value="{{ order.version }}">
-      <button type="submit">{% if pilot_route_candidate %}MES'e RELEASE_ROUTE gönder{% else %}MES'e RELEASE gönder{% endif %}</button>
-    </form>
-    {% endif %}
   </section>
   {% endif %}
 

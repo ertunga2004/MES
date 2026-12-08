@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from sqlalchemy.engine import URL
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 load_dotenv(PROJECT_ROOT / ".env")
 
 
@@ -65,11 +66,17 @@ class Settings:
         ):
             raise RuntimeError("ERP_MES_PILOT_CATALOG_PATH iş merkezlerini ve pilot ürünlerini içermelidir.")
         for product in catalog["products"].values():
+            empty_box_item_code = product.get("empty_box_item_code") if isinstance(product, dict) else None
             if (not isinstance(product, dict) or not isinstance(product.get("outputs"), dict)
-                    or not isinstance(product.get("empty_box_item_code"), str)
-                    or not product["empty_box_item_code"]
-                    or product.get("color") not in ("blue", "red", "yellow")):
-                raise RuntimeError("Pilot ürünü için renk, boş kutu kodu ve istasyon çıktıları gereklidir.")
+                    or product.get("color") not in ("blue", "red", "yellow")
+                    or (empty_box_item_code is not None
+                        and (not isinstance(empty_box_item_code, str) or not empty_box_item_code))):
+                raise RuntimeError("Pilot ürünü için renk ve istasyon çıktıları; eski kutu rotasında ayrıca boş kutu kodu gereklidir.")
+            boxes = product.get("boxes_per_package", 1)
+            packing_items = product.get("packaging_material_item_codes", [])
+            if (type(boxes) is not int or boxes not in (1, 2, 3) or not isinstance(packing_items, list)
+                    or any(not isinstance(code, str) or not code.strip() for code in packing_items)):
+                raise RuntimeError("Pilot paket oranı ve ambalaj kalemi kodları geçersiz.")
         return catalog
 
     @property
@@ -142,8 +149,10 @@ class Settings:
             from urllib.parse import urlparse
 
             parsed = urlparse(self.mes_http_base_url)
-            if parsed.scheme != "https" or not parsed.netloc:
-                raise RuntimeError("HTTP gateway için ERP_MES_HTTP_BASE_URL HTTPS adresi olmalıdır.")
+            is_local_http = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+            if (not parsed.hostname or parsed.username is not None or parsed.password is not None
+                    or parsed.query or parsed.fragment or not (parsed.scheme == "https" or is_local_http)):
+                raise RuntimeError("ERP_MES_HTTP_BASE_URL için yerel HTTP veya HTTPS adresi girilmelidir.")
             if not self.mes_http_token:
                 raise RuntimeError("HTTP gateway için ERP_MES_HTTP_TOKEN yapılandırılmalıdır.")
             for path in (self.mes_release_path, self.mes_release_route_path, self.mes_pause_path,

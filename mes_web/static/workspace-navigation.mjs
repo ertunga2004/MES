@@ -1,6 +1,7 @@
 const entries = [
   ['line', 'Hat Durumu', '/'],
   ['work-orders', 'İş Emirleri', '/?tab=work-orders'],
+  ['conveyor-colors', 'Kamera Kayıtları', '/?tab=conveyor-colors'],
   ['digital-twin', 'Dijital İkiz', '/?tab=digital-twin&twin=live&detail=1'],
   ['anylogic', 'AnyLogic', '/?tab=anylogic&source=anylogic&detail=1'],
   ['designer', 'Kiosk Tasarla', '/kiosk-tasarla'],

@@ -75,20 +75,22 @@ def operation_sequence(state, order_id, station):
 
 def tablet_view(order, progress, route, run, station):
     color = order["productColor"]
+    box_target = route.get("bantlama", {}).get("target_qty", progress["target_qty"])
+    station_order = route[station]
     goals = dict.fromkeys(COLORS, 0)
     cut = dict.fromkeys(COLORS, 0)
     if color in COLORS:
-        goals[color] = progress["cutting"]["target_tapes"] // TAPES_PER_BOX if station == "giyotin" else progress["target_qty"]
+        goals[color] = progress["cutting"]["target_tapes"] // TAPES_PER_BOX if station == "giyotin" else box_target
         cut[color] = progress["cutting"]["cut_tapes"]
     box = run["activeBox"]
-    station_order = route[station]
     available = max(0, (sum(cut.values()) - sum(run["used"].values())) // TAPES_PER_BOX)
     packed = dict.fromkeys(COLORS, 0)
     for row in run["boxes"]:
         if row["stage"] == "packed":
             packed[row["color"]] += 1
     return {
-        "orders": [{"id": order["orderId"], "customer": order["stockName"], "qty": order["quantity"]}],
+        "orders": [{"id": order["orderId"], "customer": order["stockName"],
+                    "qty": box_target if station == "paketleme" else order["quantity"]}],
         "erpOrder": {
             "key": progress["order_key"], "stationOrderId": station_order["station_order_id"],
             "color": color, "open": progress["cutting"]["order_open"] and color in COLORS,
@@ -106,9 +108,9 @@ def tablet_view(order, progress, route, run, station):
         "erpDelivery": (run.get("erpDelivery") or {"status": "unknown", "exportId": run["erpClosure"]["export_id"]})
         if run.get("erpClosure") else None,
         "wip": [
-            {"name": "Bantlamaya hazır", "occupied": available, "capacity": order["quantity"]},
+            {"name": "Bantlamaya hazır", "occupied": available, "capacity": box_target},
             {"name": "Konveyöre hazır", "occupied": sum(row["stage"] == "handoff" for row in run["boxes"]),
-             "capacity": order["quantity"]},
+             "capacity": box_target},
         ],
     }
 
@@ -446,9 +448,14 @@ def record_tablet_action(state, station, action, fields, shift, finalize_order):
         if action == "seal":
             packed = [box for box in run["boxes"] if box["stage"] == "packed"]
             stamp = datetime.now(timezone.utc).isoformat()
-            for box in packed:
-                box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp,
-                                                   measure_id=box.get("measurement", ""), color_code=box["color"])
+            boxes_per_package = route["bantlama"]["target_qty"] // route["paketleme"]["target_qty"]
+            for index in range(0, len(packed), boxes_per_package):
+                package = packed[index:index + boxes_per_package]
+                box = package[0]
+                fields = {"measure_id": box.get("measurement", ""), "color_code": box["color"]}
+                if boxes_per_package > 1:
+                    fields["notes"] = "Kutu kimlikleri: " + ", ".join(row["id"] for row in package)
+                box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp, **fields)
             finalize_order(state, order, run, packed, stamp)
     run["revision"] += 1
     return message, True

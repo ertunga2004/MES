@@ -936,7 +936,7 @@ def create_app() -> FastAPI:
             return workspace.monitor_page(request)
         if tab == "designer":
             return workspace.designer_redirect(request)
-        if tab in {"", "line", "work-orders", "stations", "parameters", "history", "management"}:
+        if tab in {"", "line", "work-orders", "conveyor-colors", "stations", "parameters", "history", "management"}:
             return workspace.html('hat-paneli.html', {})
         return FileResponse(
             static_dir / "index.html",
@@ -1139,6 +1139,14 @@ def create_app() -> FastAPI:
         except (sqlite3.Error, OSError) as exc:
             raise HTTPException(503, 'Kamera kayıt deposuna ulaşılamıyor.') from exc
         return JSONResponse({**data, 'ingest_enabled': config.vision_ingest_enabled}, headers={'Cache-Control': 'no-store'})
+
+    @app.get('/api/workspace/conveyor-colors')
+    def conveyor_colors(page: int = Query(1, ge=1), limit: int = Query(50, ge=1, le=100)):
+        try:
+            data = store.conveyor_journal.conveyor_colors(page=page, limit=limit)
+        except (sqlite3.Error, OSError) as exc:
+            raise HTTPException(503, 'Konveyör renk kayıtlarına ulaşılamıyor.') from exc
+        return JSONResponse(data, headers={'Cache-Control': 'no-store'})
 
     @app.get('/api/modules/{module_id}/camera-records/export')
     def export_camera_records(module_id: str, request: Request):

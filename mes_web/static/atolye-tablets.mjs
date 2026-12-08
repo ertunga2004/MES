@@ -153,7 +153,7 @@ const giyotinModes = {
   awaiting_permit: 'Cihaz onayı bekleniyor.',
   permitted: 'İzin verildi · Fiziksel butonları kullanın.',
   running: 'Çevrim sürüyor.',
-  awaiting_event: 'Çevrim kaydı veya güncel cihaz durumu bekleniyor.',
+  awaiting_event: 'Sonraki izin için çevrim kaydı veya güncel cihaz durumu bekleniyor.',
   revoking: 'İzin kaldırma onayı bekleniyor.',
   review: 'Çevrim uzlaştırması gerekli.',
 };
@@ -168,8 +168,8 @@ function giyotinPermitStatus(state, readOnly) {
   if (!state.shift) return 'Önce Giyotin vardiyasını açın.';
   if (device.order.completed >= device.order.target) return 'İş emri hedefi tamamlandı.';
   if (device.canStart) return device.reason === 'permit_expired'
-    ? 'İzin süresi doldu. Yeni izin için İşe başla düğmesine basın.'
-    : 'Yeni çevrim izni için İşe başla düğmesine basın.';
+    ? 'Son çevrim izninin kapanışı doğrulanamadı. Devam etmek için İşe başla düğmesine basın.'
+    : 'İş emrinin kalan kesimlerini onaylamak için İşe başla düğmesine basın.';
   return giyotinModes[device.mode] || 'Bu iş emri için çevrim izni kullanılamıyor.';
 }
 
@@ -200,12 +200,14 @@ function giyotinOrderPanel(state, readOnly) {
       ...(review.canCredit ? [['completed', 'Tamamlandığı doğrulandı · Bir çevrim kaydet']] : []),
       ['no_credit', 'Kayıtlar doğrulandı · Sayaç değişmesin'],
     ])}</select></label>` + checkField('Fiziksel sonucu ve MES kaydını kontrol ettim', 'confirmed'), 'Uzlaştırmayı kaydet') : '';
-  const deviceActions = device?.canStop ? actionForm('giyotin-stop', '', 'Bekleyen izni kaldır', { disabled: state.giyotinLinkLost }) : '';
-  return `${panel('Kesim izni', `<p role="status" data-giyotin-status>${esc(giyotinPermitStatus(state, readOnly))}</p>${start}`, true)}
+  const stop = device?.canStop ? actionForm('giyotin-stop', '', 'Kesim izinlerini durdur', { disabled: state.giyotinLinkLost }) : '';
+  const remaining = device?.remainingPermits ? `<p class="tablet-muted">İş emri onayında kalan kesim ${esc(device.remainingPermits)}</p>` : '';
+  return `${panel('İş emri kesim izni', `<p role="status" data-giyotin-status>${esc(giyotinPermitStatus(state, readOnly))}</p>
+    ${remaining}<div class="tablet-actions">${start}${stop}</div>`, true)}
     ${panel('İş emirleri', `${reason ? `<p role="status" class="tablet-muted">${esc(reason)}</p>` : ''}
     ${pendingRows || blank('Bekleyen Giyotin iş emri yok.')}`, true)}
     ${panel('Tamamlanan iş emirleri', completedRows || blank('Henüz tamamlanan Giyotin iş emri yok.'), true)}
-    ${reviewForm || deviceActions ? details('Bekleyen cihaz işlemi', `${deviceActions}${reviewForm}`, 'giyotin-device-records') : ''}`;
+    ${reviewForm ? details('Bekleyen cihaz işlemi', reviewForm, 'giyotin-device-records') : ''}`;
 }
 
 function measurementOptions(measurements) {

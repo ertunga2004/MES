@@ -11,7 +11,7 @@
     <form method="post" action="/routes" id="route-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if edit_route %}<input type="hidden" name="edit_route_id" value="{{ edit_route.id }}">{% endif %}
       <div class="form-grid">
-        <div class="field"><label for="product_item_id">Mamul</label><select id="product_item_id" name="product_item_id" required>{% for product in products %}<option value="{{ product.id }}" {% if edit_route and product.id == edit_route.product_item_id %}selected{% endif %}>{{ product.code }} · {{ product.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="product_item_id">Mamul</label><select id="product_item_id" name="product_item_id" required>{% for product in products %}<option value="{{ product.id }}" data-package-size="{{ product.package_size or '' }}" data-box-item-id="{{ product.package_box_item_id or '' }}" {% if edit_route and product.id == edit_route.product_item_id %}selected{% endif %}>{{ product.code }} · {{ product.name }}</option>{% endfor %}</select></div>
         <div class="field"><label for="version">Sürüm</label><input id="version" name="version" type="number" min="1" value="{{ next_version if edit_route else 1 }}" {% if edit_route %}readonly{% endif %} required></div>
       </div>
       <div class="section-heading"><h3>Operasyon adımları</h3><button type="button" class="secondary" id="add-step" {% if not operations %}disabled{% endif %}>Adım ekle</button></div>
@@ -21,7 +21,7 @@
         <div id="route-steps" class="route-step-list">
           {% for form_step in form_steps %}<div class="route-step-row" data-step>
             <div class="route-step-order" data-label="Sıra"><strong data-number>{{ loop.index }}</strong><input type="hidden" name="seq" value="{{ loop.index * 10 }}" data-seq></div>
-            <div class="field route-step-cell" data-label="Operasyon"><label>Operasyon</label><select name="operation_id" data-operation required><option value="">Operasyon seçin</option>{% for operation in operations %}<option value="{{ operation.id }}" data-station-code="{{ operation.station.code }}" data-station-name="{{ operation.station.name }}" data-mes-key="{{ operation.station.mes_station_key }}" {% if form_step and form_step.operation_id == operation.id %}selected{% endif %}>{{ operation.name }} · {{ operation.station.code }}</option>{% endfor %}</select><span class="muted" data-station-label>{{ form_step.operation.station.name if form_step else 'İstasyon operasyondan belirlenir' }}</span></div>
+            <div class="field route-step-cell" data-label="Operasyon"><label>Operasyon</label><select name="operation_id" data-operation required><option value="">Operasyon seçin</option>{% for operation in operations %}<option value="{{ operation.id }}" data-station-code="{{ operation.station.code }}" data-station-name="{{ operation.station.name }}" data-mes-key="{{ operation.station.mes_station_key }}" data-package-size="{{ operation.package_size or '' }}" data-boxes-per-package="{{ operation.box_qty_per_package or '' }}" {% if form_step and form_step.operation_id == operation.id %}selected{% endif %}>{{ operation.name }} · {{ operation.station.code }}{% if operation.package_size %} · {{ operation.package_size }} / {{ operation.box_qty_per_package }} kutu{% endif %}</option>{% endfor %}</select><span class="muted" data-station-label>{{ form_step.operation.station.name if form_step else 'İstasyon operasyondan belirlenir' }}</span></div>
             <div class="field route-step-cell" data-label="İşlem türü"><label>İşlem türü</label><select name="step_type" data-type><option value="TRANSFORM" {% if not form_step or form_step.step_type == 'TRANSFORM' %}selected{% endif %}>Dönüştürme</option><option value="PASS_THROUGH" {% if form_step and form_step.step_type == 'PASS_THROUGH' %}selected{% endif %}>Aktarma</option></select></div>
             <div class="field route-step-cell route-step-item" data-label="Girdi"><label>Girdi kalemi</label><select name="input_item_id" data-input><option value="">Yok / ilk girdi dışarıdan</option>{% for item in items %}<option value="{{ item.id }}" data-uom="{{ item.uom }}" {% if form_step and form_step.input_item_id == item.id %}selected{% endif %}>{{ item.code }} · {{ item.name }}</option>{% endfor %}</select><input type="hidden" name="input_item_id" data-input-mirror disabled><label class="quantity-label">Miktar <span class="muted" data-input-uom>—</span></label><input name="input_qty" data-input-qty type="number" min="0.0001" step="any" value="{{ (form_step.input_qty if form_step else 1)|qty|replace(',', '.') }}" required></div>
             <div class="field route-step-cell route-step-item" data-label="Çıktı"><label>Çıktı kalemi</label><select name="output_item_id" data-output required>{% for item in items if item.item_type in ['semi', 'finished'] %}<option value="{{ item.id }}" data-uom="{{ item.uom }}" {% if form_step and form_step.output_item_id == item.id or not form_step and products and item.id == products[0].id %}selected{% endif %}>{{ item.code }} · {{ item.name }}{% if item.item_type == 'semi' %} (Yarı mamul){% else %} (Mamul){% endif %}</option>{% endfor %}</select><input type="hidden" name="output_item_id" data-output-mirror disabled><label class="quantity-label">Miktar <span class="muted" data-output-uom>—</span></label><input name="output_qty" data-output-qty type="number" min="0.0001" step="any" value="{{ (form_step.output_qty if form_step else 1)|qty|replace(',', '.') }}" required></div>
@@ -47,7 +47,7 @@
           {% for step in route.steps|sort(attribute='seq', reverse=true) %}<li class="route-timeline-step">
             <span class="route-timeline-marker">{{ step.seq }}</span>
             <div class="route-timeline-content"><strong>{{ step.operation.station.code }} · {{ step.operation.name }}</strong>
-              <p>{% if step.input_item %}{{ step.input_item.code }} · {{ step.input_qty|qty }} {{ step.input_item.uom }}{% else %}İlk girdi dışarıdan{% endif %} → {{ step.output_item.code }} · {{ step.output_qty|qty }} {{ step.output_item.uom }} <span class="muted">{{ step.output_item.name }}</span></p>
+              <p>{% if step.input_item %}{{ step.input_item.code }} · {{ step.input_qty|qty }} {{ step.input_item.uom }}{% else %}İlk girdi dışarıdan{% endif %} → {{ step.output_item.code }} · {{ step.output_qty|qty }} {{ step.output_item.uom }} <span class="muted">{{ step.output_item.name }}</span>{% if step.operation.package_size %}<span class="badge status-accent">{{ step.operation.package_size }} · {{ step.operation.box_qty_per_package }} kutu/paket</span>{% endif %}</p>
               {% if step.instructions %}<details><summary>Talimatı göster</summary><p>{{ step.instructions }}</p></details>{% endif %}
             </div>
           </li>{% else %}<li class="empty-state">Bu rota sürümünde adım yok.</li>{% endfor %}
@@ -75,6 +75,27 @@
       const selected = operation.selectedOptions[0];
       row.querySelector('[data-station-label]').textContent = selected?.dataset.stationName || 'İstasyon operasyondan belirlenir';
       if (/konveyor/i.test(`${selected?.dataset.stationCode || ''} ${selected?.dataset.mesKey || ''}`)) row.querySelector('[data-type]').value = 'PASS_THROUGH';
+      const packageBoxes = Number(selected?.dataset.boxesPerPackage || 0);
+      const inputQty = row.querySelector('[data-input-qty]');
+      const outputQty = row.querySelector('[data-output-qty]');
+      if (packageBoxes) {
+        row.dataset.packageSize = selected.dataset.packageSize;
+        inputQty.value = String(packageBoxes);
+        outputQty.value = '1';
+        inputQty.readOnly = true;
+        outputQty.readOnly = true;
+        if (i === rows.length - 1) {
+          const selectedProduct = product.selectedOptions[0];
+          if (selectedProduct?.dataset.packageSize === selected.dataset.packageSize) {
+            row.querySelector('[data-output]').value = product.value;
+            if (i > 0 && selectedProduct.dataset.boxItemId) rows[i - 1].querySelector('[data-output]').value = selectedProduct.dataset.boxItemId;
+          }
+        }
+      } else {
+        delete row.dataset.packageSize;
+        inputQty.readOnly = false;
+        outputQty.readOnly = false;
+      }
       const input = row.querySelector('[data-input]');
       const inputMirror = row.querySelector('[data-input-mirror]');
       if (i > 0) input.value = rows[i - 1].querySelector('[data-output]').value;
@@ -83,8 +104,6 @@
       inputMirror.value = input.value;
       const output = row.querySelector('[data-output]');
       const outputMirror = row.querySelector('[data-output-mirror]');
-      const inputQty = row.querySelector('[data-input-qty]');
-      const outputQty = row.querySelector('[data-output-qty]');
       if (row.querySelector('[data-type]').value === 'PASS_THROUGH') {
         output.value = input.value;
         outputQty.value = inputQty.value;

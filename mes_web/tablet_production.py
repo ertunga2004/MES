@@ -77,8 +77,9 @@ def tablet_view(order, progress, route, run, station):
     color = order["productColor"]
     goals = dict.fromkeys(COLORS, 0)
     cut = dict.fromkeys(COLORS, 0)
+    box_target = route.get("konveyor", route["bantlama"])["target_qty"]
     if color in COLORS:
-        goals[color] = progress["cutting"]["target_tapes"] // TAPES_PER_BOX if station == "giyotin" else progress["target_qty"]
+        goals[color] = progress["cutting"]["target_tapes"] // TAPES_PER_BOX if station == "giyotin" else box_target
         cut[color] = progress["cutting"]["cut_tapes"]
     box = run["activeBox"]
     station_order = route[station]
@@ -106,9 +107,9 @@ def tablet_view(order, progress, route, run, station):
         "erpDelivery": (run.get("erpDelivery") or {"status": "unknown", "exportId": run["erpClosure"]["export_id"]})
         if run.get("erpClosure") else None,
         "wip": [
-            {"name": "Bantlamaya hazır", "occupied": available, "capacity": order["quantity"]},
+            {"name": "Bantlamaya hazır", "occupied": available, "capacity": box_target},
             {"name": "Konveyöre hazır", "occupied": sum(row["stage"] == "handoff" for row in run["boxes"]),
-             "capacity": order["quantity"]},
+             "capacity": box_target},
         ],
     }
 
@@ -362,6 +363,11 @@ def reserve_cut_events(workflow, order_id, order_key, boxes):
     return allocated
 
 
+def boxes_per_package(order):
+    route = order["stationOrders"]
+    return route["konveyor"]["target_qty"] // route["paketleme"]["target_qty"]
+
+
 def record_tablet_action(state, station, action, fields, shift, finalize_order):
     workflow = state["cuttingWorkflow"]
     if station == "paketleme" and action == "seal" and isinstance(fields.get("orderKey"), str):
@@ -446,9 +452,12 @@ def record_tablet_action(state, station, action, fields, shift, finalize_order):
         if action == "seal":
             packed = [box for box in run["boxes"] if box["stage"] == "packed"]
             stamp = datetime.now(timezone.utc).isoformat()
-            for box in packed:
+            pack_size = boxes_per_package(order)
+            for index, box in enumerate(packed, 1):
                 box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp,
                                                    measure_id=box.get("measurement", ""), color_code=box["color"])
+                if pack_size > 1:
+                    box["packingEvent"]["package_credit"] = int(index % pack_size == 0)
             finalize_order(state, order, run, packed, stamp)
     run["revision"] += 1
     return message, True

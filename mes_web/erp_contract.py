@@ -94,12 +94,17 @@ def validate_release(body, catalog, *, allow_test_jobs=False):
     color = required_text(body, "product_color")
     unit = required_text(body, "unit")
     target = body.get("target_qty")
-    if type(target) is not int or not 0 < target * TAPES_PER_BOX < 2**53 or unit != "adet":
+    if type(target) is not int or target <= 0 or unit != "adet":
         raise RouteRejected("TARGET_INVALID", "The pilot requires a positive integer target in adet.", field="target_qty")
 
     product = catalog["products"].get(product_code)
     if not product or color not in COLORS or product.get("color") != color:
         raise RouteRejected("ITEM_UNKNOWN", "The product and color are not mapped.", product_code=product_code)
+    boxes = target * product.get("boxes_per_package", 1)
+    cut_target = boxes * TAPES_PER_BOX
+    if cut_target >= 2**53:
+        raise RouteRejected("TARGET_INVALID", "The pilot target exceeds the supported range.", field="target_qty")
+    targets = dict(zip(PILOT_STATIONS, (cut_target, boxes, boxes, target), strict=True))
     operations = body.get("operations")
     if not isinstance(operations, list) or len(operations) != len(PILOT_STATIONS):
         raise RouteRejected("VALIDATION_ERROR", "Provide the four pilot operations in order.", field="operations")
@@ -124,7 +129,7 @@ def validate_release(body, catalog, *, allow_test_jobs=False):
         if job_id.startswith("TEST-") and not allow_test_jobs:
             raise RouteRejected("TEST_JOB_ID_FORBIDDEN", "Test operation IDs require a test deployment.")
         used_ids.add(job_id)
-        station_target = target * TAPES_PER_BOX if station == "giyotin" else target
+        station_target = targets[station]
         if type(row.get("target_qty")) is not int or row["target_qty"] != station_target or row.get("unit") != unit:
             raise RouteRejected("TARGET_INVALID", "Operation target or unit does not match the pilot route.", station_code=station)
         step_type = "PASS_THROUGH" if station == "konveyor" else "TRANSFORM"
@@ -170,7 +175,7 @@ def queue_production(state):
         source_id = event["event_uid"]
         if len(source_id) > 128:
             source_id = "sha256:" + hashlib.sha256(source_id.encode("utf-8")).hexdigest()
-        quantity = event["quantity"]
+        quantity = event.get("package_credit", event["quantity"]) if station == "paketleme" else event["quantity"]
         if (operation is None or source_id in events or event["event_type_code"] not in PRODUCTION_EVENTS[station]
                 or type(quantity) is not int or quantity <= 0):
             continue

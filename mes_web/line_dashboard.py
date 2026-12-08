@@ -8,7 +8,7 @@ from .erp_contract import delivery_summary
 from .manual_coating import manual_coating_order_key
 from .station_access import LAN_TABLET_STATIONS, STATIONS, STATION_PORTS
 from .store import parse_iso_text
-from .tablet_production import has_packing_route, panel_activation_reason
+from .tablet_production import boxes_per_package, has_packing_route, panel_activation_reason
 
 
 LINE_STATIONS = {
@@ -40,7 +40,7 @@ def station_progress(station, board, order):
     elif station == 'konveyor':
         done = sum(box['stage'] in {'exited', 'packed'} for box in boxes)
     else:
-        done = sum(box['stage'] == 'packed' for box in boxes)
+        done = sum(box['stage'] == 'packed' for box in boxes) // boxes_per_package(order)
     return {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target, 'completed': done,
             'remaining': max(0, target - done), 'unit': order['stationOrders'][station]['unit']}
 
@@ -128,7 +128,7 @@ def line_snapshot(runtime, state, boards, equipment, url, giyotin, *, tablet_ipv
         good = order['completedQty']
         bad = None
         if has_packing_route(order):
-            good = sum(row['stage'] == 'packed' for row in boxes)
+            good = sum(row['stage'] == 'packed' for row in boxes) // boxes_per_package(order)
             bad = sum(row['stage'] == 'rejected' for row in boxes)
             view['remaining'] = max(0, view['target'] - good)
         return {**view, 'good': good, 'bad': bad, 'erp': delivery, 'activationReason': panel_activation_reason(order),

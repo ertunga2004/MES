@@ -114,7 +114,7 @@ function taping(state, view) {
       ${panel('Kutu bantlama', current)}
       ${panel('İş süresi', timeControls)}
       ${stepper}
-      ${details('İlerleme ve bekleme alanları', `${stats([['Sağlam bantlanan', `${good} / ${state.orders[0].qty}`],
+      ${details('İlerleme ve bekleme alanları', `${stats([['Sağlam bantlanan', `${good} / ${boxTarget(state)}`],
         ['Konveyör teslimi bekliyor', pending], ['Fire', scrap], ['Yeniden işlem', rework]])}
         <p class="tablet-muted">Renge göre hazır kutu</p>${stats(ready)}
         ${stats(state.wip.map(area => [area.name, `${area.occupied} / ${area.capacity}`]))}`, 'taping-progress')}
@@ -260,13 +260,18 @@ function conveyor(state) {
   </div>`;
 }
 
+function boxTarget(state) {
+  return Object.values(state.goals).reduce((total, quantity) => total + quantity, 0);
+}
+
 function packing(state) {
   const order = state.orders[0];
   const boxes = readyToPack(state);
   const packed = packedTotal(state);
+  const target = boxTarget(state);
   const stage = state.carton.stage;
   const stageLabel = { open: 'Açık', parked: 'Ayrıldı', sealed: 'Kapatıldı' }[stage];
-  const closingFields = state.erpOrder && packed === order.qty ? checkField('Koli kapanışını onaylıyorum', 'confirmed') : '';
+  const closingFields = state.erpOrder && packed === target ? checkField('Koli kapanışını onaylıyorum', 'confirmed') : '';
   const delivery = state.erpDelivery?.status;
   const transferMessages = {
     pending: 'ERP dosyası hazırlanıyor.', error: 'ERP dosyası yazılamadı.',
@@ -279,11 +284,11 @@ function packing(state) {
   const sealed = delivery ? `${blank(transferMessages[delivery])}${['pending', 'error'].includes(delivery)
     ? actionForm('retry-erp', '', 'ERP aktarımını tekrar dene') : ''}` : blank('Müşteri kolisi tamamlandı.');
   const cartonActions = stage === 'parked' ? `<p class="tablet-muted">${esc(state.carton.reason)}</p>${actionForm('resume', '', 'Paketlemeye devam et', { primary: true })}` :
-    stage === 'sealed' ? sealed : `<div class="tablet-actions">${actionForm('seal', closingFields, 'Koliyi tamamla', { primary: true, disabled: packed !== order.qty })}</div>
-      ${packed < order.qty ? actionForm('park', '<label>Eksik koli nedeni<input name="reason" maxlength="240" required></label>', 'Eksik koliyi ayır') : ''}`;
+    stage === 'sealed' ? sealed : `<div class="tablet-actions">${actionForm('seal', closingFields, 'Koliyi tamamla', { primary: true, disabled: packed !== target })}</div>
+      ${packed < target ? actionForm('park', '<label>Eksik koli nedeni<input name="reason" maxlength="240" required></label>', 'Eksik koliyi ayır') : ''}`;
   return `${workRef(state)}<div class="content-grid tablet-grid">
-    ${panel('Müşteri kolisi', `<div class="tablet-row"><div><strong>${esc(order.customer)}</strong><span class="tablet-muted">${packed} / ${order.qty} kutu</span></div>${pill(stageLabel, stage === 'sealed' ? 'green' : 'amber')}</div>
-      <progress class="tablet-progress" aria-label="Koli ilerlemesi" max="${order.qty}" value="${packed}"></progress>${cartonActions}`)}
+    ${panel('Müşteri kolisi', `<div class="tablet-row"><div><strong>${esc(order.customer)}</strong><span class="tablet-muted">${packed} / ${target} kutu</span></div>${pill(stageLabel, stage === 'sealed' ? 'green' : 'amber')}</div>
+      <progress class="tablet-progress" aria-label="Koli ilerlemesi" max="${target}" value="${packed}"></progress>${cartonActions}`)}
     ${panel('Paketlemeye hazır kutular', `<p class="tablet-muted">Çıkışı doğrulanan sağlam kutular.</p>${boxes.length && stage === 'open' ?
       actionForm('pack', `<div class="tablet-fields"><label>Koliye eklenecek kutu<select name="box" required>${boxOptions(boxes)}</select></label>
       ${field('Kutu boyutu', 'size')}${field('Sayılan kutu', 'count', 'number', 'min="1" max="1" value="1"')}
@@ -395,7 +400,7 @@ function publishedTemplate(state, view) {
     result: result || 'Sonuç bekleniyor', actions: 'İşlemler vardiya açıkken kullanılabilir.',
     downtime: state.faults ? `${state.faults.filter(item => item.status !== 'resolved').length} açık bildirim` : '',
     progress: state.protocol4?.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` :
-      order ? (state.packed ? `${packedTotal(state)} / ${order.qty} kutu` : `İş emri hedefi ${order.qty} adet`) : '',
+      order ? (state.packed ? `${packedTotal(state)} / ${boxTarget(state)} kutu` : `İş emri hedefi ${order.qty} adet`) : '',
   };
   const cards = design.cards.filter(card => card.visible
     && (!['timer', 'progress', 'result'].includes(card.kind) || features[card.kind]));

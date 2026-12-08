@@ -18,7 +18,8 @@ def manual_coating_progress(state: dict[str, Any], *, cutting_enabled: bool = Fa
         return None
 
     order_key = manual_coating_order_key(order)
-    target = order["quantity"]
+    station_orders = order.get("stationOrders", {})
+    target = station_orders.get("bantlama", {}).get("target_qty", order["quantity"])
     completed = sum(
         record["quantity"] for record in state["manualCoatingRecords"].values()
         if record["order_id"] == order_id and record["order_key"] == order_key
@@ -37,7 +38,6 @@ def manual_coating_progress(state: dict[str, Any], *, cutting_enabled: bool = Fa
         "awaiting_handoff": active and complete and order["productionQty"] == 0,
         "can_record": active and unit_supported and completed < target,
     }
-    station_orders = order.get("stationOrders", {})
     if "kaplama" in station_orders:
         progress["station_order"] = station_orders["kaplama"]
 
@@ -50,7 +50,7 @@ def manual_coating_progress(state: dict[str, Any], *, cutting_enabled: bool = Fa
                                 if box.get("stage") == "rejected") if "bantlama" in station_orders else 0
         available_boxes = max(0, min(target, cut_tapes // TAPES_PER_BOX) - completed)
         progress["cutting"] = {
-            "target_tapes": target * TAPES_PER_BOX + replacement_tapes,
+            "target_tapes": station_orders.get("giyotin", {}).get("target_qty", target * TAPES_PER_BOX) + replacement_tapes,
             "cut_tapes": cut_tapes,
             "unpaired_tapes": cut_tapes % TAPES_PER_BOX,
             "available_boxes": available_boxes,

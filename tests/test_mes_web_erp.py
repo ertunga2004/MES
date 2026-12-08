@@ -142,6 +142,75 @@ class ErpReleaseTests(unittest.TestCase):
                 if station == "giyotin":
                     self.assertEqual(board["giyotinOrders"]["pending"][0]["operationSeq"], operation["operation_seq"])
 
+    def test_three_box_packages_keep_all_four_recipe_targets_after_activation(self):
+        product = {"color": "yellow", "outputs": {**OUTPUTS, "paketleme": "PKT-B-SARI"},
+                   "boxes_per_package": 3}
+        catalog = {**CATALOG, "products": {"PKT-B-SARI": product}}
+        body = release_body()
+        body.update(product_code="PKT-B-SARI", product_color="yellow", target_qty=30)
+        targets = (180, 90, 90, 30)
+        for operation, target in zip(body["operations"], targets, strict=True):
+            operation.update(target_qty=target, output_item_code=product["outputs"][operation["station_code"]])
+
+        status, response, changed = self.manager.release_erp_route(body, catalog)
+        self.assertEqual((status, response["result"], changed), (200, "APPLIED", True), response)
+        self.manager.start_work_order(ORDER)
+        state = OeeRuntimeStateManager(self.path).read_state()
+        order = state["workOrders"]["ordersById"][ORDER]
+        self.assertEqual(order["quantity"], 30)
+        for operation, target in zip(body["operations"], targets, strict=True):
+            station = operation["station_code"]
+            board = board_for_order(state, station)
+            self.assertEqual(board["erpOrder"]["stationOrderId"], operation["mes_job_id"])
+            self.assertEqual(station_progress(station, board, order)["target"], target)
+        self.assertEqual(board_for_order(state, "paketleme")["goals"]["yellow"], 90)
+
+    def test_three_verified_boxes_emit_one_package_on_seal(self):
+        product = {"color": "blue", "outputs": OUTPUTS, "boxes_per_package": 3}
+        catalog = {**CATALOG, "products": {"KUTU-MAVI": product}}
+        body = release_body()
+        for op, target in zip(body["operations"], (6, 3, 3, 1), strict=True):
+            op["target_qty"] = target
+        status, response, _ = self.manager.release_erp_route(body, catalog)
+        self.assertEqual(status, 200, response)
+        self.manager.start_work_order(ORDER)
+        key = board_for_order(self.manager.read_state(), "giyotin")["erpOrder"]["key"]
+
+        def action(station, name, **fields):
+            return self.manager.edit_tablet_production(
+                station, name, {"orderKey": key, **fields}, {"operator": "Preview", "startedAt": 1}
+            )
+
+        action("giyotin", "cut", requestId="cut-6", orderId=ORDER, color="blue", count=6,
+               length=100, lot="TEST", result="good", shield=True)
+        self.manager.receive_tablet_boxes({"orderKey": key, "reference": "DEPOT-3", "quantity": 3},
+                                          {"operator": "Preview"}, workspace_shift=False)
+        for index in range(3):
+            box = f"BOX-{index}"
+            action("bantlama", "start", box=box, color="blue")
+            for step in range(5):
+                action("bantlama", "step", activeBoxId=box, index=step, checked=True)
+            action("bantlama", "finish", activeBoxId=box, outcome="good")
+            action("konveyor", "manual-exit", box=box, observedColor="blue", delivered=True, reason="Preview")
+            action("paketleme", "pack", box=box, size="P3", count=1, label=f"TEST-{index}", weight=80, protected=True)
+        action("paketleme", "seal", confirmed=True)
+        state = self.manager.read_state()
+        self.assertEqual(state["workOrders"]["ordersById"][ORDER]["status"], "completed")
+        closure = state["cuttingWorkflow"]["tabletRuns"][key]["erpClosure"]
+        self.assertEqual(closure["quality_summary"]["GOOD"], 1)
+        self.assertEqual(len(closure["station_flow"]), 1)
+        self.store.get_dashboard_snapshot.return_value = app_module.runtime_service.store.get_dashboard_snapshot(
+            app_module.config.module_id
+        )
+        panel = self.client.get("/api/workspace/line")
+        self.assertEqual(panel.status_code, 200, panel.text)
+        completed = next(row for row in panel.json()["completed"] if row["id"] == ORDER)
+        self.assertEqual((completed["good"], completed["target"]), (1, 1))
+        packages = [json.loads(row["body"]) for row in state["erpIntegration"]["events"].values()]
+        packages = [event for event in packages if event["mes_job_id"] == body["operations"][-1]["mes_job_id"]]
+        self.assertEqual([(event["event_type"], event["payload"]["completed_qty_total"]) for event in packages],
+                         [("TARGET_REACHED", 1)])
+
     def test_validation_and_access_reject_partial_routes_and_persist_definitive_rejections(self):
         body = release_body()
         self.assertEqual(self.client.post(RELEASE_ROUTE_PATH, json=body).status_code, 401)

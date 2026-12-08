@@ -5,9 +5,9 @@ Bir bilgisayarda sunucu olarak çalışan, aynı ağdaki diğer bilgisayarlardan
 ## Windows'ta başlatma
 
 1. Python 3.11 veya üzerini kurun.
-2. `start.ps1` dosyasını PowerShell'de çalıştırın. İlk çalıştırma sanal ortamı ve sabitlenmiş paketleri kurar, sonra `.env` dosyasını oluşturur. `requirements.txt` değişince gerekli paketleri günceller.
+2. `start.cmd` dosyasına çift tıklayın veya ERP klasöründe CMD'den `start.cmd` çalıştırın. İlk çalıştırma sanal ortamı ve sabitlenmiş paketleri kurar, sonra `.env` dosyasını oluşturur. `requirements.txt` değişince gerekli paketleri günceller.
 3. `.env` içindeki `ERP_SESSION_SECRET` ve `ERP_MES_EVENT_SECRET` değerlerini değiştirin. İkisi için de ayrı uzun sırlar üretin; örneğin `python -c "import secrets; print(secrets.token_urlsafe(48))"` komutunu iki kez çalıştırabilirsiniz.
-4. `start.ps1` dosyasını yeniden çalıştırın ve tarayıcıda <http://127.0.0.1:8000> adresini açın.
+4. `start.cmd` dosyasını yeniden çalıştırın. ERP istek almaya hazır olduğunda tarayıcı açılır. ERP zaten açıksa başlatıcı çalışan sunucuyu kullanır.
 
 ## Diğer bilgisayarlardan erişim
 

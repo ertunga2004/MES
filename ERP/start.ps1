@@ -1,3 +1,5 @@
+param([switch]$OpenBrowser)
+
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ProjectRoot
@@ -40,5 +42,52 @@ if (-not (Test-Path ".env")) {
     exit 1
 }
 
-& $VenvPython -m erp_production serve
+if (-not $OpenBrowser) {
+    & $VenvPython -m erp_production serve
+    exit $LASTEXITCODE
+}
+
+$BrowserUrl = & $VenvPython -c @'
+from erp_production.config import settings
+
+host = {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(settings.host, settings.host)
+address = f'[{host}]' if ':' in host else host
+print(f'http://{address}:{settings.port}')
+'@
+if ($LASTEXITCODE -ne 0 -or -not $BrowserUrl) {
+    throw "ERP adresi okunamadı. .env içindeki ERP_HOST ve ERP_PORT ayarlarını kontrol edin."
+}
+
+function Test-ErpReady {
+    try {
+        $Health = Invoke-RestMethod -Uri "$BrowserUrl/health" -TimeoutSec 1
+        return $Health.application -eq "erp-production" -and $Health.status -eq "ok"
+    } catch {
+        return $false
+    }
+}
+
+if (Test-ErpReady) {
+    Start-Process $BrowserUrl
+    exit 0
+}
+
+$Server = Start-Process -FilePath $VenvPython -ArgumentList "-m", "erp_production", "serve" -NoNewWindow -PassThru
+$Deadline = (Get-Date).AddSeconds(90)
+$OpenedBrowser = $false
+Write-Host "ERP'nin hazır olması bekleniyor..."
+while (-not $Server.HasExited -and (Get-Date) -lt $Deadline) {
+    if (Test-ErpReady) {
+        Start-Process $BrowserUrl
+        $OpenedBrowser = $true
+        break
+    }
+    Start-Sleep -Milliseconds 250
+}
+
+if (-not $OpenedBrowser -and -not $Server.HasExited) {
+    Write-Warning "ERP henüz hazır değil. Sunucu çıktısını bu pencerede kontrol edin."
+}
+$Server.WaitForExit()
+exit $Server.ExitCode
 

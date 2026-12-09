@@ -26,9 +26,10 @@ def uses_pilot_route(db, order):
         return True
     if len(order.operations) < 2 or order.product.code not in settings.mes_pilot_catalog.get("products", {}):
         return False
-    return db.scalar(select(MesOutbox.id).where(
+    legacy_releases = db.scalars(select(MesOutbox).where(
         MesOutbox.work_order_id == order.id, MesOutbox.command == "RELEASE",
-    ).limit(1)) is None
+    ))
+    return all((row.response_payload or {}).get("superseded_mock_release") is True for row in legacy_releases)
 
 
 def pilot_error(code, message):

@@ -23,6 +23,11 @@ def has_packing_route(order):
     return bool(order and TABLET_ACTIONS.keys() <= order.get("stationOrders", {}).keys())
 
 
+def boxes_per_package(order):
+    route = order["stationOrders"]
+    return route["bantlama"]["target_qty"] // route["paketleme"]["target_qty"]
+
+
 def can_start_tablet_order(order):
     return (order.get("status") == "queued" and order.get("productColor") in COLORS
             and order.get("unit", "").strip().casefold() in {"", "adet"} and order.get("quantity", 0) > 0
@@ -75,21 +80,22 @@ def operation_sequence(state, order_id, station):
 
 def tablet_view(order, progress, route, run, station):
     color = order["productColor"]
+    box_target = route.get("bantlama", {}).get("target_qty", progress["target_qty"])
+    station_order = route[station]
     goals = dict.fromkeys(COLORS, 0)
     cut = dict.fromkeys(COLORS, 0)
-    box_target = route.get("konveyor", route["bantlama"])["target_qty"]
     if color in COLORS:
         goals[color] = progress["cutting"]["target_tapes"] // TAPES_PER_BOX if station == "giyotin" else box_target
         cut[color] = progress["cutting"]["cut_tapes"]
     box = run["activeBox"]
-    station_order = route[station]
     available = max(0, (sum(cut.values()) - sum(run["used"].values())) // TAPES_PER_BOX)
     packed = dict.fromkeys(COLORS, 0)
     for row in run["boxes"]:
         if row["stage"] == "packed":
             packed[row["color"]] += 1
     return {
-        "orders": [{"id": order["orderId"], "customer": order["stockName"], "qty": order["quantity"]}],
+        "orders": [{"id": order["orderId"], "customer": order["stockName"],
+                    "qty": box_target if station == "paketleme" else order["quantity"]}],
         "erpOrder": {
             "key": progress["order_key"], "stationOrderId": station_order["station_order_id"],
             "color": color, "open": progress["cutting"]["order_open"] and color in COLORS,
@@ -133,6 +139,9 @@ def board_for_order(state, station):
         board["erpDelivery"] = {"status": {"pending": "http_pending", "error": "http_attention",
                                            "processed": "http_delivered"}[status]}
     if station == "konveyor":
+        board["sensorCount"] = len({
+            measurement_identity(row) for row in order_measurements(state, progress["order_key"])
+        })
         board["lineMeasurements"] = [
             {key: row[key] for key in ("item_id", "measure_id", "color")}
             for row in available_measurements(state, progress["order_key"], board["boxes"])
@@ -265,14 +274,23 @@ def box_measurements(state):
             for row in run["boxes"] if "lineMatch" in row)
 
 
+def order_measurements(state, order_key):
+    return (row for item in state["itemsById"].values() if (row := item.get("tabletMeasurement"))
+            and row["order_key"] == order_key)
+
+
+def measurement_identity(row):
+    return row["item_id"], row["measure_id"], row["recorded_at"]
+
+
 def available_measurements(state, order_key, boxes):
     waiting = [box["taping"]["at"] for box in boxes if box["stage"] == "handoff"]
     if not waiting:
         return []
-    claimed = {(row["item_id"], row["measure_id"], row["recorded_at"]) for row in box_measurements(state)}
-    return [row for item in state["itemsById"].values() if (row := item.get("tabletMeasurement"))
-            and row["order_key"] == order_key and row["at_ms"] >= min(waiting)
-            and (row["item_id"], row["measure_id"], row["recorded_at"]) not in claimed]
+    claimed = {measurement_identity(row) for row in box_measurements(state)}
+    since = min(waiting)
+    return [row for row in order_measurements(state, order_key)
+            if row["at_ms"] >= since and measurement_identity(row) not in claimed]
 
 
 def verify_exit(order, run, box, measurement):
@@ -363,11 +381,6 @@ def reserve_cut_events(workflow, order_id, order_key, boxes):
     return allocated
 
 
-def boxes_per_package(order):
-    route = order["stationOrders"]
-    return route["konveyor"]["target_qty"] // route["paketleme"]["target_qty"]
-
-
 def record_tablet_action(state, station, action, fields, shift, finalize_order):
     workflow = state["cuttingWorkflow"]
     if station == "paketleme" and action == "seal" and isinstance(fields.get("orderKey"), str):
@@ -452,12 +465,14 @@ def record_tablet_action(state, station, action, fields, shift, finalize_order):
         if action == "seal":
             packed = [box for box in run["boxes"] if box["stage"] == "packed"]
             stamp = datetime.now(timezone.utc).isoformat()
-            pack_size = boxes_per_package(order)
-            for index, box in enumerate(packed, 1):
-                box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp,
-                                                   measure_id=box.get("measurement", ""), color_code=box["color"])
-                if pack_size > 1:
-                    box["packingEvent"]["package_credit"] = int(index % pack_size == 0)
+            package_size = boxes_per_package(order)
+            for index in range(0, len(packed), package_size):
+                package = packed[index:index + package_size]
+                box = package[0]
+                fields = {"measure_id": box.get("measurement", ""), "color_code": box["color"]}
+                if package_size > 1:
+                    fields["notes"] = "Kutu kimlikleri: " + ", ".join(row["id"] for row in package)
+                box["packingEvent"] = station_event(order, station, "packing_closed", box, shift, stamp, **fields)
             finalize_order(state, order, run, packed, stamp)
     run["revision"] += 1
     return message, True

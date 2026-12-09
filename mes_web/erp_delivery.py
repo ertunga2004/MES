@@ -62,10 +62,10 @@ def validate_catalog(catalog):
         raise ValueError("The ERP catalog must map the four pilot work centers and at least one product.")
     for code, product in products.items():
         outputs = product.get("outputs") if isinstance(product, dict) else None
+        boxes_per_package = product.get("boxes_per_package", 1) if isinstance(product, dict) else None
         if (not isinstance(outputs, dict) or not isinstance(product.get("color"), str)
+                or type(boxes_per_package) is not int or boxes_per_package < 1
                 or product["color"] not in COLORS or set(outputs) != set(PILOT_STATIONS)
-                or type(product.get("boxes_per_package", 1)) is not int
-                or product.get("boxes_per_package", 1) not in (1, 2, 3)
                 or not all(isinstance(value, str) and value.strip() for value in outputs.values())
                 or outputs["konveyor"] != outputs["bantlama"] or outputs["paketleme"] != code):
             raise ValueError("The ERP catalog contains an invalid pilot product or operation output mapping.")

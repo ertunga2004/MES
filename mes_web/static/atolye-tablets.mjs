@@ -114,7 +114,7 @@ function taping(state, view) {
       ${panel('Kutu bantlama', current)}
       ${panel('İş süresi', timeControls)}
       ${stepper}
-      ${details('İlerleme ve bekleme alanları', `${stats([['Sağlam bantlanan', `${good} / ${boxTarget(state)}`],
+      ${details('İlerleme ve bekleme alanları', `${stats([['Sağlam bantlanan', `${good} / ${state.orders[0].qty}`],
         ['Konveyör teslimi bekliyor', pending], ['Fire', scrap], ['Yeniden işlem', rework]])}
         <p class="tablet-muted">Renge göre hazır kutu</p>${stats(ready)}
         ${stats(state.wip.map(area => [area.name, `${area.occupied} / ${area.capacity}`]))}`, 'taping-progress')}
@@ -153,7 +153,7 @@ const giyotinModes = {
   awaiting_permit: 'Cihaz onayı bekleniyor.',
   permitted: 'İzin verildi · Fiziksel butonları kullanın.',
   running: 'Çevrim sürüyor.',
-  awaiting_event: 'Çevrim kaydı veya güncel cihaz durumu bekleniyor.',
+  awaiting_event: 'Sonraki izin için çevrim kaydı veya güncel cihaz durumu bekleniyor.',
   revoking: 'İzin kaldırma onayı bekleniyor.',
   review: 'Çevrim uzlaştırması gerekli.',
 };
@@ -168,8 +168,8 @@ function giyotinPermitStatus(state, readOnly) {
   if (!state.shift) return 'Önce Giyotin vardiyasını açın.';
   if (device.order.completed >= device.order.target) return 'İş emri hedefi tamamlandı.';
   if (device.canStart) return device.reason === 'permit_expired'
-    ? 'İzin süresi doldu. Yeni izin için İşe başla düğmesine basın.'
-    : 'Yeni çevrim izni için İşe başla düğmesine basın.';
+    ? 'Son çevrim izninin kapanışı doğrulanamadı. Devam etmek için İşe başla düğmesine basın.'
+    : 'İş emrinin kalan kesimlerini onaylamak için İşe başla düğmesine basın.';
   return giyotinModes[device.mode] || 'Bu iş emri için çevrim izni kullanılamıyor.';
 }
 
@@ -200,12 +200,14 @@ function giyotinOrderPanel(state, readOnly) {
       ...(review.canCredit ? [['completed', 'Tamamlandığı doğrulandı · Bir çevrim kaydet']] : []),
       ['no_credit', 'Kayıtlar doğrulandı · Sayaç değişmesin'],
     ])}</select></label>` + checkField('Fiziksel sonucu ve MES kaydını kontrol ettim', 'confirmed'), 'Uzlaştırmayı kaydet') : '';
-  const deviceActions = device?.canStop ? actionForm('giyotin-stop', '', 'Bekleyen izni kaldır', { disabled: state.giyotinLinkLost }) : '';
-  return `${panel('Kesim izni', `<p role="status" data-giyotin-status>${esc(giyotinPermitStatus(state, readOnly))}</p>${start}`, true)}
+  const stop = device?.canStop ? actionForm('giyotin-stop', '', 'Kesim izinlerini durdur', { disabled: state.giyotinLinkLost }) : '';
+  const remaining = device?.remainingPermits ? `<p class="tablet-muted">İş emri onayında kalan kesim ${esc(device.remainingPermits)}</p>` : '';
+  return `${panel('İş emri kesim izni', `<p role="status" data-giyotin-status>${esc(giyotinPermitStatus(state, readOnly))}</p>
+    ${remaining}<div class="tablet-actions">${start}${stop}</div>`, true)}
     ${panel('İş emirleri', `${reason ? `<p role="status" class="tablet-muted">${esc(reason)}</p>` : ''}
     ${pendingRows || blank('Bekleyen Giyotin iş emri yok.')}`, true)}
     ${panel('Tamamlanan iş emirleri', completedRows || blank('Henüz tamamlanan Giyotin iş emri yok.'), true)}
-    ${reviewForm || deviceActions ? details('Bekleyen cihaz işlemi', `${deviceActions}${reviewForm}`, 'giyotin-device-records') : ''}`;
+    ${reviewForm ? details('Bekleyen cihaz işlemi', reviewForm, 'giyotin-device-records') : ''}`;
 }
 
 function measurementOptions(measurements) {
@@ -260,18 +262,13 @@ function conveyor(state) {
   </div>`;
 }
 
-function boxTarget(state) {
-  return Object.values(state.goals).reduce((total, quantity) => total + quantity, 0);
-}
-
 function packing(state) {
   const order = state.orders[0];
   const boxes = readyToPack(state);
   const packed = packedTotal(state);
-  const target = boxTarget(state);
   const stage = state.carton.stage;
   const stageLabel = { open: 'Açık', parked: 'Ayrıldı', sealed: 'Kapatıldı' }[stage];
-  const closingFields = state.erpOrder && packed === target ? checkField('Koli kapanışını onaylıyorum', 'confirmed') : '';
+  const closingFields = state.erpOrder && packed === order.qty ? checkField('Koli kapanışını onaylıyorum', 'confirmed') : '';
   const delivery = state.erpDelivery?.status;
   const transferMessages = {
     pending: 'ERP dosyası hazırlanıyor.', error: 'ERP dosyası yazılamadı.',
@@ -284,11 +281,11 @@ function packing(state) {
   const sealed = delivery ? `${blank(transferMessages[delivery])}${['pending', 'error'].includes(delivery)
     ? actionForm('retry-erp', '', 'ERP aktarımını tekrar dene') : ''}` : blank('Müşteri kolisi tamamlandı.');
   const cartonActions = stage === 'parked' ? `<p class="tablet-muted">${esc(state.carton.reason)}</p>${actionForm('resume', '', 'Paketlemeye devam et', { primary: true })}` :
-    stage === 'sealed' ? sealed : `<div class="tablet-actions">${actionForm('seal', closingFields, 'Koliyi tamamla', { primary: true, disabled: packed !== target })}</div>
-      ${packed < target ? actionForm('park', '<label>Eksik koli nedeni<input name="reason" maxlength="240" required></label>', 'Eksik koliyi ayır') : ''}`;
+    stage === 'sealed' ? sealed : `<div class="tablet-actions">${actionForm('seal', closingFields, 'Koliyi tamamla', { primary: true, disabled: packed !== order.qty })}</div>
+      ${packed < order.qty ? actionForm('park', '<label>Eksik koli nedeni<input name="reason" maxlength="240" required></label>', 'Eksik koliyi ayır') : ''}`;
   return `${workRef(state)}<div class="content-grid tablet-grid">
-    ${panel('Müşteri kolisi', `<div class="tablet-row"><div><strong>${esc(order.customer)}</strong><span class="tablet-muted">${packed} / ${target} kutu</span></div>${pill(stageLabel, stage === 'sealed' ? 'green' : 'amber')}</div>
-      <progress class="tablet-progress" aria-label="Koli ilerlemesi" max="${target}" value="${packed}"></progress>${cartonActions}`)}
+    ${panel('Müşteri kolisi', `<div class="tablet-row"><div><strong>${esc(order.customer)}</strong><span class="tablet-muted">${packed} / ${order.qty} kutu</span></div>${pill(stageLabel, stage === 'sealed' ? 'green' : 'amber')}</div>
+      <progress class="tablet-progress" aria-label="Koli ilerlemesi" max="${order.qty}" value="${packed}"></progress>${cartonActions}`)}
     ${panel('Paketlemeye hazır kutular', `<p class="tablet-muted">Çıkışı doğrulanan sağlam kutular.</p>${boxes.length && stage === 'open' ?
       actionForm('pack', `<div class="tablet-fields"><label>Koliye eklenecek kutu<select name="box" required>${boxOptions(boxes)}</select></label>
       ${field('Kutu boyutu', 'size')}${field('Sayılan kutu', 'count', 'number', 'min="1" max="1" value="1"')}
@@ -400,7 +397,7 @@ function publishedTemplate(state, view) {
     result: result || 'Sonuç bekleniyor', actions: 'İşlemler vardiya açıkken kullanılabilir.',
     downtime: state.faults ? `${state.faults.filter(item => item.status !== 'resolved').length} açık bildirim` : '',
     progress: state.protocol4?.order ? `${state.protocol4.order.completed} / ${state.protocol4.order.target} çevrim` :
-      order ? (state.packed ? `${packedTotal(state)} / ${boxTarget(state)} kutu` : `İş emri hedefi ${order.qty} adet`) : '',
+      order ? (state.packed ? `${packedTotal(state)} / ${order.qty} kutu` : `İş emri hedefi ${order.qty} adet`) : '',
   };
   const cards = design.cards.filter(card => card.visible
     && (!['timer', 'progress', 'result'].includes(card.kind) || features[card.kind]));
@@ -454,6 +451,10 @@ function orderStart(available) {
         <textarea name="reason" maxlength="240" rows="2"></textarea></label>`, 'İş emrini başlat', { primary: true })}`, true);
 }
 
+function conveyorSensorText(progress) {
+  return `Sensörün okuduğu ${progress.sensorCount} / ${progress.target} ${progress.unit}`;
+}
+
 function renderTabletStation(station, { readOnly, state, completed }) {
   const area = areas[station];
   const giyotin = station === 'giyotin';
@@ -471,7 +472,9 @@ function renderTabletStation(station, { readOnly, state, completed }) {
   return `<section class="tablet-station" data-current-station="${station}" aria-labelledby="tablet-station-title">
     <header class="tablet-station-heading"><h2 id="tablet-station-title">${step ? 'İstasyon işlemi' : area.title}</h2>
       ${progress ? `<p><strong>${esc(progress.id)}</strong> · ${esc(progress.name)}</p>
-        <p>Gerçekleşen ${esc(progress.completed)} / ${esc(progress.target)} ${esc(progress.unit)} · Kalan ${esc(progress.remaining)} ${esc(progress.unit)}</p>` : ''}
+        ${progress.sensorCount != null ? `<p role="status" aria-atomic="true" data-conveyor-sensor-count>${esc(conveyorSensorText(progress))}</p>
+          <p>Doğrulanan çıkış ${esc(progress.completed)} / ${esc(progress.target)} ${esc(progress.unit)}</p>` :
+          `<p>Gerçekleşen ${esc(progress.completed)} / ${esc(progress.target)} ${esc(progress.unit)} · Kalan ${esc(progress.remaining)} ${esc(progress.unit)}</p>`}` : ''}
       ${progress && state.erpOrder?.stationOrderId ? `<p class="tablet-muted">İstasyon emri ${esc(state.erpOrder.stationOrderId)}
         ${state.erpOrder.operationSeq == null ? '' : ` · Operasyon ${esc(state.erpOrder.operationSeq)}`}</p>` : ''}
       ${giyotin ? '' : step ? `<p class="subtitle" data-station-step>${esc(step.reason || step.label)}</p>` :
@@ -594,6 +597,13 @@ function mountWorkspace(root, mode, lockedStation) {
       const orderChanged = JSON.stringify(nextBoard?.erpOrder) !== JSON.stringify(stationState()?.erpOrder);
       const startOptionsChanged = JSON.stringify(nextBoard?.workOrderStart) !== JSON.stringify(currentBoard?.workOrderStart);
       const measurementsChanged = JSON.stringify(nextBoard?.lineMeasurements) !== JSON.stringify(stationState()?.lineMeasurements);
+      const progress = nextBoard?.stationProgress;
+      if (current === 'konveyor' && progress?.sensorCount != null && progress.id === currentBoard?.stationProgress?.id) {
+        const sensorCount = outlet.querySelector('[data-conveyor-sensor-count]');
+        const text = conveyorSensorText(progress);
+        if (sensorCount && sensorCount.textContent !== text) sensorCount.textContent = text;
+        currentBoard.stationProgress.sensorCount = progress.sensorCount;
+      }
       if (!pending && currentBoard?.conveyorControl && nextBoard.conveyorControl
           && (orderChanged || nextBoard.staffConveyorCommands !== currentBoard.staffConveyorCommands
             || JSON.stringify(nextBoard.conveyorControl) !== JSON.stringify(currentBoard.conveyorControl))) {
@@ -805,7 +815,7 @@ function mountWorkspace(root, mode, lockedStation) {
     const box = stationState()?.activeBox;
     if (clock && box) clock.textContent = duration(elapsedTaping(box, Date.now()));
   }, 500);
-  setInterval(refresh, current === 'giyotin' && !monitoring ? 1000 : 3000);
+  setInterval(refresh, ['giyotin', 'konveyor'].includes(current) && !monitoring ? 1000 : 3000);
   void refresh();
 }
 

@@ -18,6 +18,7 @@ ACK_SECONDS = 4
 READY_STATES = ("PERMIT_REQUIRED", "READY", "WAIT_RELEASE")
 LINKS = ("wifi_connected", "mqtt_connected", "nano_connected")
 PERMIT_ACK = re.compile(r"ACK\|PERMIT\|permit_id=(\d+)\|permit=([01])")
+PERMIT_EXPIRED = re.compile(r"EVENT\|PERMIT_EXPIRED\|permit_id=(\d+)")
 
 
 class GiyotinError(ValueError):
@@ -35,6 +36,7 @@ class Write:
     confirmed: bool = False
     calibration: dict | None = None
     revision: str | None = None
+    device_expired: bool = False
 
 
 @dataclass
@@ -42,6 +44,7 @@ class PermitRun:
     binding: tuple[str, str, str]
     remaining: int
     permit_key: str | None = None
+    order_wide: bool = False
 
 
 def order_progress(state):
@@ -249,9 +252,9 @@ class GiyotinRuntime:
             if key and data["permits"][key]["state"] == "issued" and not data.get("review"):
                 data["permits"][key]["state"] = "closed"
                 data.pop("pending")
-                return None, True
-            return None, False
-        self.manager.edit_giyotin(close)
+                return True, True
+            return False, False
+        return self.manager.edit_giyotin(close)
 
     def handle(self, topic, raw, received_at, *, retained=False):
         if retained or topic == "command":
@@ -349,7 +352,11 @@ class GiyotinRuntime:
         write = self.write
         if write is None:
             return
-        if kind == "NANO_ACK":
+        if expiry := PERMIT_EXPIRED.fullmatch(line):
+            if write.permit == 1 and write.number == int(expiry[1]) and write.confirmed and not write.device_expired:
+                write.device_expired = True
+                write.status_version = self.status_version
+        elif kind == "NANO_ACK":
             ack = PERMIT_ACK.fullmatch(line)
             if ack and write.action == "PERMIT" and (int(ack[1]), int(ack[2])) == (write.number, write.permit):
                 if not write.ack:
@@ -509,7 +516,12 @@ class GiyotinRuntime:
                 return
             if write.ack and after and self.status.get("permit_active") is True:
                 write.confirmed = True
-            if now - write.sent_at >= PERMIT_SECONDS:
+            renew = self.run and self.run.order_wide and self.run.permit_key == key and write.confirmed
+            # The Nano starts its expiry timer when it receives the command, after MES sends it.
+            if renew and write.device_expired and after and self._idle() and self._close_pending():
+                self.run.permit_key = None
+                self.pending_until = self.write = None
+            elif now - write.sent_at >= PERMIT_SECONDS + (ACK_SECONDS if renew else 0):
                 self._halt("permit_expired")
             elif expired and not write.confirmed:
                 self._halt("permit_unconfirmed", review=True)
@@ -573,14 +585,17 @@ class GiyotinRuntime:
                 raise GiyotinError("order_or_shift_ended")
             if (fields.get("orderId"), fields.get("orderKey")) != (progress["order_id"], progress["order_key"]):
                 raise GiyotinError("order_changed")
-            if progress["cutting"]["legacy_blocked"] or progress["cutting"]["cut_tapes"] >= progress["cutting"]["target_tapes"]:
+            cutting = progress["cutting"]
+            remaining = cutting["target_tapes"] - cutting["cut_tapes"]
+            if cutting["legacy_blocked"] or remaining <= 0:
                 raise GiyotinError("target_unavailable")
-            quantity = fields.get("quantity", 1)
-            if type(quantity) is not int or not 1 <= quantity <= progress["cutting"]["target_tapes"] - progress["cutting"]["cut_tapes"]:
+            order_wide = "quantity" not in fields
+            quantity = fields.get("quantity", remaining)
+            if type(quantity) is not int or not 1 <= quantity <= remaining:
                 raise GiyotinError("invalid_permit_quantity")
             if not self._ready():
                 raise GiyotinError("not_ready")
-            run = PermitRun((progress["order_id"], progress["order_key"], shift["startedAt"]), quantity)
+            run = PermitRun((progress["order_id"], progress["order_key"], shift["startedAt"]), quantity, order_wide=order_wide)
             if not self._start_write(permit=1, run=run):
                 raise GiyotinError("order_changed")
             self.run, self.reason = run, None

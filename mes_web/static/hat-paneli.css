@@ -39,6 +39,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .records li { padding: .55rem 0; overflow-wrap: anywhere; }
 .records li + li { border-top: 1px solid var(--border); }
 .records time { display: block; color: var(--muted); font-size: .82rem; }
+.conveyor-color-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.conveyor-color-table :is(th, td) { padding: .55rem .35rem; text-align: start; }
+.conveyor-color-table tbody tr { border-top: 1px solid var(--border); }
+.conveyor-color-pages { margin-top: .75rem; }
 #workspace .danger { color: var(--danger); }
 form input { width: min(100%, 19rem); margin: .3rem .4rem .3rem 0; padding: .45rem; border: 1px solid var(--border); border-radius: .4rem; }
 .local-order-fields {

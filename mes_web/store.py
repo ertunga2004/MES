@@ -178,6 +178,7 @@ class DashboardStore:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.journal = TelemetryJournal(config.telemetry_journal_path if config.vision_ingest_enabled else None)
+        self.conveyor_journal = self.journal if config.vision_ingest_enabled else TelemetryJournal(config.telemetry_journal_path)
         self.started = monotonic()
         self.journal_error = False
         self._equipment_states: dict[str, tuple] = {}
@@ -1188,6 +1189,7 @@ class DashboardStore:
     ) -> None:
         stamp = received_at or utc_now_text()
         topic_name = topic or self.config.topics["logs"]
+        event = None
         with self._lock:
             module = self._touch_message(module_id, stamp)
             module["last_log_at"] = stamp
@@ -1212,6 +1214,12 @@ class DashboardStore:
                 if event and event['event_type'] == 'pick_command_rejected':
                     self.record_system_event(stamp, 'Robot kol', 'Komut reddi', 'Robot kol komutu reddedildi.', 'warn',
                                              event['reject_reason'] if event['reject_reason'] != 'unknown' else '')
+        if (topic_name == self.config.topics['logs'] and event and event['event_type'] == 'measurement_decision'
+                and event['color'] in {'red', 'yellow', 'blue', 'uncertain'}):
+            try:
+                self.conveyor_journal.save_conveyor_color(stamp, event['color'])
+            except (OSError, sqlite3.Error):
+                self.report_journal_error()
         self._notify(module_id)
 
     def apply_heartbeat(self, module_id: str, *, received_at: str | None = None) -> None:

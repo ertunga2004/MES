@@ -100,16 +100,16 @@ class GiyotinTests(unittest.TestCase):
         nano.refresh()
         return nano
 
-    def test_three_permits_require_three_separate_button_pairs(self):
+    def test_one_order_confirmation_requires_separate_button_pairs_for_all_cuts(self):
         nano = self.logical_nano()
-        self.start(3)
+        self.start()
         nano.refresh()
-        self.assertEqual(self.board()['remainingPermits'], 3)
+        self.assertEqual(self.board()['remainingPermits'], 4)
         self.assertIsNone(nano.cycle)
         nano.set_buttons(True, False)
         self.assertIsNone(nano.cycle)
         nano.set_buttons(False, False)
-        for finished in range(1, 4):
+        for finished in range(1, 5):
             self.assertEqual(len(self.writes()), finished)
             nano.set_buttons(True, True)
             number = nano.cycle
@@ -120,21 +120,21 @@ class GiyotinTests(unittest.TestCase):
             nano.set_buttons(True, True)
             self.assertIsNone(nano.cycle)
             self.assertEqual(self.board()['order']['completed'], finished)
-            self.assertEqual(self.board()['remainingPermits'], 3 - finished)
+            self.assertEqual(self.board()['remainingPermits'], 4 - finished)
             self.assertEqual(len(self.writes()), finished)
             nano.set_buttons(False, False)
             nano.refresh()
         nano.set_buttons(True, True)
         self.assertIsNone(nano.cycle)
-        self.assertEqual([row['permit'] for row in self.writes()], [1, 1, 1])
+        self.assertEqual([row['permit'] for row in self.writes()], [1, 1, 1, 1])
 
-    def test_default_and_invalid_quantities(self):
+    def test_explicit_quantity_and_remaining_order_quantity(self):
         nano = self.logical_nano()
         for count in (0, -1, 5, 1.5, 2.0, '3', True):
             with self.subTest(count=count), self.assertRaisesRegex(GiyotinError, 'invalid_permit_quantity'):
                 self.start(count)
         self.assertEqual(self.writes(), [])
-        self.start()
+        self.start(1)
         nano.refresh()
         self.assertEqual(self.board()['remainingPermits'], 1)
         nano.set_buttons(True, True)
@@ -146,6 +146,8 @@ class GiyotinTests(unittest.TestCase):
         self.assertEqual(len(self.writes()), 1)
         with self.assertRaisesRegex(GiyotinError, 'invalid_permit_quantity'):
             self.start(4)
+        self.start()
+        self.assertEqual(self.board()['remainingPermits'], 3)
 
     def test_connection_loss_cancels_unused_quota_and_reconnect_does_not_resume(self):
         nano = self.logical_nano()
@@ -297,7 +299,7 @@ class GiyotinTests(unittest.TestCase):
 
     def test_expiry_and_nano_reset_stop_automatic_grants(self):
         self.link()
-        first = self.start()
+        first = self.start(1)
         self.ack(first, 1)
         self.message("status", {**IDLE, "nano_state": "READY", "permit_active": True})
         self.now = 8
@@ -313,6 +315,41 @@ class GiyotinTests(unittest.TestCase):
         self.message("logs", {"event": "NANO_BOOT"})
         self.assertEqual(self.board()["mode"], "review")
         self.assertEqual(self.board()["order"]["completed"], 0)
+
+    def test_order_renews_only_after_matching_device_expiry_and_fresh_idle_status(self):
+        self.link()
+        first = self.start()
+        self.ack(first, 1)
+        self.message('status', {**IDLE, 'nano_state': 'READY', 'permit_active': True})
+        self.now = 8
+        self.message('heartbeat', {'session_id': self.session, 'protocol': 4})
+        self.now = 15
+        self.message('logs', {'event': 'PERMIT_EXPIRED', 'nano_line': f'EVENT|PERMIT_EXPIRED|permit_id={first + 1}'})
+        self.message('status', IDLE)
+        self.assertEqual(len(self.writes()), 1)
+        self.message('logs', {'event': 'PERMIT_EXPIRED', 'nano_line': f'EVENT|PERMIT_EXPIRED|permit_id={first}'})
+        self.runtime.tick()
+        self.assertEqual(len(self.writes()), 1)
+        self.message('status', {**IDLE, 'd2_pressed': True})
+        self.runtime.tick()
+        self.assertEqual(len(self.writes()), 1)
+        self.message('status', IDLE)
+        self.assertEqual([row['permit'] for row in self.writes()], [1, 1])
+        self.assertEqual((self.board()['order']['completed'], self.board()['remainingPermits']), (0, 2))
+
+    def test_order_stops_if_device_does_not_confirm_expiry(self):
+        self.link()
+        first = self.start()
+        self.ack(first, 1)
+        self.message('status', {**IDLE, 'nano_state': 'READY', 'permit_active': True})
+        self.now = 8
+        self.message('heartbeat', {'session_id': self.session, 'protocol': 4})
+        self.now = 16
+        self.message('heartbeat', {'session_id': self.session, 'protocol': 4})
+        self.now = 19
+        self.message('status', IDLE)
+        self.assertEqual([row['permit'] for row in self.writes()], [1, 0])
+        self.assertEqual(self.board()['remainingPermits'], 0)
 
     def test_uncertain_cycle_requires_explicit_reconciliation_and_no_double_credit(self):
         self.link()
@@ -600,6 +637,7 @@ class GiyotinTests(unittest.TestCase):
             self.assertEqual(self.writes(), [])
             response = client.post(f"{url}/actions", json=start)
             self.assertEqual(response.json()["board"]["protocol4"]["mode"], "awaiting_permit")
+            self.assertEqual(response.json()["board"]["protocol4"]["remainingPermits"], 2)
             self.assertEqual(client.post(f"{url}/actions", json=start).status_code, 409)
             self.assertEqual([command["permit"] for command in self.writes()], [1])
             self.assertEqual(client.post(f"{url}/actions", json={"action": "cut"}).status_code, 409)

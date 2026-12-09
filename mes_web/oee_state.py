@@ -1116,15 +1116,15 @@ def _prepare_work_order_import_row(raw: Any) -> tuple[Any, list[dict[str, Any]]]
     return prepared, warnings
 
 
-def _import_station_orders(rows: Any, order: dict[str, Any], existing_route: dict[str, Any], *, erp_targets=None) -> dict[str, dict[str, Any]]:
+def _import_station_orders(rows: Any, order: dict[str, Any], existing_route: dict[str, Any],
+                           erp_targets=None) -> dict[str, dict[str, Any]]:
     if not isinstance(rows, list) or not rows:
         raise ValueError("STATION_ORDERS_INVALID")
     result: dict[str, dict[str, Any]] = {}
     seen_ids: set[str] = set()
     expected = dict.fromkeys(("bantlama", "konveyor", "paketleme"), order["quantity"])
     expected["giyotin"] = order["quantity"] * TAPES_PER_BOX
-    if erp_targets is not None:
-        expected.update(erp_targets)
+    expected.update(erp_targets or {})
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("STATION_ORDERS_INVALID")
@@ -3178,9 +3178,8 @@ class OeeRuntimeStateManager:
                 if order_no in orders or order_no in used_jobs or incoming_jobs.intersection(orders.keys() | routes.keys() | used_jobs):
                     raise RouteRejected("INVALID_WORK_ORDER_STATE", "A route identifier is already in use.", status=409)
                 try:
-                    targets = {op["station_code"]: op["target_qty"] for op in route["operations"]}
                     self._import_work_orders(state, [to_mes_order(route)], replace_existing=False, now=stamp,
-                                             erp_targets=targets)
+                                             erp_targets={op["station_code"]: op["target_qty"] for op in route["operations"]})
                 except ValueError as error:
                     raise RouteRejected("INVALID_WORK_ORDER_STATE", "The route conflicts with an existing MES order.",
                                         status=409, mes_code=str(error)) from error
@@ -3301,12 +3300,13 @@ class OeeRuntimeStateManager:
         now = datetime.fromisoformat(stamp)
         items = state["itemsById"]
         for box in boxes:
+            packing_event = box.get("packingEvent")
             exit_event = box.get("exitEvent")
             require(exit_event is not None, "Kutunun çıkış kaydı bulunamadı.")
             if exit_event.get("event_type_code") == "conveyor_exit_manual":
                 require(exit_event["color_code"] == box["color"] and box["outcome"] == "good",
                         "Kutunun elle doğrulanan rengi paketlemeye uygun değil.")
-                if box["packingEvent"].get("package_credit", 1):
+                if packing_event and packing_event.get("package_credit", 1):
                     _route_completed_item_to_work_orders(
                         state, box["id"], {"item_id": box["id"], "final_color": box["color"], "classification": "GOOD"},
                         received_at=stamp, now=now,
@@ -3320,11 +3320,11 @@ class OeeRuntimeStateManager:
             item_key, item = matches[0]
             require(item.get("classification") == "GOOD" and item.get("final_color") == box["color"],
                     "Kutunun son kalite ve renk kaydı paketlemeye uygun değil.")
-            if box["packingEvent"].get("package_credit", 1):
+            if packing_event and packing_event.get("package_credit", 1):
                 _route_completed_item_to_work_orders(state, item_key, item, received_at=stamp, now=now)
         require(order["status"] == "pending_approval", "Paket kapanışı iş emrinin hedefini karşılamıyor.")
         self._accept_work_order(state, now)
-        package_events = [box["packingEvent"] for box in boxes if box["packingEvent"].get("package_credit", 1)]
+        package_events = [event for box in boxes if (event := box.get("packingEvent")) and event.get("package_credit", 1)]
         run["erpClosure"] = build_packing_closure(order, package_events)
         run["erpDelivery"] = {"status": "pending", "exportId": run["erpClosure"]["export_id"]}
 
@@ -4145,9 +4145,8 @@ class OeeRuntimeStateManager:
             )
             station_orders = existing.get("stationOrders", {}) if existing else {}
             if "station_orders" in prepared_order:
-                imported_station_orders = _import_station_orders(
-                    prepared_order["station_orders"], merged, station_orders, erp_targets=erp_targets
-                )
+                imported_station_orders = _import_station_orders(prepared_order["station_orders"], merged, station_orders,
+                                                                 erp_targets)
                 if station_orders and imported_station_orders != station_orders:
                     raise ValueError("STATION_ORDER_ROUTE_CONFLICT")
                 if existing and existing["status"] != "queued" and imported_station_orders != station_orders:
@@ -4155,8 +4154,8 @@ class OeeRuntimeStateManager:
                 station_orders = imported_station_orders
             if station_orders:
                 for code, multiplier in (("giyotin", TAPES_PER_BOX), ("kaplama", 1), ("bantlama", 1), ("konveyor", 1), ("paketleme", 1)):
-                    target = erp_targets.get(code, merged["quantity"] * multiplier) if erp_targets else merged["quantity"] * multiplier
-                    if code in station_orders and station_orders[code]["target_qty"] != target:
+                    expected = (erp_targets or {}).get(code, merged["quantity"] * multiplier)
+                    if code in station_orders and station_orders[code]["target_qty"] != expected:
                         raise ValueError("STATION_ORDER_TARGET_MISMATCH")
                 merged["stationOrders"] = station_orders
             if existing and existing.get('activationPauses'):

@@ -46,7 +46,8 @@ function orderMetrics(progress, unit) {
   if (!progress) return [['İş emri', 'Aktif iş emri yok']];
   return [
     ['İş emri', [progress.id, progress.name].filter(Boolean).join(' · ')],
-    ['Tamamlanan / Hedef', `${amount(progress.completed)} / ${amount(progress.target)} ${unit}`],
+    ...(progress.sensorCount == null ? [] : [['Sensörün okuduğu / Hedef', `${amount(progress.sensorCount)} / ${amount(progress.target)} ${unit}`]]),
+    [progress.sensorCount == null ? 'Tamamlanan / Hedef' : 'Doğrulanan çıkış / Hedef', `${amount(progress.completed)} / ${amount(progress.target)} ${unit}`],
   ];
 }
 

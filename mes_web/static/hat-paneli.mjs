@@ -1,10 +1,10 @@
-import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=3';
+import { showWorkspaceNavigation } from './workspace-navigation.mjs?v=4';
 
 const workspace = document.querySelector('[data-workspace-content]');
 const feedback = document.querySelector('#feedback');
 const activationDialog = document.querySelector('#activate-order-dialog');
 const activationForm = document.querySelector('#activate-order-form');
-const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', stations: 'İstasyonlar',
+const titles = { line: 'Hat Durumu', 'work-orders': 'İş Emirleri', 'conveyor-colors': 'Kamera Kayıtları', stations: 'İstasyonlar',
   parameters: 'Parametreler', history: 'Geçmiş ve Tanılama', management: 'Yönetim' };
 const requestedTab = new URLSearchParams(location.search).getAll('tab').at(-1);
 const tab = Object.hasOwn(titles, requestedTab) ? requestedTab : 'line';
@@ -180,7 +180,9 @@ function renderManagement() {
 const renderers = { line: renderLine, 'work-orders': renderOrders, stations: renderStations,
   parameters: renderParameters, history: renderHistory, management: renderManagement };
 document.querySelector('#page-title').textContent = titles[tab];
-document.querySelector('#page-context').textContent = tab === 'line' ? 'Fiziksel hat' : '';
+document.querySelector('#page-context').textContent = {
+  line: 'Fiziksel hat', 'conveyor-colors': 'Konveyör renk sensörü · Türkiye saati',
+}[tab] ?? '';
 showWorkspaceNavigation(document.querySelector('[data-workspace-navigation]'), tab);
 if (tab === 'stations') {
   const monitor = document.querySelector('[data-workspace-stations]');
@@ -335,5 +337,10 @@ workspace.addEventListener('submit', async event => {
   await change('/api/modules/konveyor_main/work-orders/reset', {}, 'Sıfırlama tamamlandı.', event.submitter);
 });
 
-refresh();
-setInterval(() => refresh(), 3500);
+if (tab === 'conveyor-colors') {
+  import('./conveyor-colors.mjs?v=1').then(({ mountConveyorColors }) => mountConveyorColors(workspace, feedback))
+    .catch(() => notify('Konveyör renk kayıtları ekranı yüklenemedi.', true));
+} else {
+  refresh();
+  setInterval(() => refresh(), 3500);
+}

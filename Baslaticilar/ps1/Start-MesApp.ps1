@@ -305,6 +305,7 @@ if ($WorkshopPc) {
     $envMap["MES_WEB_WORKSPACE_PC_MODE"] = "1"
     $envMap["MES_WEB_MANUAL_COMMAND_ENABLED"] = "0"
     if (-not $env:MES_WEB_CONVEYOR_CONTROL_ENABLED) { $envMap["MES_WEB_CONVEYOR_CONTROL_ENABLED"] = "1" }
+    if (-not $env:MES_WEB_GIYOTIN_PROTOCOL4_ENABLED) { $envMap["MES_WEB_GIYOTIN_PROTOCOL4_ENABLED"] = "1" }
     if ($env:MES_WEB_PORT -eq "18880") {
         $envMap["MES_WEB_PORT"] = "18880"
         $envMap["MES_WEB_STATION_PORTS_ENABLED"] = "0"

@@ -100,11 +100,11 @@ def validate_release(body, catalog, *, allow_test_jobs=False):
     product = catalog["products"].get(product_code)
     if not product or color not in COLORS or product.get("color") != color:
         raise RouteRejected("ITEM_UNKNOWN", "The product and color are not mapped.", product_code=product_code)
-    boxes = target * product.get("boxes_per_package", 1)
-    cut_target = boxes * TAPES_PER_BOX
-    if cut_target >= 2**53:
-        raise RouteRejected("TARGET_INVALID", "The pilot target exceeds the supported range.", field="target_qty")
-    targets = dict(zip(PILOT_STATIONS, (cut_target, boxes, boxes, target), strict=True))
+    boxes_per_package = product.get("boxes_per_package", 1)
+    if type(boxes_per_package) is not int or boxes_per_package < 1 or target * boxes_per_package * TAPES_PER_BOX >= 2**53:
+        raise RouteRejected("TARGET_INVALID", "The package ratio exceeds the supported target range.")
+    station_targets = (target * boxes_per_package * TAPES_PER_BOX,
+                       target * boxes_per_package, target * boxes_per_package, target)
     operations = body.get("operations")
     if not isinstance(operations, list) or len(operations) != len(PILOT_STATIONS):
         raise RouteRejected("VALIDATION_ERROR", "Provide the four pilot operations in order.", field="operations")
@@ -112,7 +112,7 @@ def validate_release(body, catalog, *, allow_test_jobs=False):
     route = []
     used_ids = {order_no}
     previous_seq = 0
-    for station, row in zip(PILOT_STATIONS, operations):
+    for station, station_target, row in zip(PILOT_STATIONS, station_targets, operations):
         if not isinstance(row, dict):
             raise RouteRejected("VALIDATION_ERROR", "Each operation must be an object.", field="operations")
         seq = row.get("operation_seq")
@@ -129,7 +129,6 @@ def validate_release(body, catalog, *, allow_test_jobs=False):
         if job_id.startswith("TEST-") and not allow_test_jobs:
             raise RouteRejected("TEST_JOB_ID_FORBIDDEN", "Test operation IDs require a test deployment.")
         used_ids.add(job_id)
-        station_target = targets[station]
         if type(row.get("target_qty")) is not int or row["target_qty"] != station_target or row.get("unit") != unit:
             raise RouteRejected("TARGET_INVALID", "Operation target or unit does not match the pilot route.", station_code=station)
         step_type = "PASS_THROUGH" if station == "konveyor" else "TRANSFORM"

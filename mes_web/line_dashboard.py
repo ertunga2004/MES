@@ -41,8 +41,11 @@ def station_progress(station, board, order):
         done = sum(box['stage'] in {'exited', 'packed'} for box in boxes)
     else:
         done = sum(box['stage'] == 'packed' for box in boxes) // boxes_per_package(order)
-    return {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target, 'completed': done,
-            'remaining': max(0, target - done), 'unit': order['stationOrders'][station]['unit']}
+    progress = {'id': order['orderId'], 'name': order['stockName'] or order['stockCode'], 'target': target, 'completed': done,
+                'remaining': max(0, target - done), 'unit': order['stationOrders'][station]['unit']}
+    if station == 'konveyor':
+        progress['sensorCount'] = board.get('sensorCount', 0)
+    return progress
 
 
 def station_step(station, board, progress):

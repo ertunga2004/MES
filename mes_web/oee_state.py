@@ -69,6 +69,7 @@ def default_work_order_state() -> dict[str, Any]:
     return {
         "toleranceMs": 15 * 60 * 1000,
         "toleranceMinutes": 15.0,
+        "autoImportDisabled": False,
         "ordersById": {},
         "orderSequence": [],
         "activeOrderId": "",
@@ -1522,6 +1523,7 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
         default=base["workOrders"]["toleranceMs"],
     )
     base["workOrders"]["toleranceMinutes"] = _minutes_from_ms(base["workOrders"]["toleranceMs"])
+    base["workOrders"]["autoImportDisabled"] = work_orders.get("autoImportDisabled") is True
     raw_orders = work_orders.get("ordersById") if isinstance(work_orders.get("ordersById"), dict) else {}
     normalized_orders: dict[str, dict[str, Any]] = {}
     for raw_key, raw_order in raw_orders.items():
@@ -4658,6 +4660,7 @@ class OeeRuntimeStateManager:
             raise ValueError("ERP_WORK_ORDER_IMMUTABLE")
         previous_source = work_orders.get("source") if isinstance(work_orders.get("source"), dict) else {}
         reset_state = default_work_order_state()
+        reset_state["autoImportDisabled"] = True
         reset_state["toleranceMs"] = _duration_ms(
             _first_present(work_orders.get("toleranceMs"), work_orders.get("toleranceMinutes")),
             multiplier=60_000.0 if work_orders.get("toleranceMs") in (None, "") else 1.0,

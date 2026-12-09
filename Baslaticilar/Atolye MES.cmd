@@ -1,6 +1,7 @@
 @echo off
 setlocal
 if /i "%~1"=="--test-mqtt" goto mqtt_test
+if exist "%~dp0..\.local\mes-erp-connection.cmd" call "%~dp0..\.local\mes-erp-connection.cmd"
 
 title Atolye MES
 

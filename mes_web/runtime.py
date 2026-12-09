@@ -108,8 +108,8 @@ class RuntimeService:
         if self.oee_manager.deactivate_active_shift_on_startup():
             self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
         current_state = self.oee_manager.read_state()
-        current_orders = ((current_state.get("workOrders") or {}) if isinstance(current_state.get("workOrders"), dict) else {}).get("ordersById")
-        if not isinstance(current_orders, dict) or not current_orders:
+        work_orders = current_state["workOrders"]
+        if not work_orders["autoImportDisabled"] and not work_orders["ordersById"]:
             candidates = sorted(self.config.work_orders_dir.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
             if candidates:
                 with contextlib.suppress(ValueError, OSError):

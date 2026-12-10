@@ -124,58 +124,108 @@ def prepare_sample_database(root: Path, data_dir: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def prepare_python(root: Path) -> Path:
-    environment = root / "ERP" / ".venv"
+def environment_python(environment: Path) -> Path:
     relative_python = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    python = environment / relative_python
-    if not python.is_file():
-        venv.EnvBuilder(with_pip=True).create(environment)
-    requirements = (root / "ERP" / "requirements.txt", root / "mes_web" / "requirements.txt")
-    digest = hashlib.sha256(b"\0".join(path.read_bytes() for path in requirements)).hexdigest()
-    marker = environment / ".erp-mes-requirements"
-    if not marker.exists() or marker.read_text() != digest:
+    return environment / relative_python
+
+
+def requirements_digest(requirements: tuple[Path, ...]) -> str:
+    return hashlib.sha256(b"\0".join(path.read_bytes() for path in requirements)).hexdigest()
+
+
+def prepared(environment: Path, marker_name: str, requirements: tuple[Path, ...]) -> bool:
+    marker = environment / marker_name
+    return (environment_python(environment).is_file() and marker.is_file()
+            and marker.read_text(encoding="utf-8").strip().lower() == requirements_digest(requirements))
+
+
+def install_requirements(environment: Path, marker: str, requirements: tuple[Path, ...], name: str) -> Path:
+    python = environment_python(environment)
+    if prepared(environment, marker, requirements):
+        return python
+    print(f"{name} Python paketleri hazırlanıyor...", flush=True)
+    try:
+        if not python.is_file():
+            venv.EnvBuilder(with_pip=True).create(environment)
         args = [arg for requirement in requirements for arg in ("-r", str(requirement))]
-        subprocess.run([str(python), "-m", "pip", "install", *args], check=True)
-        marker.write_text(digest)
+        subprocess.run([str(python), "-m", "pip", "install", "--timeout", "15", "--retries", "2", *args], check=True)
+    except subprocess.SubprocessError as exc:
+        raise RuntimeError(f"{name} paket kurulumu başarısız. Ayrıntı için üstteki pip çıktısına bakın.") from exc
+    (environment / marker).write_text(requirements_digest(requirements), encoding="utf-8")
     return python
+
+
+def prepare_python(root: Path) -> Path:
+    erp = root / "ERP"
+    legacy_environment = erp / ".venv"
+    requirements = (erp / "requirements.txt",)
+    combined = requirements + (root / "mes_web" / "requirements.txt",)
+    if prepared(legacy_environment, ".erp-mes-requirements", combined):
+        return environment_python(legacy_environment)
+    return install_requirements(legacy_environment, ".requirements.sha256", requirements, "ERP")
+
+
+def prepare_mes_python(root: Path) -> Path:
+    erp = root / "ERP"
+    legacy_environment = erp / ".venv"
+    requirements = (erp / "requirements.txt", root / "mes_web" / "requirements.txt")
+    if prepared(legacy_environment, ".erp-mes-requirements", requirements):
+        return environment_python(legacy_environment)
+    return install_requirements(root / ".local" / "mes-venv", ".requirements.sha256", requirements, "MES")
 
 
 def local_url(port: str) -> str:
     return f"http://{HOST}:{port}"
 
 
-def check_ports(*ports: str) -> None:
-    for port in ports:
-        try:
-            connection = socket.create_connection((HOST, int(port)), timeout=1)
-        except ConnectionRefusedError:
-            continue
-        with connection:
-            raise RuntimeError(
-                f"{HOST}:{port} kullanımda. Önce o porttaki ERP veya MES sürecini durdurup başlatıcıyı tekrar açın."
-            )
+def check_port(name: str, port: str) -> None:
+    try:
+        with socket.create_server((HOST, int(port))):
+            pass
+    except OSError as exc:
+        raise RuntimeError(f"{name} için {HOST}:{port} açılamadı. {exc}") from exc
 
 
-def wait_until_ready(services: list[tuple[str, str, subprocess.Popen]]) -> None:
+def read_health(url: str) -> dict | None:
     opener = build_opener(ProxyHandler({}))
-    pending = {name: url for name, url, _ in services}
+    try:
+        with opener.open(f"{url}/health", timeout=1) as response:
+            health = json.load(response)
+    except (OSError, ValueError):
+        return None
+    return health if isinstance(health, dict) else None
+
+
+def erp_ready(url: str) -> bool:
+    health = read_health(url)
+    return health is not None and health.get("status") == "ok" and health.get("application") == "erp-production"
+
+
+def wait_until_ready(name: str, url: str, process: subprocess.Popen) -> None:
     deadline = time.monotonic() + 90
-    while pending and time.monotonic() < deadline:
-        for name, _, process in services:
-            if process.poll() is not None:
-                raise RuntimeError(f"{name} başlatılamadı (çıkış kodu {process.returncode}).")
-        for name, url in list(pending.items()):
-            try:
-                with opener.open(f"{url}/health", timeout=1) as response:
-                    health = json.load(response)
-            except (OSError, ValueError):
-                continue
-            if health.get("status") == "ok" and (name != "ERP" or health.get("application") == "erp-production"):
-                pending.pop(name)
-        if pending:
-            time.sleep(0.25)
-    if pending:
-        raise RuntimeError(f"Hazır yanıtı alınamadı: {', '.join(pending)}.")
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"{name} kapanmış (çıkış kodu {process.returncode}). Üstteki sunucu çıktısına bakın.")
+        if name == "ERP":
+            if erp_ready(url):
+                return
+        else:
+            health = read_health(url)
+            if health is not None and health.get("status") == "ok":
+                return
+        time.sleep(0.25)
+    raise RuntimeError(f"{name} 90 saniyede hazır yanıtı vermedi ({url}/health). Üstteki sunucu çıktısına bakın.")
+
+
+def show_erp(url: str, *, open_browser: bool) -> None:
+    print(f"ERP hazır: {url}", flush=True)
+    if open_browser:
+        try:
+            opened = webbrowser.open(url)
+        except (OSError, webbrowser.Error):
+            opened = False
+        if not opened:
+            print(f"Tarayıcı otomatik açılamadı. ERP adresini açın: {url}", flush=True)
 
 
 def stop_services(services: list[tuple[str, str, subprocess.Popen]]) -> None:
@@ -197,29 +247,37 @@ def stop_services(services: list[tuple[str, str, subprocess.Popen]]) -> None:
             process.wait()
 
 
-def run_pair(root: Path, *, open_browser: bool) -> None:
+def run_pair(root: Path, *, open_browser: bool, install_mes: bool = False) -> int:
     erp_env, mes_env = application_environments(root, dict(os.environ))
     erp_port, mes_port = erp_env["ERP_PORT"], mes_env["MES_WEB_PORT"]
-    check_ports(erp_port, mes_port)
-    prepare_sample_database(root, Path(erp_env["ERP_DATA_DIR"]))
     erp_url, mes_url = local_url(erp_port), local_url(mes_port)
-    services = []
+    if erp_ready(erp_url):
+        show_erp(erp_url, open_browser=open_browser)
+        print("Çalışan ERP açıldı. Ortak bağlantı ayarlarını yeniden yüklemek için mevcut ERP oturumunu durdurun.")
+        return 0
+
+    check_port("ERP", erp_port)
+    prepare_sample_database(root, Path(erp_env["ERP_DATA_DIR"]))
     process_group = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    print("ERP sunucusu başlatılıyor...", flush=True)
+    erp = subprocess.Popen([sys.executable, "-m", "erp_production", "serve"], cwd=root / "ERP", env=erp_env,
+                           creationflags=process_group)
+    services = [("ERP", erp_url, erp)]
     try:
-        mes = subprocess.Popen([sys.executable, "-m", "mes_web"], cwd=root, env=mes_env,
-                               creationflags=process_group)
-        services.append(("MES", mes_url, mes))
-        erp = subprocess.Popen([sys.executable, "-m", "erp_production", "serve"], cwd=root / "ERP", env=erp_env,
-                               creationflags=process_group)
-        services.append(("ERP", erp_url, erp))
-        wait_until_ready(services)
-        print(f"ERP: {erp_url}  |  MES: {mes_url}  |  ERP–MES: HTTP", flush=True)
-        if open_browser and not webbrowser.open(erp_url):
-            print(f"ERP adresini tarayıcıda açın: {erp_url}", flush=True)
-        while all(process.poll() is None for _, _, process in services):
-            time.sleep(0.25)
-        stopped = [name for name, _, process in services if process.poll() is not None]
-        raise RuntimeError(f"{', '.join(stopped)} beklenmedik şekilde durdu.")
+        wait_until_ready("ERP", erp_url, erp)
+        show_erp(erp_url, open_browser=open_browser)
+        try:
+            check_port("MES", mes_port)
+            mes_python = prepare_mes_python(root) if install_mes else Path(sys.executable)
+            print("MES sunucusu başlatılıyor...", flush=True)
+            mes = subprocess.Popen([str(mes_python), "-m", "mes_web"], cwd=root, env=mes_env,
+                                   creationflags=process_group)
+            services.append(("MES", mes_url, mes))
+            wait_until_ready("MES", mes_url, mes)
+            print(f"MES hazır: {mes_url}  |  ERP–MES: HTTP", flush=True)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"ERP açık. MES başlatılamadı: {exc}", file=sys.stderr, flush=True)
+        return erp.wait()
     finally:
         stop_services(services)
 
@@ -228,15 +286,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true", help="Start the services without opening a browser.")
     parser.add_argument("--prepared", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--install-mes", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         if sys.version_info < (3, 11):
             raise RuntimeError("Python 3.11 veya üzeri gerekiyor.")
         if args.prepared:
-            run_pair(ROOT, open_browser=not args.no_browser)
-            return 0
+            return run_pair(ROOT, open_browser=not args.no_browser, install_mes=args.install_mes)
         python = prepare_python(ROOT)
-        command = [str(python), str(Path(__file__).resolve()), "--prepared"]
+        command = [str(python), str(Path(__file__).resolve()), "--prepared", "--install-mes"]
         if args.no_browser:
             command.append("--no-browser")
         return subprocess.call(command)

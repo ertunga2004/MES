@@ -1409,6 +1409,7 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         "ferpScreen": _text_or_default(entry.get("ferp_screen") or entry.get("ferpScreen") or current.get("ferpScreen")),
         "ferpLabels": dict(entry.get("ferp_labels") if isinstance(entry.get("ferp_labels"), dict) else current.get("ferpLabels") if isinstance(current.get("ferpLabels"), dict) else {}),
         "ferpWarnings": ferp_warnings,
+        "erpnext": dict(entry.get("erpnext") if isinstance(entry.get("erpnext"), dict) else current.get("erpnext") if isinstance(current.get("erpnext"), dict) else {}),
         "date": _text_or_default(entry.get("date") or entry.get("tarih") or entry.get("lblMMFB0_DATE") or current.get("date")),
         "systemNo": _text_or_default(entry.get("system_no") or entry.get("systemNo") or entry.get("sistem_no") or entry.get("sistemNo") or entry.get("lblMMFB0_NUMBER") or current.get("systemNo")),
         "sequenceNo": max(0, round(_numeric(entry.get("sequence_no") or entry.get("sequenceNo") or entry.get("sira") or entry.get("sıra") or entry.get("lblMMFB0_PRNT_ORDER") or current.get("sequenceNo")))),
@@ -4831,6 +4832,53 @@ class OeeRuntimeStateManager:
             "summary": state["lastEventSummary"],
             "order": order,
         }
+
+    @_state_locked
+    def close_active_work_order_short(self, reason: str, *, now: datetime | None = None) -> dict[str, Any]:
+        """atolye-v2 B1.5: aktif emri eksik uretimle kapatir (hurda sonrasi). goodQty kalici olur."""
+        stamp = now or datetime.now().astimezone()
+        if stamp.tzinfo is None:
+            stamp = stamp.astimezone()
+        closed_text = _pseudo_iso_text(stamp)
+        cleaned_reason = str(reason or "").strip()
+        if not cleaned_reason:
+            raise ValueError("SHORT_CLOSE_REASON_REQUIRED")
+        state = self.read_state()
+        work_orders = _work_orders_state(state)
+        active_order_id = str(work_orders.get("activeOrderId") or "").strip()
+        order = _work_order_orders(state).get(active_order_id)
+        if not active_order_id or not isinstance(order, dict) or str(order.get("status") or "") not in {"active", "pending_approval"}:
+            raise ValueError("ACTIVE_WORK_ORDER_NOT_FOUND")
+        order["status"] = "completed"
+        order["completedAt"] = closed_text
+        work_orders["activeOrderId"] = ""
+        work_orders["lastCompletedOrderId"] = active_order_id
+        work_orders["lastCompletedAt"] = closed_text
+        metrics = _persist_work_order_metrics(state, order, now=stamp)
+        work_orders["completionLog"] = _prepend_capped(
+            work_orders["completionLog"],
+            _work_order_log_row(order, event_type="completed_short", stamp=closed_text,
+                                note=f"Eksik uretimle kapatildi: {cleaned_reason} | IYI={metrics['goodQty']}"),
+        )
+        _set_summary(state, f"{active_order_id} eksik uretimle kapatildi.", now=stamp)
+        self.write_state(state)
+        return {"state": state, "summary": state["lastEventSummary"], "order": order}
+
+    @_state_locked
+    def drop_queued_orders(self, order_ids: Any, *, now: datetime | None = None) -> dict[str, Any]:
+        """atolye-v2 B1.5: ERPNext'te iptal/kapanan, MES'te hala queued emirleri siradan cikarir."""
+        wanted = {str(value or "").strip() for value in (order_ids or [])} - {""}
+        state = self.read_state()
+        work_orders = _work_orders_state(state)
+        orders = _work_order_orders(state)
+        dropped = [oid for oid in list(orders) if oid in wanted and str(orders[oid].get("status") or "") == "queued"]
+        if dropped:
+            for oid in dropped:
+                orders.pop(oid)
+            work_orders["orderSequence"] = [oid for oid in work_orders["orderSequence"] if oid not in dropped]
+            _set_summary(state, f"Siradan cikarildi: {', '.join(dropped)}", now=now or datetime.now().astimezone())
+            self.write_state(state)
+        return {"state": state, "dropped": dropped}
 
     @_state_locked
     def rollback_active_work_order(self, *, now: datetime | None = None) -> dict[str, Any]:

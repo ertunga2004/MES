@@ -94,6 +94,7 @@ class RuntimeService:
             oee_state_manager=self.oee_manager,
         )
         self._watchdog_task: asyncio.Task[None] | None = None
+        self._erpnext_task: asyncio.Task[None] | None = None
         self._last_fingerprint: tuple[Any, ...] | None = None
         self.store.register_listener(self.hub.notify_change)
 
@@ -103,7 +104,7 @@ class RuntimeService:
             self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
         current_state = self.oee_manager.read_state()
         current_orders = ((current_state.get("workOrders") or {}) if isinstance(current_state.get("workOrders"), dict) else {}).get("ordersById")
-        if not isinstance(current_orders, dict) or not current_orders:
+        if self.config.work_order_source == "file" and (not isinstance(current_orders, dict) or not current_orders):
             candidates = sorted(self.config.work_orders_dir.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
             if candidates:
                 with contextlib.suppress(ValueError, OSError):
@@ -119,14 +120,32 @@ class RuntimeService:
         self.excel_sink.record_work_order_state(current_state, utc_now_text())
         self.mqtt_client.start()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop())
+        if self.config.work_order_source == "erpnext":
+            self._erpnext_task = asyncio.create_task(self._erpnext_loop())
 
     async def stop(self) -> None:
+        if self._erpnext_task is not None:
+            self._erpnext_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._erpnext_task
         if self._watchdog_task is not None:
             self._watchdog_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._watchdog_task
         self.mqtt_client.stop()
         self.excel_sink.stop()
+
+    async def _erpnext_loop(self) -> None:
+        # atolye-v2 B1.5: ag cagrisi ayri is parcaciginda ve oee_state kilidi disinda (erpnext/hooks.py).
+        from .erpnext import hooks
+
+        while True:
+            try:
+                if await asyncio.to_thread(hooks.poll, self.oee_manager, self.config):
+                    self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
+            except Exception as exc:
+                print(f"MES Web: ERPNext turu atlandi: {type(exc).__name__}")
+            await asyncio.sleep(max(1.0, self.config.erpnext_poll_sec))
 
     async def _watchdog_loop(self) -> None:
         while True:

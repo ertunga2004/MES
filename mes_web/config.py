@@ -30,6 +30,14 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
+    # atolye-v2 B1.5: bilinmeyen deger sessizce varsayilana dusmez (SIM yanlislikla GERCEK acilmasin).
+    value = (os.getenv(name) or default).strip().lower()
+    if value not in choices:
+        raise ValueError(f"{name}={value!r}; gecerli: {', '.join(choices)}")
+    return value
+
+
 def _safe_mqtt_client_token(value: str) -> str:
     token = re.sub(r"[^A-Za-z0-9_-]+", "-", value.strip())
     token = token.strip("-_")
@@ -80,6 +88,10 @@ class AppConfig:
     excel_flush_interval_sec: float = 1.0
     excel_batch_size: int = 25
     allowed_presets: tuple[str, ...] = field(default_factory=lambda: ALLOWED_PRESET_COMMANDS)
+    work_order_source: str = "file"  # atolye-v2 B1.5: file | erpnext
+    erpnext_url: str = "http://127.0.0.1:8081"
+    erpnext_poll_sec: float = 15.0
+    kip: str = "gercek"  # atolye-v2 B1.5: gercek | sim; sim ERPNext'e yazmaz
 
     @property
     def package_dir(self) -> Path:
@@ -227,4 +239,8 @@ class AppConfig:
             masterdata_validation_enabled=_env_bool("MES_MASTERDATA_VALIDATION_ENABLED", False),
             excel_flush_interval_sec=float(os.getenv("MES_WEB_EXCEL_FLUSH_INTERVAL_SEC", "1.0")),
             excel_batch_size=int(os.getenv("MES_WEB_EXCEL_BATCH_SIZE", "25")),
+            work_order_source=_env_choice("MES_WEB_WORK_ORDER_SOURCE", ("file", "erpnext"), "file"),
+            erpnext_url=os.getenv("MES_WEB_ERPNEXT_URL", "http://127.0.0.1:8081"),
+            erpnext_poll_sec=float(os.getenv("MES_WEB_ERPNEXT_POLL_SEC", "15")),
+            kip=_env_choice("MES_WEB_KIP", ("gercek", "sim"), "gercek"),
         )

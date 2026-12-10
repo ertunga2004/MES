@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .command_policy import is_local_only_command
 from .config import AppConfig
+from .erpnext import hooks as erpnext_hooks
 from .ferp_xls_export import write_seeded_ferp_examples, write_work_order_xls_export
 from .masterdata import load_kiosk_masterdata
 from .oee_state import WorkOrderTransitionReasonRequired, build_work_order_snapshot
@@ -975,6 +976,15 @@ def create_app() -> FastAPI:
                 "message": str(exc),
             }
 
+    def _erpnext_report(result: dict[str, Any]) -> dict[str, Any]:
+        # atolye-v2 B1.5: yalniz erpnext/hooks.py'ye verir. SIM kip ERPNext'e yazmaz.
+        if config.kip == "sim":
+            return {"status": "skipped", "reason": "sim"}
+        try:
+            return erpnext_hooks.report(result, config)
+        except Exception as exc:
+            return {"status": "error", "message": type(exc).__name__}
+
     def _ensure_module(module_id: str) -> None:
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
@@ -1742,6 +1752,7 @@ def create_app() -> FastAPI:
         _refresh_after_kiosk_write(module_id, updated_state)
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         ferp_export = _ferp_export_acceptance_result(result)
+        erpnext_report = _erpnext_report(result)
         store.append_system_log(
             module_id,
             f"SYSTEM|KIOSK|WORK_ORDER_ACCEPT|ORDER={str(order.get('orderId') or '')}",
@@ -1753,6 +1764,7 @@ def create_app() -> FastAPI:
             "summary": str(result.get("summary") or ""),
             "order_id": str(order.get("orderId") or ""),
             "ferp_export": ferp_export,
+            "erpnext_report": erpnext_report,
         }
 
     @app.post("/api/modules/{module_id}/kiosk/packages/start")
@@ -2173,6 +2185,7 @@ def create_app() -> FastAPI:
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         summary = str(result.get("summary") or "Is emri operator onayi ile kapatildi.")
         ferp_export = _ferp_export_acceptance_result(result)
+        erpnext_report = _erpnext_report(result)
         store.append_system_log(
             module_id,
             f"SYSTEM|WORK_ORDER|ACCEPT|ORDER={order.get('orderId') or ''}",
@@ -2183,6 +2196,7 @@ def create_app() -> FastAPI:
             "summary": summary,
             "order_id": str(order.get("orderId") or ""),
             "ferp_export": ferp_export,
+            "erpnext_report": erpnext_report,
         }
 
     @app.post("/api/modules/{module_id}/work-orders/rollback-active")

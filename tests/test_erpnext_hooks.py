@@ -165,9 +165,53 @@ class ShortCloseTests(unittest.TestCase):
             self.assertEqual(order["erpnext"], {"name": "MFG-WO-0001", "bom_no": "BOM-1"})
 
 
+class KapatKisaTests(unittest.TestCase):
+    """K-c: tek kapama girisi erpnext.kapi.kapat_kisa (B2.8 ve ogrenci kodu cagirir)."""
+
+    def _kapat(self, d: str, kip: str) -> tuple[dict, list, OeeRuntimeStateManager]:
+        from mes_web.erpnext import kapi
+
+        manager = _manager(d)
+        manager.apply_control("shift_start")
+        manager.start_work_order("WO-RED", operator_code="OP-1")
+        _feed(manager, ["KIRMIZI", "KIRMIZI", "MAVI"])
+        calls: list = []
+        sink = _Sink()
+        config = dataclasses.replace(AppConfig.from_env(), kip=kip)
+        with patch.object(hooks, "report", lambda result, cfg: calls.append(result["order"]["orderId"]) or {"status": "queued"}):
+            result = kapi.kapat_kisa(manager, "konveyor hurda 1", config=config, sink=sink)
+        self.assertEqual(sink.order_states, 1)
+        return result, calls, manager
+
+    def test_gercek_closes_and_reports_once(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            result, calls, manager = self._kapat(d, "gercek")
+            self.assertEqual(manager.read_state()["workOrders"]["ordersById"]["WO-RED"]["status"], "completed")
+        self.assertEqual((result["order"]["goodQty"], result["erpnext_report"], calls), (2, {"status": "queued"}, ["WO-RED"]))
+
+    def test_sim_closes_without_report(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            result, calls, manager = self._kapat(d, "sim")
+            self.assertEqual(manager.read_state()["workOrders"]["ordersById"]["WO-RED"]["status"], "completed")
+        self.assertEqual((calls, result["erpnext_report"]), ([], {"status": "skipped", "reason": "sim"}))
+
+    def test_no_active_order_raises_and_reports_nothing(self) -> None:
+        from mes_web.erpnext import kapi
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            calls: list = []
+            with patch.object(hooks, "report", lambda result, cfg: calls.append(1)):
+                with self.assertRaisesRegex(ValueError, "ACTIVE_WORK_ORDER_NOT_FOUND"):
+                    kapi.kapat_kisa(_manager(d), "x", config=AppConfig.from_env())
+            self.assertEqual(calls, [])
+
+
 class _Sink:
+    def __init__(self) -> None:
+        self.order_states = 0
+
     def record_work_order_state(self, state, received_at) -> None:
-        return
+        self.order_states += 1
 
     def record_kiosk_event(self, event_type, payload, received_at) -> None:
         return

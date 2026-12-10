@@ -50,6 +50,7 @@ Cagri zinciri: `__main__` -> `app` -> (`config`, `store`, `runtime`, `oee_state`
 | `stations/kayit.py` | 103 | atolye-v2 kayit kapisi: Excel'e yazan TEK yer | `Kayit.kaydet(olay, uygula=None)`: kilit altinda `stations.events` (son 200) + Excel `1_Olay_Logu` tek satir; `request_id` tekligi | `stations/bridge.py` | `state["stations"]`, Excel kuyrugu |
 | `stations/bridge.py` | 211 | atolye-v2 istasyon is emri yasam dongusu | `basla`, `kesim_say`, `bitir`, `progress`; eylemler `basla_kaydi`, `bitir_kaydi`, `kesim_kaydi` | `stations/routes.py`; B5.4 `stations/giyotin.py` (`kesim_kaydi`) | Kesim "Basla" main `start_work_order` cagirir |
 | `stations/routes.py` | 83 | atolye-v2 tablet sayfasi ve uclari | `build_station_router` | `app.py` (`include_router`, tek satir) | - |
+| `erpnext/kapi.py` | 41 | atolye-v2 Atolye prizi (kilitli): SIM kapisi + eksik uretimle kapama | `rapor_ver(result, config)`, `kapat_kisa(manager, reason, config=, sink=)` | `app._erpnext_report`; B2.8 ve ogrenci kodu (`kapat_kisa`) | `close_active_work_order_short`, `hooks.report` |
 | `erpnext/hooks.py` | 32 | atolye-v2 ERPNext kancalari; bos uygulama (ogrenci B3.x doldurur) | `poll(manager, config)`, `report(result, config)` | `runtime._erpnext_loop` (`asyncio.to_thread`), `app._erpnext_report` (kip `sim` iken cagrilmaz) | - |
 
 Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yalniz `.pyc` dosyalari olarak durabilir (SQL denemesinden kalan). Git'te yoktur, kod bunlari kullanmaz.

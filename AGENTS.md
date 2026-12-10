@@ -37,13 +37,16 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 80
 Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 `mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/excel_runtime.py`, `mes_web/runtime.py`, `mes_web/config.py`,
 `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`,
-`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`.
+`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`,
+`mes_web/erpnext/kapi.py` (SIM kapisi ve eksik uretimle kapama prizi).
 Kilitli dosyalar okunabilir, degistirilemez.
 
 Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari) ve `mes_web/erpnext/` (ERPNext
 kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
 Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
-`runtime._erpnext_loop`, `oee_state.edit_stations`, `close_active_work_order_short`, `drop_queued_orders`.
+`runtime._erpnext_loop`, `oee_state.edit_stations`, `drop_queued_orders`, `erpnext/kapi.py`.
+Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, ...)` ile yapilir (`close_active_work_order_short`'i
+dogrudan cagirma: ERPNext bildirimi ve SIM kapisi atlanir).
 Kurallar: Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar (`record_kiosk_event`'i baska dosyada cagirma;
 `tests/test_stations_kayit.py` denetler). Istasyon verisi yalniz `state["stations"]` altinda tutulur.
 Kontrol: dal acilinca Atolye taban etiketini verir (or. `v2-taban`). Her PR oncesi `git diff --name-only v2-taban` (commit'li ve commit edilmemis degisiklikler) ve `git status --short` calistir; listede kilitli dosya varsa dur.

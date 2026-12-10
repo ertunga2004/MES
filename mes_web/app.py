@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .command_policy import is_local_only_command
 from .config import AppConfig
-from .erpnext import hooks as erpnext_hooks
+from .erpnext import kapi as erpnext_kapi
 from .ferp_xls_export import write_seeded_ferp_examples, write_work_order_xls_export
 from .masterdata import load_kiosk_masterdata
 from .oee_state import WorkOrderTransitionReasonRequired, build_work_order_snapshot
@@ -977,13 +977,8 @@ def create_app() -> FastAPI:
             }
 
     def _erpnext_report(result: dict[str, Any]) -> dict[str, Any]:
-        # atolye-v2 B1.5: yalniz erpnext/hooks.py'ye verir. SIM kip ERPNext'e yazmaz.
-        if config.kip == "sim":
-            return {"status": "skipped", "reason": "sim"}
-        try:
-            return erpnext_hooks.report(result, config)
-        except Exception as exc:
-            return {"status": "error", "message": type(exc).__name__}
+        # atolye-v2 B1.5: yalniz erpnext/hooks.py'ye verir; SIM kapisi erpnext/kapi.py'de (kip=sim -> cagrilmaz).
+        return erpnext_kapi.rapor_ver(result, config)
 
     def _ensure_module(module_id: str) -> None:
         if module_id != config.module_id:

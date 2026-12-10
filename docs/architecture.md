@@ -1,157 +1,111 @@
-# System Architecture
+# Sistem Mimarisi
 
-## Mimari Amac
+Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7). Satir numaralari bu daldaki koda goredir.
+Bu belge "buyuk resmi" anlatir. Dosya dosya ayrinti: [MODUL-HARITASI.md](MODUL-HARITASI.md). Alan alan veri: [data-model.md](data-model.md). OEE hesabi: [OEE.md](OEE.md).
 
-Bu proje, saha cihazlarindan gelen telemetry'yi canli dashboard'a, operator kiosk'una, teknisyen cagri ekranina ve gunluk workbook kaydina donusturen katmanli bir MES prototipidir.
+## 1. Tek paragrafta sistem
 
-## Katmanlar
+Mini bir konveyor hatti var. Kutu banda konur, renk sensoru rengini okur, robot kol kutuyu alip birakir. Bu fiziksel karari **Arduino Mega** verir (`CPP/mega.cpp`). Mega her olayi bir metin satiri olarak seri porttan yazar. **ESP32** bu satirlari Wi-Fi uzerinden **MQTT** brokerina tasir (`CPP/esp32.cpp`). Bilgisayarda calisan **mes_web** (Python, FastAPI) bu satirlari dinler, anlamlandirir, vardiya/OEE/is emri durumunu tek bir JSON dosyasinda tutar ve her olayi gunluk **Excel** dosyasina yazar. Operator, teknisyen ve yonetici tarayicidan bakar; tarayici MQTT bilmez, yalniz mes_web ile konusur.
 
-### 1. Physical Layer
+## 2. Katmanlar (metin diyagrami)
 
-- konveyor
-- robot kol
-- renk sensori
-- limit switch'ler
+```
+ [Kutu + renk sensoru + robot kol + bant]        fiziksel hat
+                 |  (sensor, motor, servo kablolari)
+ [Arduino Mega]  CPP/mega.cpp                    karar ve hareket otoritesi
+                 |  seri 57600 8N1 (Mega Serial1 <-> ESP32 GPIO16/17)
+ [ESP32]         CPP/esp32.cpp                   seri <-> MQTT koprusu
+                 |  Wi-Fi + MQTT (varsayilan broker.emqx.io:1883, QoS 0)
+ [MQTT broker]   kok: sau/iot/mega/konveyor/
+                 |
+ [mes_web]       mes_web/ (FastAPI + WebSocket)  durum, OEE, is emri, kayit
+     |-- logs/oee_runtime_state.json             canli durum (tek dosya)
+     |-- logs/MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx   gunluk Excel kaydi
+     |-- logs/ferp_exports/pending/              is emri kapaninca FERP XLS ciktisi
+                 |  HTTP (REST) + WebSocket
+ [Tarayici]      / (panel)   /kiosk/{id} (operator)   /technician/{id} (teknisyen)
+```
 
-Fiziksel hareket ve emniyet davranisi burada gerceklesir.
+Yan moduller (ana zincire bagli degil):
 
-### 2. Control Layer
+- `raspberry/`: kamera ile gozlemci. **Kamera su an kullanilmiyor**, kod duruyor ([KARARLAR.md](KARARLAR.md) K15).
+- `Giyotin_kontrol/`: giyotin (kesim) icin ayri Nano firmware'i ve PC araci. mes_web'e bagli degil (bkz. bolum 6).
 
-- `mega.cpp`
+## 3. Katman katman: girdi -> islem -> cikti
 
-Sorumluluklari:
+| Katman | Girdi | Islem | Cikti | Kanit |
+|---|---|---|---|---|
+| Mega | Renk sensoru, limit anahtarlari, seri komut (`start`, `stop`, `speed N` ...) | Kutuyu algilar, rengi olcer, kuyruga alir, robot kolu tetikler | `MEGA|...` metin satirlari (log + durum) | Seri hiz `CPP/mega.cpp:2293`; komut ayrismasi `:2352-2579`; `QUEUE=ENQ` `:3036`; `EVENT=RELEASED` `:471`; `EVENT=PICKPLACE_DONE` `:1545`; renk karari `:2931-2937` |
+| ESP32 | Mega'dan seri satir; MQTT `cmd` konusundan komut | Satiri MQTT'ye yayinlar; komutu Mega'ya yazar; kendi saglik bilgisini yayinlar | `status` (retained), `logs`, `heartbeat`, `bridge/status` | Konu adlari `CPP/esp32.cpp:19-25`; `MEGA|STATUS|` -> `status` ayrimi `:139-142`; `cmd` aboneligi `:265`; istemci kimligi `ESP32_<mac>` `:240` |
+| MQTT | Yayinlanan satirlar | Tasir, saklamaz (retained olanlar haric) | Abonelere iletim | QoS 0 (`mes_web/mqtt_runtime.py:189`) |
+| mes_web giris (`mqtt_runtime.py`) | 9 konu (`cmd` haric) | Konuya gore dagitir: panel deposu, OEE durumu, Excel kuyrugu | Fonksiyon cagrilari | Abonelik `mes_web/mqtt_runtime.py:77-80`; dagitim `:99-182` |
+| mes_web cozumleyici (`parsers.py`) | Ham metin | `K=V` alanlarini sozluge cevirir, olay tipini bulur | `{"event_type": "queue_enq", "item_id": ...}` | `mes_web/parsers.py:172-233` |
+| mes_web durum (`oee_state.py`) | Cozulmus olay, kiosk istegi | Urun takibi, vardiya, ariza, is emri, OEE | `logs/oee_runtime_state.json` | Mega olaylari `mes_web/oee_state.py:5130-5323`; dosya yazimi `:3547-3564` |
+| mes_web panel deposu (`store.py`) | MQTT satirlari + durum dosyasi | Bellekte panel goruntusu kurar | Panel anlik goruntusu | `mes_web/store.py:178`, `refresh_oee_runtime_state` `:564-974` |
+| mes_web Excel (`excel_runtime.py`) | Kuyruga atilan olaylar | Arka plan is parcacigi satirlari sayfalara yazar | Gunluk `.xlsx` | Is parcacigi `mes_web/excel_runtime.py:1302-1398` |
+| mes_web web (`app.py`) | HTTP istekleri, WebSocket baglantilari | Ekran dosyalarini verir, uclari isler | JSON yanit, WebSocket mesaji, gerekirse MQTT komutu | Uclar `mes_web/app.py:1085-2386` |
+| Tarayici (`static/`) | Snapshot JSON | Ekrani cizer, dugmeleri uca baglar | HTTP istekleri | `mes_web/static/app.js`, `kiosk.js`, `technician.js` |
 
-- obje algilama ve olcum akisini yonetmek
-- queue mantigini isletmek
-- robot kol tetikleme sirasini belirlemek
-- durum ve olay satirlarini uretmek
+## 4. Bir urunun hikayesi: sensorden Excel satirina
 
-Sorting kararinin ana otoritesi budur.
+Ornek: kirmizi bir kutu, aktif bir "kirmizi kutu" is emri var, vardiya acik.
 
-### 3. Edge / Bridge Layer
+| Adim | Ne olur (sade) | Teknik ayrinti | Kanit |
+|---|---|---|---|
+| 1 | Kutu sensorun altina gelir, Mega rengi olcer | Mega `MEGA|TCS3200|STATE=MEASURING|MEASURE_ID=..|ITEM_ID=..|FINAL=..` yazar | `CPP/mega.cpp:2931-2937` |
+| 2 | ESP32 satiri MQTT'ye tasir | `MEGA|STATUS|` ile baslamayan her satir `.../logs` konusuna gider, retain yok | `CPP/esp32.cpp:139-142` |
+| 3 | mes_web satiri alir ve uce dagitir | `logs` konusu: panel log listesi, Excel kuyrugu, OEE durumu | `mes_web/mqtt_runtime.py:110-117` |
+| 4 | Satir anlamlandirilir | `TCS3200` + `STATE=MEASURING` + `FINAL` -> `measurement_decision` | `mes_web/parsers.py:230-232` |
+| 5 | Urun kaydi acilir | `itemsById[item_id]` olusur, `sensor_color` yazilir | `mes_web/oee_state.py:5145-5159` |
+| 6 | Mega kutuyu kuyruga alir | `MEGA|AUTO|QUEUE=ENQ|ITEM_ID=..|COLOR=..` -> `queue_enq`; urun `queueOrder` listesine girer | `CPP/mega.cpp:3036`; `mes_web/oee_state.py:5161-5192` |
+| 7 | Robot kol kutuya ulasir | `EVENT=ARM_POSITION_REACHED` -> `pick_started=True` | `mes_web/oee_state.py:5194-5220` |
+| 8 | Kol kutuyu birakir | `MEGA|ROBOT|EVENT=RELEASED` -> `pick_released` -> urun tamamlanir. `EVENT=PICKPLACE_DONE` once gelirse o tamamlar; ikincisi yok sayilir | `mes_web/oee_state.py:5259-5279`, `:5302-5316`, ikinci tamamlama engeli `:3429-3430` |
+| 9 | Urun "tamamlandi" sayilir | Kalite her zaman `GOOD` baslar. Urun "istasyon 1 bilesen transferi" olarak isaretlenir, **OEE sayacina girmez** (`count_in_oee=False`) | `mes_web/oee_state.py:3448-3474` |
+| 10 | Istasyon 1 sayaclari artar | `station1.transferCount`, `byColor`, `componentBuffer` | `mes_web/oee_state.py:1974-2007` |
+| 11 | Is emrine yazilir | Aktif is emri paket emri degilse ve renk is emri kalemine uyuyorsa kalemin `completedQty` degeri 1 artar. Renk uymuyorsa urun is emrine sayilmaz | `mes_web/oee_state.py:2654-2692` |
+| 12 | Hedef dolunca is emri onay bekler | Kalan adet 0 ise durum `pending_approval` olur; operator "kabul" deyince `completed` | `mes_web/oee_state.py:2494-2526`, `:4776-4822` |
+| 13 | Durum dosyasi yazilir | Tum durum JSON olarak yazilir (once gecici dosya, sonra yer degistirme) | `mes_web/oee_state.py:3547-3564` |
+| 14 | Ekranlar guncellenir | Panel deposu dosyayi yeniden okur; WebSocket'e 250 ms birlestirmeyle `dashboard_snapshot` gider | `mes_web/mqtt_runtime.py:114-116`; `mes_web/runtime.py:45-71` |
+| 15 | Excel'e yazilir | Ham satir her zaman `99_Raw_Logs`'a; anlamli olay `1_Olay_Logu`'na; olcum `2_Olcumler`'e; tamamlanan urun `4_Uretim_Tamamlanan`'a; is emri ozeti `7_Is_Emirleri`'ne | `mes_web/excel_runtime.py:837`, `:877`, `:899`, `:1023`; is emri sayfasi `:1473` |
 
-- `esp32.cpp`
+Onemli: OEE'deki "toplam / iyi / hurda" sayilari konveyorden degil, **paketleme istasyonunun (station2)** kalite kararindan gelir. Ayrinti: [OEE.md](OEE.md) bolum 2.
 
-Sorumluluklari:
+## 5. Operator ve teknisyen akislari (kisa)
 
-- Mega seri cikisini okumak
-- MQTT'ye publish etmek
-- `cmd` topic'inden komut alip Mega'ya iletmek
-- Wi-Fi, MQTT ve queue telemetry'sini raporlamak
+| Akis | Girdi | Islem | Cikti | Kanit |
+|---|---|---|---|---|
+| Vardiya baslat | Kiosk "Vardiya Baslat" | Acilis kontrol listesi oturumu acar; liste bitince vardiya baslar, sayaclar sifirlanir | `shift.active=True` | `mes_web/oee_state.py:3763-3851`, `:3930-3934`, `:3342-3400` |
+| Vardiya bitir | Kiosk "Vardiya Bitir" | Kapanis listesi oturumu; bitince vardiya kapanir | `shift.active=False` | `mes_web/oee_state.py:3935-3942`, `:3403-3413` |
+| Ariza bildir | Kiosk "Ariza Bildir" | Once MQTT'ye `stop` yayinlar, sonra ariza ve teknisyen cagrisi acar | `activeFault`, `helpRequest` | `mes_web/app.py:1337-1439` (stop yayini `:1355`) |
+| Teknisyen | "Cevapla", "Tamamla" | Cevap ve giderme surelerini sabitler; bagli arizayi kapatir | `helpRequest` satiri | `mes_web/app.py:1515-1618`; `mes_web/oee_state.py:4127-4246` |
+| Is emri baslat | Kiosk veya panel | Ayni anda tek aktif is emri; depodaki uygun stoktan once dusulur | `activeOrderId` | `mes_web/oee_state.py:4486-4576` (tek aktif kural `:4506-4507`) |
+| Paketleme | Kiosk "Paket Baslat / Bitir / Kalite" | Paket cevrimi; kalite girilince OEE sayaci artar | `station2.cyclesById` | `mes_web/oee_state.py:4579-4747` |
+| Is emri kabul | Kiosk veya panel "Kabul" | `pending_approval` -> `completed`; FERP XLS ciktisi yazilir | `logs/ferp_exports/pending/` | `mes_web/app.py:953-974` |
 
-### 4. Communication Layer
+## 6. Giyotin modulu (bugunku durum)
 
-- MQTT broker
-- varsayilan broker: `broker.emqx.io:1883`
-- root: `sau/iot/mega/konveyor/`
+`Giyotin_kontrol/src/main.cpp` (94 satir) bir Arduino Nano programidir: seri porttan `ARM` gelirse buton her basista bir kesim yapar; `DISARM` ile durur (`Giyotin_kontrol/src/main.cpp:51-66`, `:82-94`). PC tarafi `Giyotin_kontrol/pc_app/cli.py` seri porttan (varsayilan `COM12`, 9600) konusur ve kendi CSV gunlugunu tutar (`pc_app/core.py:40-48`). **mes_web ile hicbir baglantisi yok**: MQTT kullanmaz, Excel'e yazmaz. Yeni giyotin istasyonu `atolye-mes-v2` dalinda gelecek ([KARARLAR.md](KARARLAR.md) K18).
 
-Bu katman veri tasir. Browser dashboard, operator kiosk ve teknisyen kiosk MQTT'ye dogrudan baglanmaz.
+## 7. Kaynak otorite sirasi
 
-### 5. Application Layer
+Bir bilgi iki yerde farkli gorunurse:
 
-- `mes_web/`
+1. Fiziksel olay ve siralama karari: `CPP/mega.cpp`.
+2. Canli vardiya, OEE, is emri, ariza: `logs/oee_runtime_state.json`.
+3. Kalici kayit ve rapor: gunluk Excel.
+4. Ana veri (operatorler, ariza nedenleri, bakim adimlari): Excel'in `0_Tanimlamalar` sayfasi; once gunluk dosyadan, yoksa sablondan okunur (`mes_web/masterdata.py:341-348`).
 
-Sorumluluklari:
+## 8. Tasarim kurallari (kodda gorulen)
 
-- MQTT ingest
-- dashboard snapshot
-- kiosk bootstrap snapshot
-- teknisyen cagri bootstrap snapshot
-- REST + WebSocket canli yayin
-- komut publish
-- work order, quality, fault, maintenance ve OEE runtime state yonetimi
-- workbook tabanli kalici veri yazimi
+- Tarayici MQTT'ye baglanmaz; tum komutlar mes_web'den gecer.
+- Sistem acilirken acik kalmis vardiya otomatik kapatilir (`mes_web/runtime.py:102`, `mes_web/oee_state.py:3609-3621`).
+- Durum dosyasinda yalniz tanidik alanlar yasar: bilinmeyen anahtar okumada ve yazmada silinir. Yeni alan eklemenin kurali: [data-model.md](data-model.md) bolum 2.
+- Hurda (`SCRAP`) urun depoya alinmaz (`mes_web/oee_state.py:2627-2635`).
+- Sure alanlari once milisaniye (ms) tutulur; saniye/dakika alanlari geriye uyum icin turetilir (`mes_web/oee_state.py:255-278`).
+- Excel sablonu dogrudan degistirilmez: gunluk dosya yoksa sablondan kopyalanir (`mes_web/excel_runtime.py:1448-1450`).
 
-### 6. Observation Layer
+## 9. Bilincli olarak sonraya birakilanlar
 
-- `raspberry/`
-
-Sorumluluklari:
-
-- kutu tespiti
-- track atama
-- line crossing sayimi
-- capraz renk gozlemi
-
-Vision pasif gozlemci katmandir; ana sorting kararini vermez.
-
-### 7. Data and Integration Layer
-
-Aktif veri katmanlari:
-
-- `logs\MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx`
-- `logs\oee_runtime_state.json`
-- `logs\log_YYYY-MM-DD.txt`
-- `logs\tablet_log_YYYY-MM-DD.txt`
-
-## Canli Veri Akislari
-
-### Dashboard Akisi
-
-1. Mega olay uretir.
-2. ESP32 bunu MQTT topiclerine tasir.
-3. `mes_web` topicleri dinler.
-4. Browser once REST snapshot alir.
-5. Sonra WebSocket ile canli guncelleme alir.
-6. Baglanti koparsa istemci reconnect dener.
-
-### Kiosk Akisi
-
-1. Tablet veya telefon `GET /kiosk/{device_id}` ile kiosk ekranini acar.
-2. Kiosk `GET /api/modules/{module_id}/kiosk/bootstrap` ile ilk state'i alir.
-3. Kiosk `WS /ws/modules/{module_id}/kiosk/{device_id}` ile canli snapshot'a baglanir.
-4. Operatorden gelen aksiyonlar REST endpoint'leri ile backend'e gider.
-5. `Ariza Bildir`, manuel fault ile birlikte teknisyen cagrisi acar.
-6. Backend gerekli ise MQTT `cmd` topic'ine komut publish eder.
-
-### Teknisyen Akisi
-
-1. Teknisyen `GET /technician/{device_id}` ile cagri ekranini acar.
-2. Ekran `GET /api/modules/{module_id}/technician/bootstrap` ile aktif ve gecmis cagrilari alir.
-3. Ekran `WS /ws/modules/{module_id}/technician/{device_id}` ile canli snapshot'a baglanir.
-4. `Cevapla`, cagri acilisindan kabul anina kadar cevap suresini sabitler.
-5. `Tamamla`, giderme/toplam sureyi sabitler ve bagli aktif kiosk fault varsa kapatir.
-
-### OEE Akisi
-
-1. OEE runtime state `logs/oee_runtime_state.json` icinde tutulur.
-2. Vardiya ve kontrol aksiyonlari backend tarafinda islenir.
-3. Ic sure alanlari ms-first tutulur.
-4. Durus siniflandirmasi su sekildedir:
-   - `openingChecklistDurationMs` = OEE disi
-   - `closingChecklistDurationMs` = planned stop / planned maintenance
-   - `manualFaultDurationMs` = unplanned stop
-5. Availability, Performance, Quality ve OEE backend tarafinda hesaplanir.
-
-### Persistence Akisi
-
-1. `mes_web` MQTT log ve eventlerini normalize eder.
-2. Excel sink olaylari workbook sheet'lerine yazar.
-3. Template workbook asla dogrudan ezilmez.
-4. Her gun icin `logs/` altinda yeni tarihli workbook olusur.
-5. Bakim detaylari `9_Bakim_Kayitlari`, fault detaylari `3_Arizalar`, audit ozeti `1_Olay_Logu` icine duser.
-
-## Kaynak Otorite Sirasi
-
-Bir alan cakisirsa su oncelik kullanilir:
-
-1. fiziksel karar ve olaylar icin `mega.cpp`
-2. vardiya ve OEE runtime state icin `oee_runtime_state.json`
-3. kalici audit ve rapor kaydi icin gunluk workbook
-4. parity veya gecmis referansi icin legacy arsivler
-
-## Tasarim Kurallari
-
-- MQTT tasima katmanidir; UI otoritesi degildir
-- browser kiosk ve teknisyen ekranlari MQTT bilgisi bilmez
-- cihaz bazli audit backend device registry ile tutulur
-- Excel workbook bugunku birincil kalici sinirdir
-- OEE sayimi aktif vardiya olmadan baslamaz
-- sistem acilisinda acik kalan vardiya otomatik devam ettirilmez
-- hurda olarak isaretli tamamlanmis urun depoya dusmez
-
-## Bilincli Olarak Sonraya Birakilanlar
-
-- direct JSON state topic ailesi
-- workbook replay / rebuild araci
-- FastAPI `lifespan` gecisi
+- FastAPI `lifespan` gecisi (bugun eski `@app.on_event` kullaniliyor, `mes_web/app.py:1076-1083`).
+- Excel'den durumu yeniden kuran oynatma araci (SIM kip planinda, `atolye-mes-v2`).
+- Yeni istasyonlarin tek tablodan tanimlanmasi (`mes_web/stations/`, Faz 1, [../AGENTS.md](../AGENTS.md)).

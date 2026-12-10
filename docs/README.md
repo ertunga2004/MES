@@ -1,68 +1,42 @@
-# MES Dokuman Haritasi
+# MES Belge Haritasi
 
-Bu klasor projenin belgelerini tutar. Kurulum, calistirma ve test icin repo kokundeki [README.md](../README.md) dosyasina bakin.
+Bu klasor projenin belgelerini tutar. Kurulum, calistirma ve test icin once repo kokundeki [README.md](../README.md) dosyasina bakin.
+Son guncelleme: 2026-12-10 (`faz0-temizlik` dali, B0.7).
 
-## Su Anda Sistem Nasil Calisiyor
+## Hangi soru icin hangi belge
 
-1. Mega; olcum, queue ve robot olaylarini text log ve status satiri olarak uretir.
-2. ESP32 bu satirlari MQTT topiclerine tasir.
-3. `mes_web` topicleri dinler, dashboard, kiosk ve teknisyen snapshot'larini uretir.
-4. Browser dashboard REST + WebSocket ile; kiosk ve teknisyen ekranlari ayri route, bootstrap ve WebSocket akislari ile beslenir.
-5. `mes_web` ayni olaylardan workbook'a kayit yazar.
-6. OEE runtime `logs/oee_runtime_state.json` icinde tutulur ve backend tarafinda hesaplanir.
-7. Dahili sure alanlari milisaniye birincil olacak sekilde tutulur.
+| Soru | Belge |
+|---|---|
+| Bilgisayarima nasil kurarim? | [KURULUM.md](KURULUM.md) |
+| MES'i nasil acarim, hangi kip ne yapar? | [../Baslaticilar/README.md](../Baslaticilar/README.md) |
+| Sistem buyuk resimde nasil calisiyor? Bir urun hattan gecince ne olur? | [architecture.md](architecture.md) |
+| Hangi dosya ne yapar, hangi fonksiyon nerede? | [MODUL-HARITASI.md](MODUL-HARITASI.md) |
+| Ekranda hangi dugme hangi uca gider, ne kaydedilir? | [SYSTEM_FLOW.md](SYSTEM_FLOW.md) |
+| Durum dosyasinda ve Excel'de hangi alanlar var? Yeni alan nasil eklenir? | [data-model.md](data-model.md), [workbook-schema.md](workbook-schema.md) |
+| MQTT konulari, Mega komutlari, dokunulmaz sozlesme | [mqtt-topics.md](mqtt-topics.md) |
+| OEE nasil hesaplaniyor? Hangi sure nereye sayiliyor? | [OEE.md](OEE.md) |
+| Bu sistem neden boyle? Hangi karar ne zaman, neden verildi? | [KARARLAR.md](KARARLAR.md) |
+| Bilinen hatalar ve sinirlar neler? | [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) |
+| Donanim parcalari | [hardware.md](hardware.md) |
+| Fiziksel hatta saha testi nasil yapilir? | [field-test-plan.md](field-test-plan.md) |
+| FERP dosya aktarimi | [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md) |
+| Yapay zeka asistanina ne soylemeliyim? | [../AGENTS.md](../AGENTS.md), [AI_GUIDE.md](AI_GUIDE.md) |
+| MES Web uygulamasinin ayarlari (ortam degiskenleri) | [../mes_web/README.md](../mes_web/README.md) |
+| Raspberry kamera (kullanilmiyor) | [../raspberry/README.md](../raspberry/README.md) |
 
-## Operasyonel Notlar
+Yeni gelen biri icin okuma sirasi: `KURULUM.md` -> `architecture.md` -> `MODUL-HARITASI.md` -> `BILINEN-SORUNLAR.md` -> `KARARLAR.md`.
 
-- sistem acildiginda acik kalan vardiya otomatik devam ettirilmez
-- `__reset_counts__` Mega'ya gitmez; backend icinde yerel sifirlama yapar
-- kiosk browser tabanlidir; MQTT bilgisi bilmez
-- teknisyen ekrani browser tabanlidir; MQTT bilgisi bilmez
-- kioskta son 5 tamamlanan urun icin kalite duzeltme vardir
-- `Ariza Bildir`, manuel fault ile birlikte teknisyen cagrisi acar
-- teknisyen `Cevapla` ve `Tamamla` aksiyonlariyla cevap, giderme ve toplam sureleri sabitler
-- hurda urun depoya dusmez
-- `Broker Offline` goruluyorsa once launcher'in kullandigi interpreter'da `paho-mqtt` kurulu mu kontrol edilmelidir
+## Tarihi belgeler
 
-## Dokuman Haritasi
+Asagidaki belgeler basinda "Durum: tarihi belge" notu tasir. Bugunku sistemi tam anlatmazlar; guncel bilgi icin yukaridaki tabloya bakin.
 
-Baslangic:
+- [roadmap.md](roadmap.md): Nisan-Mayis 2026 yol haritasi.
+- [tablet_plan.md](tablet_plan.md): kiosk ve teknisyen ekraninin ilk durum notu.
+- [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md): FERP dosya aktarimi. Kod hala calisir; ama hedef ERP artik ERPNext ([KARARLAR.md](KARARLAR.md) K17).
 
-- [Kurulum (Windows ve macOS)](KURULUM.md)
+## Referans ve arsiv
 
-Sistem:
-
-- [Sistem Akisi](SYSTEM_FLOW.md)
-- [Genel Mimari](architecture.md)
-- [Veri Modeli](data-model.md)
-- [Workbook Semasi](workbook-schema.md)
-- [MQTT Topicleri](mqtt-topics.md)
-- [Donanim](hardware.md)
-- [Tablet ve Teknisyen Kiosk Durumu](tablet_plan.md)
-- [Saha Test Plani](field-test-plan.md)
-- [Yol Haritasi](roadmap.md)
-
-FERP:
-
-- [FERP Entegrasyonu](FERP_INTEGRATION.md)
-- [FERP JSON Kontrati](FERP_JSON_CONTRACT.md)
-- `FERP_XLS/`: FERP sablonlari. Bu klasor belge degil, calisma zamani bagimliligidir; yolu degistirilmez.
-
-Moduller:
-
-- [MES Web](../mes_web/README.md)
-- [Baslaticilar](../Baslaticilar/README.md)
-- [Raspberry](../raspberry/README.md)
-- [Pick To Light](../picktolight/README.md)
-
-Yapay zeka:
-
-- [AI Guide](AI_GUIDE.md)
-- [Proje kurallari (AGENTS.md)](../AGENTS.md)
-
-Referans ve arsiv:
-
-- [referans/](referans/): ileride SQL'e gecis icin hazirlanmis veri sozlugu ve tasarim belgeleri. Bugunku calisan sistemi tarif etmez; SQL karari verilmedi.
+- [referans/](referans/): ileride SQL'e gecis icin hazirlanmis veri sozlugu ve tasarim belgeleri. Bugunku calisan sistemi tarif etmez. Excel gecici veritabanidir; ileride SQLite dusunuluyor ([KARARLAR.md](KARARLAR.md) K11).
   - [workbook-data-dictionary.md](referans/workbook-data-dictionary.md)
   - [workbook-field-inventory.md](referans/workbook-field-inventory.md)
   - [workbook-needs-review-fields.md](referans/workbook-needs-review-fields.md)
@@ -70,4 +44,12 @@ Referans ve arsiv:
   - [masterdata-design.md](referans/masterdata-design.md)
   - [masterdata-field-dictionary.md](referans/masterdata-field-dictionary.md)
   - [canonical-work-order-model.md](referans/canonical-work-order-model.md)
-- [arsiv/](arsiv/): tarihi gecmis notlar ([TODO-2026-04.md](arsiv/TODO-2026-04.md)).
+- [arsiv/](arsiv/): tarihi notlar ([TODO-2026-04.md](arsiv/TODO-2026-04.md)). Arsivdeki `picktolight` maddeleri artik gecersizdir; modul 2026-12-10'da kaldirildi ([KARARLAR.md](KARARLAR.md) K14).
+
+## Calisma zamani klasoru (belge degil)
+
+`FERP_XLS/`: FERP sablonlari. Kod bu klasoru okur (`mes_web/config.py:158`, `mes_web/ferp_labels.py:17`); yolu degistirmeyin.
+
+## Bu belgeleri yazarken uyulan kural
+
+Her iddia kodda dogrulanir ve `dosya:satir` ile verilir. Satir numaralari `faz0-temizlik` dalindaki koda goredir; kod degisince kayabilir. Kanit ile yorum ayrilir: yorum ya da cikarim olan cumleler "cikarim" diye isaretlenir.

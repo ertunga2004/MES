@@ -135,17 +135,19 @@ def _work_order_read(work_order: WorkOrder) -> WorkOrderRead:
     )
 
 
-def _render_work_orders(request: Request, db: Session, error: str | None = None, status_code: int = 200):
+def _render_work_orders(request: Request, db: Session, error: str | None = None, status_code: int = 200,
+                        *, form_values: dict | None = None):
     orders = db.scalars(work_order_query().order_by(WorkOrder.created_at.desc(), WorkOrder.id.desc())).unique().all()
     products = db.scalars(select(Item).where(Item.active.is_(True), Item.item_type == "finished").order_by(Item.code)).all()
     boms = db.scalars(select(Bom).where(Bom.active.is_(True)).order_by(Bom.product_item_id)).all()
-    stations = db.scalars(select(Station).where(Station.active.is_(True)).order_by(Station.code)).all()
     routes = db.scalars(route_query().where(RouteTemplate.active.is_(True)).order_by(RouteTemplate.product_item_id)).unique().all()
     return templates.TemplateResponse(
         request=request,
         name="work_orders.html",
-        context={"orders": orders, "products": products, "boms": boms, "stations": stations, "routes": routes,
-                 "csrf_token": csrf_token(request), "error": error},
+        context={"orders": orders, "products": products,
+                 "bom_by_product": {bom.product_item_id: bom for bom in boms},
+                 "route_by_product": {route.product_item_id: route for route in routes},
+                 "form_values": form_values or {}, "csrf_token": csrf_token(request), "error": error},
         status_code=status_code,
     )
 
@@ -1237,9 +1239,6 @@ def route_template_delete_form(route_id: int, request: Request,
 def work_orders_create_form(
     request: Request,
     product_item_id: int = Form(...),
-    bom_id: int = Form(...),
-    operation_id: int | None = Form(None),
-    route_template_id: int | None = Form(None),
     target_qty: int = Form(...),
     planned_start: str = Form(""),
     planned_end: str = Form(""),
@@ -1249,10 +1248,19 @@ def work_orders_create_form(
 ):
     validate_csrf(request, submitted_csrf)
     try:
+        references = db.execute(
+            select(Bom.id, RouteTemplate.id)
+            .join(Item, Item.id == Bom.product_item_id)
+            .join(RouteTemplate, RouteTemplate.product_item_id == Item.id)
+            .where(Item.id == product_item_id, Item.active.is_(True), Item.item_type == "finished",
+                   Bom.active.is_(True), RouteTemplate.active.is_(True))
+        ).one_or_none()
+        if references is None:
+            raise HTTPException(status_code=422, detail="Seçilen mamul için aktif BOM ve etkin ürün rotası gereklidir.")
+        bom_id, route_template_id = references
         data = WorkOrderCreate(
             product_item_id=product_item_id,
             bom_id=bom_id,
-            operation_id=operation_id,
             route_template_id=route_template_id,
             target_qty=target_qty,
             planned_start=datetime.fromisoformat(planned_start) if planned_start else None,
@@ -1261,7 +1269,10 @@ def work_orders_create_form(
         )
         create_work_order(db, data, current_actor(request))
     except (HTTPException, ValidationError, ValueError, InvalidOperation) as exc:
-        return _render_work_orders(request, db, _error_message(exc), 409)
+        return _render_work_orders(request, db, _error_message(exc), 409, form_values={
+            "product_item_id": product_item_id, "target_qty": target_qty, "planned_start": planned_start,
+            "planned_end": planned_end, "priority": priority,
+        })
     return RedirectResponse("/work-orders", status_code=status.HTTP_303_SEE_OTHER)
 
 

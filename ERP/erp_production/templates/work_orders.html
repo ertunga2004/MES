@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% from "macros/ui.html" import status_badge %}
+{% macro route_label(route) -%}
+{{ route.product.code }} · v{{ route.version }} · {% for step in route.steps %}{{ step.operation.station.name }}: {{ step.operation.name }}{% if step.input_item %} ({{ step.input_qty|qty }} {{ step.input_item.uom }} → {% endif %}{{ step.output_qty|qty }} {{ step.output_item.uom }}{% if step.input_item %}){% endif %}{% if not loop.last %} → {% endif %}{% endfor %}
+{%- endmacro %}
 {% block title %}Üretim emirleri · ERP Üretim{% endblock %}
 {% block content %}
 <div class="page-content">
@@ -7,19 +10,30 @@
   {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
   <section class="page-section">
   <h2>Yeni taslak üretim emri</h2>
-  {% if products and boms and routes %}
-  <form method="post" action="/work-orders">
+  {% if products %}
+  <form id="new-work-order" method="post" action="/work-orders">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-grid">
-      <div class="field"><label for="product_item_id">Mamul</label><select id="product_item_id" name="product_item_id" required>{% for item in products %}<option value="{{ item.id }}">{{ item.code }} · {{ item.name }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="bom_id">Aktif BOM</label><select id="bom_id" name="bom_id" required>{% for bom in boms %}<option value="{{ bom.id }}">{{ bom.product.code }} · v{{ bom.version }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="route_template_id">Ürün rotası</label><select id="route_template_id" name="route_template_id" required><option value="">Rota seçin</option>{% for route in routes %}<option value="{{ route.id }}">{{ route.product.code }} · v{{ route.version }} · {% for step in route.steps %}{{ step.operation.station.name }}: {{ step.operation.name }}{% if step.input_item %} ({{ step.input_qty|qty }} {{ step.input_item.uom }} → {% endif %}{{ step.output_qty|qty }} {{ step.output_item.uom }}{% if step.input_item %}){% endif %}{% if not loop.last %} → {% endif %}{% endfor %}</option>{% endfor %}</select></div>
-      <div class="field"><label for="target_qty">Hedef adet</label><input id="target_qty" name="target_qty" type="number" min="1" step="1" required></div>
-      <div class="field"><label for="planned_start">Plan başlangıcı</label><input id="planned_start" name="planned_start" type="datetime-local"></div>
-      <div class="field"><label for="planned_end">Plan bitişi</label><input id="planned_end" name="planned_end" type="datetime-local"></div>
-      <div class="field"><label for="priority">Öncelik</label><input id="priority" name="priority" type="number" min="-100" max="100" value="0"></div>
+      <div class="field">
+        <label for="product_item_id">Mamul</label>
+        <select id="product_item_id" name="product_item_id" required>
+          <option value="">Mamul seçin</option>
+          {% for item in products %}
+          {% set bom = bom_by_product.get(item.id) %}{% set route = route_by_product.get(item.id) %}
+          <option value="{{ item.id }}" data-bom="{% if bom %}{{ item.code }} · v{{ bom.version }}{% endif %}" data-route="{{ route_label(route) if route else '' }}"{% if item.id == form_values.get('product_item_id') %} selected{% endif %}>{{ item.code }} · {{ item.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field"><label for="bom_id">Aktif BOM</label><input id="bom_id" type="text" placeholder="Mamul seçin" readonly></div>
+      <div class="field"><label for="route_template_id">Ürün rotası</label><input id="route_template_id" type="text" placeholder="Mamul seçin" readonly></div>
+      <div class="field"><label for="target_qty">Hedef adet</label><input id="target_qty" name="target_qty" type="number" min="1" step="1" value="{{ form_values.get('target_qty', '') }}" required></div>
+      <div class="field"><label for="planned_start">Plan başlangıcı</label><input id="planned_start" name="planned_start" type="datetime-local" value="{{ form_values.get('planned_start', '') }}"></div>
+      <div class="field"><label for="planned_end">Plan bitişi</label><input id="planned_end" name="planned_end" type="datetime-local" value="{{ form_values.get('planned_end', '') }}"></div>
+      <div class="field"><label for="priority">Öncelik</label><input id="priority" name="priority" type="number" min="-100" max="100" value="{{ form_values.get('priority', 0) }}"></div>
       <button type="submit">Taslak oluştur</button>
     </div>
+    <p id="work-order-reference-status" class="muted" role="status" hidden></p>
+    <noscript><p class="muted">Etkin BOM ve ürün rotası kayıt sırasında mamule göre seçilir.</p></noscript>
     <p class="muted">Rota operasyonları üretim emrine kopyalanır. Tarihler Europe/Istanbul olarak girilir ve UTC saklanır. <a href="/routes">Ürün rotası tanımla</a></p>
   </form>
   {% else %}<p class="alert alert-warning">Üretim emri oluşturmak için aktif mamul, aktif BOM ve ürün için etkin rota tanımlı olmalıdır. <a href="/routes">Rota yönetimine git</a></p>{% endif %}
@@ -41,5 +55,32 @@
   </table></div>
 </section>
 </div>
+<script>
+  (() => {
+    const form = document.getElementById('new-work-order');
+    if (!form) return;
+
+    const product = form.elements.product_item_id;
+    const bom = document.getElementById('bom_id');
+    const route = document.getElementById('route_template_id');
+    const feedback = document.getElementById('work-order-reference-status');
+    const submit = form.querySelector('button[type="submit"]');
+    const updateReferences = () => {
+      const selected = product.selectedOptions[0];
+      const selectedBom = selected?.dataset.bom || '';
+      const selectedRoute = selected?.dataset.route || '';
+      const missing = Boolean(product.value && (!selectedBom || !selectedRoute));
+      bom.value = selectedBom || (product.value ? 'Aktif BOM yok' : '');
+      route.value = selectedRoute || (product.value ? 'Etkin ürün rotası yok' : '');
+      route.title = selectedRoute;
+      submit.disabled = !product.value || missing;
+      feedback.hidden = !missing;
+      feedback.textContent = missing ? 'Taslak oluşturmak için mamule aktif BOM ve etkin ürün rotası tanımlayın.' : '';
+    };
+    product.addEventListener('change', updateReferences);
+    window.addEventListener('pageshow', updateReferences);
+    updateReferences();
+  })();
+</script>
 {% endblock %}
 

@@ -2,14 +2,14 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from erp_production.db import Base
 from erp_production.inventory import add_bom_line, create_bom
-from erp_production.models import Item, StockBalance, Station, StationOperation
-from erp_production.routes import _render_boms, _render_work_order_detail, get_bom_tree
+from erp_production.models import Item, StockBalance, Station, StationOperation, WorkOrder
+from erp_production.routes import _render_boms, _render_work_order_detail, get_bom_tree, work_orders_create_form
 from erp_production.routing import create_route_template, release_operation
 from erp_production.schemas import (
     BomCreate, BomLineInput, RouteStepInput, RouteTemplateCreate, WorkOrderCreate, WorkOrderPlanRequest,
@@ -85,6 +85,33 @@ def test_bom_tree_api_has_recursive_children_and_operation_warnings(db: Session)
     assert len(tree["warnings"]) == 1
     assert tree["warnings"][0]["line_id"] == root["line_id"]
     assert tree["warnings"][0]["kind"] == "output_ratio"
+
+
+def test_work_order_form_uses_selected_products_active_bom_and_route(db: Session) -> None:
+    sample_tree(db, suffix="FIRST")
+    sample = sample_tree(db, suffix="SELECTED")
+    product = sample["product"]
+    bom = create_bom(db, BomCreate(
+        product_item_id=product.id, version=2, active=True,
+        lines=[BomLineInput(component_item_id=sample["raw"].id, qty_per_unit=Decimal("0.3"))],
+    ), "tester")
+    route = create_route_template(db, RouteTemplateCreate(
+        product_item_id=product.id, version=2, active=True,
+        steps=[RouteStepInput(seq=10, operation_id=sample["route"].steps[0].operation_id,
+                              input_item_id=sample["raw"].id, output_item_id=product.id,
+                              input_qty=Decimal("0.3"), output_qty=Decimal("1"))],
+    ))
+    request = Request({"type": "http", "method": "POST", "path": "/work-orders", "headers": [],
+                       "session": {"csrf_token": "test-token"}})
+
+    response = work_orders_create_form(request, product_item_id=product.id, target_qty=4, planned_start="",
+                                      planned_end="", priority=0, submitted_csrf="test-token", db=db)
+
+    assert response.status_code == 303
+    order = db.scalars(select(WorkOrder)).one()
+    assert order.product_item_id == product.id
+    assert order.bom_id == bom.id
+    assert [operation.route_template_step_id for operation in order.operations] == [route.steps[0].id]
 
 
 def test_bom_route_warnings_respect_tolerance_and_absent_route(db: Session) -> None:

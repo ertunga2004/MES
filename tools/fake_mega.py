@@ -10,7 +10,7 @@ Kullanim (repo kokunden):
   python tools/fake_mega.py --kok sim/mega/konveyor ...       # SIM kipi
 
 Yayin konusu `<kok>/logs`. Varsayilan kok Demo MES'in dinledigi `sau/iot/mega/konveyor`;
-broker yalniz 127.0.0.1 olabilir (gercek hat broker'ina yazmaz).
+broker yalniz 127.0.0.1 olabilir (gercek hat broker'ina yazmaz). Port varsayilani 18883 (Demo kipi).
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ilk-id", type=int, default=1000, help="ilk ITEM_ID (her kosuda farkli verin)")
     ap.add_argument("--kok", default="sau/iot/mega/konveyor")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=1883)
+    ap.add_argument("--port", type=int, default=18883, help="Demo kipiyle ayni (Start-MesKip.ps1)")
     ap.add_argument("--aralik", type=float, default=0.5, help="cumleler arasi saniye")
     ap.add_argument("--kuru", action="store_true", help="yayinlamadan listele")
     args = ap.parse_args(argv)

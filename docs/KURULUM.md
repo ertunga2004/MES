@@ -109,6 +109,8 @@ MES her zaman tek baslaticiyla acilir (Windows `Baslaticilar\MES Web.cmd`, macOS
 
 `demo` kipinde yerel broker acik degilse ekranda `Broker Offline` gorunmesi normaldir; web ekranlari calisir.
 
+Demo + sahte cihaz (`tools/fake_mega.py`, `tools/fake_giyotin.py`): demo kipi brokeri `127.0.0.1:18883`'te bekler ama baslatmaz. Ayri bir pencerede `mosquitto -p 18883` acin (Windows'ta `"C:\Program Files\mosquitto\mosquitto.exe" -p 18883`). Sahte araclarin varsayilan portu da 18883'tur ve yalniz 127.0.0.1'e baglanir.
+
 ## Bilmeniz gerekenler
 
 - `logs/` klasoru git disidir. Uygulama ilk calismada kendi `logs/` klasorunu ve gunluk Excel dosyasini olusturur.

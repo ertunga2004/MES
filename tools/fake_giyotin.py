@@ -6,7 +6,8 @@ kesimdir: `<kok>/evt`'e `BTN|n`, `DOWN|n`, `UP|n`. Izin kapaliyken Enter hareket
 `<kok>/status` (retained) `STATE|izin=|busy=|n=|boot=`, `<kok>/heartbeat` (retained,
 LWT `offline`) `online`.
 
-Kullanim: python tools/fake_giyotin.py [--kok sim/giyotin]   (q + Enter: cikis)
+Kullanim: python tools/fake_giyotin.py [--kok sim/giyotin] [--port 18883]   (q + Enter: cikis)
+Port varsayilani 18883: Demo kipinin brokeri.
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="sahte giyotin")
     ap.add_argument("--kok", default="sau/iot/giyotin")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=1883)
+    ap.add_argument("--port", type=int, default=18883, help="Demo kipiyle ayni (Start-MesKip.ps1)")
     ap.add_argument("--bekci", type=float, default=5.0, help="izin tazelenmezse kapanma suresi (sn); 0 = kapali")
     args = ap.parse_args(argv)
     if args.host not in YEREL_HOSTLAR:

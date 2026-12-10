@@ -7,7 +7,7 @@ Kullanicinin acik talimati bu dosyadan once gelir; celiski varsa dur ve sor.
 - Mini konveyor hatti icin MES: kontrol, izleme, OEE, operator kiosk, teknisyen ekrani, Excel kaydi.
 - `mes_web/`: FastAPI + WebSocket + Excel runtime (ana uygulama). `python -m mes_web` ile repo kokunden calisir.
 - `CPP/mega.cpp`: fiziksel karar ve hareket otoritesi. `CPP/esp32.cpp`: seri <-> MQTT koprusu.
-- `Giyotin_kontrol/`, `picktolight/`: yan moduller. `raspberry/`: kamera kullanilmiyor; klasore dokunma.
+- `Giyotin_kontrol/`: Giyotin yan modulu. `raspberry/`: kamera kullanilmiyor; klasore dokunma.
 - Kalici veri: tarihli Excel workbook + `logs/oee_runtime_state.json`. `logs/` git disidir ve gercek uretim verisi tasir; silme, tasima, uzerine yazma.
 - Once oku: `docs/AI_GUIDE.md`, `docs/architecture.md`, `docs/SYSTEM_FLOW.md`, `mes_web/README.md`.
 

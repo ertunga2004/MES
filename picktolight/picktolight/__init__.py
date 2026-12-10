@@ -1,1 +1,0 @@
-"""Pick-to-light package."""

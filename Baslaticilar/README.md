@@ -5,7 +5,6 @@ Bu klasordeki `.cmd` dosyalari Windows Explorer'dan cift tiklanarak kullanilabil
 Hazir baslaticilar:
 
 - `MES Web.cmd` (Windows) ve `MES Web.command` (macOS): MES'in tek baslaticisi, kipler asagida
-- `Pick To Light.cmd`
 - `Giyotin Kontrol.cmd`
 - `Raspberry Saat Senkronize.cmd`
 - `Raspberry Observer GUI.cmd`

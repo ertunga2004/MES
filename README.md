@@ -8,7 +8,7 @@ Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk ve workbook
 - seri <-> MQTT bridge `CPP/esp32.cpp`
 - dashboard, operator kiosk, teknisyen kiosk, OEE runtime ve workbook yazimi `mes_web/`
 - `raspberry/` vision observer kodu repoda durur; kamera su an kullanilmiyor
-- `picktolight/` ve `Giyotin_kontrol/` ayri moduller olarak yasiyor
+- `Giyotin_kontrol/` ayri modul olarak yasiyor
 - birincil kalici veri siniri CSV degil, tarihli workbook + runtime state
 
 ## Kurulum

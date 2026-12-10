@@ -163,15 +163,6 @@ function Get-AppCatalog {
                 "MES_WEB_PORT" = "8080"
             }
         }
-        "picktolight" = @{
-            DisplayName = "Pick To Light"
-            WorkingDir = Join-Path $repoRoot "picktolight"
-            EntryKind = "script"
-            Entry = "app.py"
-            Args = @()
-            Requirements = Join-Path $repoRoot "picktolight\requirements.txt"
-            Url = $null
-        }
         "giyotin_kontrol" = @{
             DisplayName = "Giyotin Kontrol"
             WorkingDir = Join-Path $repoRoot "Giyotin_kontrol\pc_app"

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import AppConfig
+from .stations.table import station_event_type_ids
 from .oee_state import build_work_order_snapshot
 from .parsers import (
     normalize_color,
@@ -147,6 +148,7 @@ EVENT_TYPE_IDS = {
     "station2_quality_rework": 33,
     "station2_quality_scrap": 34,
 }
+EVENT_TYPE_IDS.update(station_event_type_ids())  # atolye-v2: olay no 40-51 (stations/table.py OLAYLAR)
 DECISION_SOURCE_IDS = {"CORE_STABLE": 1, "MEDIAN_STABLE": 2, "CORE_VOTE_MATCH": 3, "VISION": 4, "TABLET": 5, "SYSTEM": 6}
 MEGA_STATE_IDS = {"SEARCH": 1, "SEARCHING": 2, "MEASURING": 3, "WAIT_ARM": 4, "PAUSED": 5, "STOPPED": 6, "QUEUE": 7}
 EXCEL_ILLEGAL_CHARACTERS_RE = re.compile(r"[\x00-\x08\x0B-\x0C\x0E-\x1F]")

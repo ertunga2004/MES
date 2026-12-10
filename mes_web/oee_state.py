@@ -198,6 +198,7 @@ def default_runtime_state() -> dict[str, Any]:
         "helpRequest": default_help_request_state(),
         "deviceRegistry": {},
         "deviceSessions": {},
+        "stations": {},
         "processedVisionEventKeys": [],
         "activeFault": None,
         "faultHistory": [],
@@ -1760,6 +1761,7 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
     base["helpRequest"] = candidate.get("helpRequest") if isinstance(candidate.get("helpRequest"), dict) else default_help_request_state()
     base["deviceRegistry"] = candidate.get("deviceRegistry") if isinstance(candidate.get("deviceRegistry"), dict) else {}
     base["deviceSessions"] = candidate.get("deviceSessions") if isinstance(candidate.get("deviceSessions"), dict) else {}
+    base["stations"] = candidate.get("stations") if isinstance(candidate.get("stations"), dict) else {}
     vision = candidate.get("vision") if isinstance(candidate.get("vision"), dict) else {}
     base["vision"]["healthState"] = str(vision.get("healthState") or "offline")
     base["vision"]["badWindows"] = max(0, round(_numeric(vision.get("badWindows"))))
@@ -3604,6 +3606,15 @@ class OeeRuntimeStateManager:
 
     def write_state(self, state: dict[str, Any]) -> None:
         write_runtime_state_file(self.path, state)
+
+    @_state_locked
+    def edit_stations(self, operation: Any) -> Any:
+        """atolye-v2 istasyon araci: operation(state) -> (sonuc, degisti_mi), kilit altinda."""
+        state = self.read_state()
+        result, changed = operation(state)
+        if changed:
+            self.write_state(state)
+        return result, changed
 
     @_state_locked
     def deactivate_active_shift_on_startup(self, *, now: datetime | None = None) -> bool:

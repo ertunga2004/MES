@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Istasyon tableti</title>
+  <link rel="stylesheet" href="/static/kiosk.css">
+  <style>
+    body { font-family: sans-serif; margin: 1rem; }
+    button { font-size: 1.6rem; padding: 1rem 2.5rem; margin-right: 1rem; }
+    .rozet { display: inline-block; padding: .3rem .8rem; border-radius: .5rem; background: #1b7f3a; color: #fff; }
+    #hata { color: #b00020; min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <!-- Iskelet (B1.4). Tasarim ve izin rozeti B2.1/B2.2'de gelir. Sayilar yalniz sunucudan okunur. -->
+  <h1 id="baslik">Istasyon</h1>
+  <p><span class="rozet">GERCEK</span> Vardiya: <b id="vardiya">-</b> &middot; Is emri: <b id="emir">-</b> (<span id="renk"></span>)</p>
+  <p>Durum: <b id="durum">-</b> &middot; Yapilan: <b id="adet">0</b> / <b id="minimum">0</b> <span id="birim"></span> &middot; Fazla: <b id="fazla">0</b></p>
+  <button id="basla" type="button">Basla</button>
+  <button id="bitir" type="button">Isi bitir</button>
+  <p id="hata"></p>
+  <ul id="son"></ul>
+  <script src="/static/istasyon.js"></script>
+</body>
+</html>

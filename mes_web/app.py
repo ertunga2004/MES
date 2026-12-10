@@ -15,6 +15,7 @@ from .masterdata import load_kiosk_masterdata
 from .oee_state import WorkOrderTransitionReasonRequired, build_work_order_snapshot
 from .parsers import normalize_color
 from .runtime import RuntimeService, SnapshotHub
+from .stations.routes import build_station_router
 from .store import DashboardStore, parse_iso_text, utc_now_text
 from .windows_asyncio import install_windows_connection_reset_filter
 
@@ -945,6 +946,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="MES Web", version="0.1.0")
     static_dir = Path(config.static_dir)
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.include_router(build_station_router(lambda: oee_state_manager, lambda: runtime_service.excel_sink, utc_now_text, static_dir))
 
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:
         runtime_state = state if isinstance(state, dict) else oee_state_manager.read_state()

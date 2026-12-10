@@ -1,0 +1,31 @@
+# Taban test kaydi (B1.1)
+Tarih: 2026-12-11. Dal: atolye-mes-v2 @ v1-temiz-taban (a3954c5). Python 3.11.15, .venv (mes_web/requirements.txt).
+Komut: .venv\Scripts\python.exe -m unittest discover -s tests
+
+Sonuc:
+Ran 200 tests in 17.708s
+OK
+
+Dosya basina test sayisi:
+test_masterdata_validator          11
+test_mes_web_app                    3
+test_mes_web_command_policy         3
+test_mes_web_config                 7
+test_mes_web_excel_runtime         30
+test_mes_web_ferp_labels           15
+test_mes_web_kiosk_app             15
+test_mes_web_main                   3
+test_mes_web_oee_state             57
+test_mes_web_parsers               12
+test_mes_web_runtime                1
+test_mes_web_store                 25
+test_raspberry_config               3
+test_raspberry_tracker              7
+test_workbook_schema_validator      8
+TOPLAM                            200
+
+Not (S1): bu taban kosusu calisma klasorunde logs/ olusturdu ve yazdi:
+  logs/oee_runtime_state.json
+  logs/ferp_exports/pending/FERP_WO-FERP-ENDPOINT_<zaman>/FERP_IS_EMRİ.xls
+  logs/ferp_exports/examples/ferp_xls_seeded/*.xls (4 dosya)
+T0 adimi bunu duzeltir.

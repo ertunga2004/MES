@@ -1,0 +1,31 @@
+# `atolye-mes-v2` dali
+
+Son guncelleme: 2026-12-11 (Faz 1, B1.1).
+
+## Amac
+Bu dal temiz tabandan (`v1-temiz-taban` = `a3954c5`) acildi. Atolye (ogretmen) once konveyor sozlesmesini
+testlerle dondurur, sonra yeni istasyonlarin (kesim, bantlama, giyotin) ve ERPNext kancalarinin cekirdegini kurar.
+Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
+
+`main` (Ertunga'nin tez/hat klasoru) bu daldan etkilenmez. Bu dal `main`'in `logs/` klasorunu kullanmaz.
+
+## Kurallar
+- Proje kurallari: [../../AGENTS.md](../../AGENTS.md) (kilitli dosyalar, yapay zeka cercevesi, konveyor sozlesmesi).
+- Ray kurallari R1-R8 (Atolye plani "Yol B", bolum 3). Kisaca:
+  - R1 Tek ray, sirali vagon: bir adimin "bitti" olcutu saglanmadan sonraki baslamaz.
+  - R2 Her adim bir dal + bir PR (`v2/<ad>/<adim-no>`), en cok ~300 satir; birlestirmeyi Ertunga yapar; herkes kendi git kimligiyle commit atar.
+  - R3 Yesil kapi: `.venv\Scripts\python.exe -m unittest discover -s tests` -> `Ran N tests ... OK`; N hicbir adimda azalmaz.
+  - R4 Kilitli dosyalar yalniz Atolye'nindir (liste AGENTS.md'de). Kontrol: `git diff --name-only atolye-mes-v2...HEAD`.
+  - R5 Her ogrenci adiminda yapay zekaya once AGENTS.md'deki cerceve metni verilir.
+  - R6 Hat basindaki makinede `logs\oee_runtime_state.json` her fiziksel gun basinda yedeklenir.
+  - R7 Sim asla gercek degil: sim olayi durum dosyasina, Excel'e, is emri sayacina, ERPNext'e girmez.
+  - R8 Konveyor dili dokunulmaz (D1-D11, [../mqtt-topics.md](../mqtt-topics.md)). B1.2-B1.3 testleri bunu dondurur.
+
+## Faz 1 adimlari (Atolye)
+| Adim | Icerik | Durum |
+|---|---|---|
+| B1.1 | Dal, bu belge, taban test kaydi ([taban-testleri.txt](taban-testleri.txt)) | bu commit |
+| T0 | Test izolasyonu: testler gercek `logs/`'a yazmaz ([../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S1) | |
+| B1.2 | Sozlesme dondurma testleri: konu dizgileri, MQTT yonlendirme, Mega/ESP32 muhru | |
+| B1.3 | Altin tekrar oynatma: gercek saha gunlugunden MEGA satirlari | |
+| B1.4-B1.8 | Istasyon cekirdegi, ERPNext kancalari, ogrenci provasi, saha kaydi, sahte cihazlar | sonraki yari |

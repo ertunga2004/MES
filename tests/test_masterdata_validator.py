@@ -120,7 +120,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         }
 
     def test_full_masterdata_workbook_returns_ok(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_masterdata_workbook(workbook_path)
             config = self._config_for_path(workbook_path)
@@ -134,7 +134,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         self.assertEqual(report["fallback_used"], [])
 
     def test_missing_masterdata_sheet_warns_and_keeps_fallback_report(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_masterdata_workbook(workbook_path, sheet_name="Other")
             config = self._config_for_path(workbook_path)
@@ -149,7 +149,7 @@ class MasterdataValidatorTests(unittest.TestCase):
     def test_missing_block_warns_without_blocking(self) -> None:
         blocks = self._full_blocks()
         blocks.pop("operatorler")
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_masterdata_workbook(workbook_path, blocks=blocks)
             config = self._config_for_path(workbook_path)
@@ -164,7 +164,7 @@ class MasterdataValidatorTests(unittest.TestCase):
     def test_empty_block_warns_and_reports_fallback(self) -> None:
         blocks = self._full_blocks()
         blocks["operatorler"] = (["operator_id", "operator_code", "operator_name"], [])
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_masterdata_workbook(workbook_path, blocks=blocks)
             config = self._config_for_path(workbook_path)
@@ -179,7 +179,7 @@ class MasterdataValidatorTests(unittest.TestCase):
     def test_lookup_diff_is_reported_as_warning(self) -> None:
         blocks = self._full_blocks()
         blocks["renkler"] = (["color_code"], [{"color_code": "red"}])
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_masterdata_workbook(workbook_path, blocks=blocks)
             config = self._config_for_path(workbook_path)
@@ -190,7 +190,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         self.assertTrue(any("LOOKUP_MISSING_IN_MASTERDATA: renkler" in warning for warning in report["lookup_diff_warnings"]))
 
     def test_missing_masterdata_source_returns_skipped(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "missing.xlsx"
             template_path = Path(temp_dir) / "missing-template.xlsx"
             config = self._config_for_path(workbook_path, template_path)
@@ -202,7 +202,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         self.assertIn("operators", report["fallback_used"])
 
     def test_invalid_workbook_returns_error_candidate(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "broken.xlsx"
             workbook_path.write_text("not-a-real-xlsx", encoding="utf-8")
             config = self._config_for_path(workbook_path)
@@ -219,7 +219,7 @@ class MasterdataValidatorTests(unittest.TestCase):
             self.assertTrue(AppConfig.from_env().masterdata_validation_enabled)
 
     def test_load_kiosk_masterdata_does_not_call_validator_when_flag_disabled(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "missing.xlsx"
             config = AppConfig(masterdata_validation_enabled=False)
             with (
@@ -232,7 +232,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         self.assertEqual(catalog["operators"], DEFAULT_OPERATORS)
 
     def test_load_kiosk_masterdata_logs_validator_report_when_flag_enabled(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "missing.xlsx"
             config = AppConfig(masterdata_validation_enabled=True)
             with (
@@ -257,7 +257,7 @@ class MasterdataValidatorTests(unittest.TestCase):
         self.assertIn("MISSING_MASTERDATA_BLOCK: operatorler", printed)
 
     def test_load_kiosk_masterdata_continues_when_validator_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "missing.xlsx"
             config = AppConfig(masterdata_validation_enabled=True)
             with (

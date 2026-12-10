@@ -16,7 +16,7 @@ from mes_web.store import DashboardStore
 
 class RuntimeServiceTests(unittest.TestCase):
     def test_startup_records_work_order_state_without_name_error(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
             work_orders_dir = Path(temp_dir) / "work_orders"
             state_path.write_text("{}", encoding="utf-8")

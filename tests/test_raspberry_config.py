@@ -42,7 +42,7 @@ class RaspberryConfigTests(unittest.TestCase):
             },
         }
 
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             config_path = Path(tmpdir) / "observer.json"
             config_path.write_text(json.dumps(payload), encoding="utf-8")
 
@@ -70,7 +70,7 @@ class RaspberryConfigTests(unittest.TestCase):
             "line_counter": {"enabled": True, "x": 320, "direction": "left_to_right"},
         }
 
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
             config_path = Path(tmpdir) / "observer.json"
             config_path.write_text(json.dumps(payload), encoding="utf-8")
             loaded = load_observer_config(config_path)

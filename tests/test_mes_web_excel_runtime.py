@@ -595,7 +595,7 @@ class WorkbookProjectorTests(unittest.TestCase):
         from mes_web.config import AppConfig
         from mes_web.excel_runtime import ExcelRuntimeSink
 
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "broken.xlsx"
             workbook_path.write_text("not-a-real-xlsx", encoding="utf-8")
             with patch.dict(
@@ -656,7 +656,7 @@ class WorkbookProjectorTests(unittest.TestCase):
         from mes_web.config import AppConfig
         from mes_web.excel_runtime import ExcelRuntimeSink
 
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             config = AppConfig(workbook_schema_validation_enabled=True)
             sink = ExcelRuntimeSink(config)

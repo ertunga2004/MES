@@ -51,7 +51,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
             workbook.close()
 
     def test_full_matching_workbook_returns_ok(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_workbook(workbook_path)
 
@@ -64,7 +64,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
 
     def test_missing_sheet_returns_warning(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_workbook(workbook_path, skip_sheet="6_Vision")
 
@@ -76,7 +76,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
 
     def test_missing_column_returns_warning(self) -> None:
         headers = [header for header in EVENT_LOG_COLUMNS if header != "notes"]
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_workbook(workbook_path, headers_by_sheet={"1_Olay_Logu": headers})
 
@@ -88,7 +88,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
 
     def test_extra_column_is_reported_without_warning_status(self) -> None:
         headers = list(EVENT_LOG_COLUMNS) + ["manual_extra"]
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_workbook(workbook_path, headers_by_sheet={"1_Olay_Logu": headers})
 
@@ -101,7 +101,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
     def test_column_order_mismatch_is_reported_without_blocking(self) -> None:
         headers = list(EVENT_LOG_COLUMNS)
         headers[0], headers[1] = headers[1], headers[0]
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "mes.xlsx"
             self._write_workbook(workbook_path, headers_by_sheet={"1_Olay_Logu": headers})
 
@@ -113,7 +113,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
 
     def test_empty_workbook_returns_warning(self) -> None:
         Workbook = self._require_workbook()
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "empty.xlsx"
             workbook = Workbook()
             workbook.save(workbook_path)
@@ -127,7 +127,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
         self.assertIn("0_Tanimlamalar", report["missing_sheets"])
 
     def test_missing_file_returns_skipped_report(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "missing.xlsx"
 
             report = validate_workbook_schema(workbook_path)
@@ -138,7 +138,7 @@ class WorkbookSchemaValidatorTests(unittest.TestCase):
 
     def test_invalid_workbook_returns_error_candidate_without_modifying_file(self) -> None:
         self._require_workbook()
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             workbook_path = Path(temp_dir) / "broken.xlsx"
             workbook_path.write_text("not-a-real-xlsx", encoding="utf-8")
 

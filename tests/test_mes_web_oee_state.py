@@ -37,7 +37,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         }
 
     def test_default_runtime_state_starts_with_target_14_and_ideal_cycle_10(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
             state = manager.read_state()
@@ -53,7 +53,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["station2"]["stationId"], "station2")
 
     def test_runtime_v5_state_migrates_station_blocks_and_robot_completion_scope(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
             state_path.write_text(
                 json.dumps(
@@ -97,7 +97,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["itemsById"]["42"]["oee_scope"], "station1_component_transfer")
 
     def test_startup_deactivation_closes_open_shift(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             start_time = datetime(2026, 4, 2, 8, 0, 0)
             manager.apply_control("shift_start", now=start_time)
@@ -109,7 +109,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertFalse(state["shift"]["active"])
 
     def test_shift_start_persists_selected_configuration(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             fixed_now = datetime(2026, 4, 2, 9, 15, 0)
 
@@ -132,7 +132,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertIn("VARDIYA_BASLADI", result["system_line"])
 
     def test_shift_stop_marks_shift_inactive(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             start_time = datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz)
@@ -147,7 +147,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertIn("VARDIYA_BITTI", result["system_line"])
 
     def test_target_and_cycle_inputs_preserve_decimal_values(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("set_target_qty", "12")
             manager.apply_control("set_ideal_cycle_sec", "1.7")
@@ -198,7 +198,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         self.assertEqual(snapshot["plannedStopBudgetMs"], 0)
 
     def test_pickplace_done_records_station1_transfer_not_final_product(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
 
@@ -224,7 +224,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["itemsById"]["42"]["station_id"], "station1")
 
     def test_pick_released_records_station1_transfer_once(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
 
@@ -262,7 +262,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["station1"]["transferCount"], 1)
 
     def test_reused_item_id_starts_new_cycle_and_records_station1_transfer(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -342,7 +342,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertGreater(work_order_snapshot["performance"], 0.0)
 
     def test_package_cycle_happy_path_counts_station2_final_product(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
@@ -371,7 +371,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(snapshot["idealCycleSec"], 45.0)
 
     def test_package_cycle_rejects_invalid_state_transitions(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
@@ -398,7 +398,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
                 )
 
     def test_package_cancelled_cycle_does_not_count_in_oee(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
@@ -415,7 +415,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(order["completedQty"], 0)
 
     def test_package_start_blocks_when_target_completed(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
@@ -442,7 +442,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
                 manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 5, 30, tzinfo=timezone.utc))
 
     def test_quality_override_finds_archived_completed_item_after_item_id_reuse(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["itemsById"]["archived:42:old"] = {
@@ -470,7 +470,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertNotIn("classification", state["itemsById"]["42"])
 
     def test_reset_runtime_counts_clears_quality_override_candidates(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone(timedelta(hours=3))))
             state = manager.read_state()
@@ -501,7 +501,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertFalse(state["itemsById"]["42"]["count_in_oee"])
 
     def test_quality_override_recomputes_counts(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
             manager.apply_mega_log(
@@ -665,7 +665,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         self.assertLessEqual(snapshot["oee"], 1.0)
 
     def test_pickplace_return_done_updates_completed_item_trace(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
             manager.apply_mega_log(
@@ -687,7 +687,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["itemsById"]["42"]["return_done_at"], "2026-04-02T08:01:06Z")
 
     def test_write_state_retries_after_transient_permission_error(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             original_replace = Path.replace
             attempts = {"count": 0}
@@ -706,7 +706,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["targetQty"], 12)
 
     def test_high_confidence_vision_can_request_and_accept_early_pick(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(
                 Path(temp_dir) / "oee_runtime_state.json",
                 vision_recovery_window_threshold=1,
@@ -765,7 +765,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["vision"]["metrics"]["earlyAcceptedCount"], 1)
 
     def test_late_vision_event_is_audited_without_override(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(
                 Path(temp_dir) / "oee_runtime_state.json",
                 vision_recovery_window_threshold=1,
@@ -807,7 +807,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["vision"]["metrics"]["lateAuditCount"], 1)
 
     def test_vision_event_during_active_fault_is_excluded_from_accuracy(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
             manager.apply_mega_log(
@@ -847,7 +847,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
     def test_shift_runtime_logs_periodic_snapshot_every_30_seconds(self) -> None:
         local_tz = timezone(timedelta(hours=3))
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz))
 
@@ -866,7 +866,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
     def test_oee_affecting_events_append_snapshot_rows_immediately(self) -> None:
         local_tz = timezone(timedelta(hours=3))
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz))
             manager.apply_control("set_target_qty", 24, now=datetime(2026, 4, 2, 8, 0, 5, tzinfo=local_tz))
@@ -889,7 +889,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertGreaterEqual(len(state["trend"]), 3)
 
     def test_station1_transfer_moves_component_order_to_pending_without_final_oee_count(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -937,7 +937,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["workOrders"]["activeOrderId"], "WO-RED-001")
 
     def test_kiosk_quality_override_can_scrap_station1_transfer_and_reopen_component_order(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.import_work_orders(
@@ -984,7 +984,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["counts"]["scrap"], 0)
 
     def test_import_work_orders_accepts_ferp_production_label_keys(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
             manager.import_work_orders(
@@ -1045,7 +1045,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
     def test_sample_work_order_pool_imports_all_variants(self) -> None:
         sample_path = Path(__file__).resolve().parents[1] / "mes_web" / "work_orders" / "sample_work_orders.json"
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
             result = manager.import_work_orders_from_file(
@@ -1117,7 +1117,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(sum(row["standardTimeSec"] for row in orders["WO-PKT-BLUE-001"]["operations"]), 45.0)
 
     def test_operator_acceptance_closes_pending_work_order_but_metrics_stop_at_auto_complete(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.import_work_orders(
@@ -1251,7 +1251,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         self.assertEqual(snapshot["plannedDurationMs"], 30000)
 
     def test_off_order_completion_goes_to_inventory_and_is_consumed_first(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -1310,7 +1310,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["workOrders"]["activeOrderId"], "WO-RED-002")
 
     def test_quality_override_scrap_removes_off_order_item_from_inventory(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["workOrders"]["inventoryByProduct"] = {
@@ -1348,7 +1348,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(reloaded["workOrders"]["inventoryByProduct"], {})
 
     def test_scrap_completed_item_is_not_backfilled_into_inventory_on_load(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
             state_path.write_text(
                 json.dumps(
@@ -1377,7 +1377,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(str(reloaded["itemsById"]["251"].get("inventory_match_key") or ""), "")
 
     def test_rollback_active_work_order_returns_completed_boxes_to_inventory_and_reassigns_them(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -1431,7 +1431,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(reassigned_snapshot["fulfilledQty"], 0)
 
     def test_reset_work_orders_clears_queue_inventory_and_item_links(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -1493,7 +1493,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertTrue(state["itemsById"]["702"]["inventory_backfill_disabled"])
 
     def test_remove_inventory_stock_drops_one_item_and_detaches_latest_tracking(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["workOrders"]["inventoryByProduct"] = {
@@ -1540,7 +1540,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["itemsById"]["800"]["inventory_match_key"], "blue")
 
     def test_remove_inventory_stock_persists_without_recreating_backfill_entry(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
             manager = OeeRuntimeStateManager(state_path)
             state = manager.read_state()
@@ -1574,7 +1574,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertTrue(reloaded["itemsById"]["900"]["inventory_backfill_disabled"])
 
     def test_work_order_start_requires_reason_after_tolerance_gap(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.import_work_orders(
@@ -1625,7 +1625,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertIn("Kalan", result["summary"])
 
     def test_mixed_color_work_order_completes_across_multiple_requirements(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
                 [
@@ -1688,7 +1688,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["workOrders"]["activeOrderId"], "WO-MIX-001")
 
     def test_start_work_order_consumes_legacy_completed_items_from_inventory_backfill(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
             state_path.write_text(
                 json.dumps(
@@ -1760,7 +1760,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(inventory["blue"]["quantity"], 1)
 
     def test_quality_override_reopens_pending_work_order_until_operator_accepts(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.import_work_orders(
@@ -1882,7 +1882,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         self.assertEqual(snapshot["plannedProductionElapsedMs"], (8 * 60 - 20) * 60 * 1000)
 
     def test_opening_checklist_completion_starts_shift_and_closing_completion_stops_shift(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             start_time = datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz)
@@ -1946,7 +1946,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             )
 
     def test_manual_fault_duration_accumulates_into_unplanned_stop(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz))
@@ -1968,7 +1968,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["operationalState"], "shift_active_running")
 
     def test_help_request_reuses_open_request_and_increments_repeat_count(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
             first = manager.request_help(
@@ -1992,7 +1992,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(second["request"]["repeatCount"], 2)
 
     def test_help_request_acknowledge_and_resolve_records_durations(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             request = manager.request_help(
                 device_id="kiosk-1",
@@ -2024,7 +2024,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(resolved["totalDurationMs"], 10 * 60 * 1000)
 
     def test_resolving_help_request_closes_matching_manual_fault(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             local_tz = timezone(timedelta(hours=3))
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=local_tz))
@@ -2070,7 +2070,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["operationalState"], "shift_active_running")
 
     def test_legacy_help_request_state_gets_technician_fields(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["helpRequest"] = {
@@ -2096,7 +2096,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(normalized["totalDurationMs"], 0)
 
     def test_kiosk_quality_override_rejects_completed_work_order_items(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["recentItemIds"] = ["42"]
@@ -2125,7 +2125,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
                 manager.apply_kiosk_quality_override("42", "SCRAP", now=datetime(2026, 4, 2, 8, 5, 0, tzinfo=timezone(timedelta(hours=3))))
 
     def test_kiosk_quality_override_accepts_last_five_visible_item(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             state = manager.read_state()
             state["recentItemIds"] = ["42", "41", "40", "39", "38"]

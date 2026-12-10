@@ -78,7 +78,7 @@ def fixture_oku() -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 def golden_replay() -> dict[str, Any]:
     _meta, kayitlar = fixture_oku()
-    with tempfile.TemporaryDirectory() as temp_dir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
         state_path = Path(temp_dir) / "oee_runtime_state.json"
         with patch.dict(os.environ, {"MES_WEB_OEE_RUNTIME_STATE_PATH": str(state_path)}, clear=False):
             config = AppConfig.from_env()

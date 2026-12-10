@@ -28,7 +28,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S17 | Giris/yetki yok | Bilgi |
 | S18 | Kokteki `_v2` sablonu sessizce oncelik alir | Dusuk |
 | S19 | Ana veri gunluk dosyadan okunur, sablon degisikligi o gun yansimaz | Dusuk |
-| S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, gun siniri) | Orta (yesil kapiyi bulandirir) |
+| S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, ayni milisaniye) | Dusuk (testlerde duzeltildi, uretim kodu sorunu acik) |
 
 ## Ayrinti
 
@@ -131,4 +131,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 ### S20. Windows'ta aralikli test hatasi
 - Kanit: `v1-temiz-taban` (degismemis) uzerinde 8 kosudan 3'u kirmizi (2026-12-11, Atolye). Hatalar: `tempfile.TemporaryDirectory` cikisinda `OSError: [WinError 145]` (klasor bos degil) `test_mes_web_oee_state` icinde degisen testlerde; bir kez `test_mes_web_kiosk_app` `test_technician_ack_and_resolve_closes_fault_and_updates_history` `resolved_today_count 0 != 1` (yerel saat 01:44, UTC bir onceki gun). Ayni test tekrar kosunca yesil.
 - Etki: R3 yesil kapi rastgele kirmizi gorebilir; ogrenci kendi degisikligini suclayabilir.
-- Gecici kural: kirmizi gorulurse ayni komutu bir kez daha kos; hata yalniz bu iki turdense ve ikinci kosu yesilse kayit dusulur. Kok neden (arka planda dosya yazan is parcacigi ya da virus tarayicisi kilidi; UTC/yerel gun siniri) arastirilmadi.
+- Duzeltme (2026-12-11, `atolye-mes-v2`, T1; uretim kodu degismedi):
+  - `WinError 145`: testlerdeki butun `tempfile.TemporaryDirectory()` cagrilari `TemporaryDirectory(ignore_cleanup_errors=True)` oldu. Silinemeyen klasor `%TEMP%` altinda kalir, test kirmizi olmaz. Klasoru kimin tuttugu (arka plan yazici ya da virus tarayicisi) arastirilmadi.
+  - Kiosk testi: kok neden gun siniri degil, **ayni milisaniye**. Ack ve resolve ayni milisaniyeye duserse `acknowledged` gecmis satiri ile `resolved` satiri ayni zaman damgasini tasir; `mes_web/app.py` `_build_technician_snapshot` en son satiri `>=` ile sectigi icin gecmisteki `acknowledged` satiri kazanir ve `resolved_today_count` 0 olur (2026-12-11 01:56'da 4 denemeden 2'si kirmizi, ara cikti ile goruldu). Test artik `_SabitSaat` ile kosar: saat gun ortasinda baslar, her `now()` 1 sn ilerler.
+  - Kanit: art arda 8 tam kosu, 8'i de `Ran 237 tests ... OK`.
+- Kalan (uretim kodu, Atolye karari): teknisyen ekraninda ayni milisaniyede onay + cozum yapilirsa istek "onaylandi" gorunur. Gercek kullanimda iki dokunus arasinda milisaniyeden uzun sure gectigi icin olasiligi dusuk. Duzeltme `app.py`'de esitlikte durumu ileri olan satiri secmek olur; yapilmadi.

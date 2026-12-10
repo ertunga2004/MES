@@ -16,7 +16,7 @@ from mes_web.store import DashboardStore, utc_now_text
 
 class DashboardStoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._temp_dir = tempfile.TemporaryDirectory()
+        self._temp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self._state_path = os.path.join(self._temp_dir.name, "oee_runtime_state.json")
         with open(self._state_path, "w", encoding="utf-8") as handle:
             handle.write("{}")
@@ -167,7 +167,7 @@ class DashboardStoreTests(unittest.TestCase):
         self.assertEqual(snapshot["oee"]["header"]["line_state"], "stopped")
 
     def test_runtime_fault_projection_clears_stale_fault_fields_when_fault_is_missing(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -193,7 +193,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertIsNone(snapshot["oee"]["fault"]["started_at"])
 
     def test_runtime_state_file_seeds_oee_snapshot(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -221,7 +221,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["oee"]["controls"]["planned_stop_min"], 5.5)
 
     def test_runtime_state_clamps_trend_outliers_to_percent_range(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -242,7 +242,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["oee"]["trend"][1]["quality"], 40.0)
 
     def test_runtime_state_builds_live_oee_from_completed_counts(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -267,7 +267,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertIn("beklenen 10.0", snapshot["oee"]["targets"]["target_text"])
 
     def test_runtime_state_exposes_recent_items_for_quality_override(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -287,7 +287,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["oee"]["controls"]["quality_override_options"], ["GOOD", "REWORK", "SCRAP"])
 
     def test_runtime_state_falls_back_to_latest_completed_items_for_quality_override(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 json.dump(
@@ -325,7 +325,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["oee"]["recent_items"][1]["item_id"], "41")
 
     def test_runtime_state_hides_old_completed_items_after_quality_override_reset(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 json.dump(
@@ -375,7 +375,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["oee"]["recent_items"][0]["item_id"], "42")
 
     def test_runtime_state_exposes_work_order_queue_inventory_and_active_order(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -426,7 +426,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["work_orders"]["source"]["file"], "work_orders.json")
 
     def test_runtime_state_projects_pending_approval_order_as_active_and_accept_required(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(
@@ -456,7 +456,7 @@ class DashboardStoreTests(unittest.TestCase):
             self.assertEqual(snapshot["work_orders"]["summary"]["active_count"], 1)
 
     def test_runtime_state_exposes_vision_runtime_summary(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = os.path.join(temp_dir, "oee_runtime_state.json")
             with open(state_path, "w", encoding="utf-8") as handle:
                 handle.write(

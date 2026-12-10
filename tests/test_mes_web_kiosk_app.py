@@ -63,6 +63,30 @@ class _FakeRuntimeService:
         return
 
 
+class _SabitSaat(datetime):
+    """T1 (S20): belirleyici saat. Gun ortasinda baslar, her `now()` cagrisi 1 sn ilerler.
+
+    Gercek saatle ack ve resolve ayni milisaniyeye dusebiliyordu; o zaman ayni zaman
+    damgali `acknowledged` gecmis satiri `resolved` satirini eziyor ve
+    `resolved_today_count` 0 oluyordu. Gun siniri (yerel gece yarisi) de boylece etkisiz.
+    """
+
+    _adim = 0
+
+    @classmethod
+    def now(cls, tz=None):  # type: ignore[override]
+        cls._adim += 1
+        yerel = datetime(2026, 12, 11, 12, 0, 0) + timedelta(seconds=cls._adim)
+        if tz is None:
+            return cls.fromtimestamp(yerel.timestamp())
+        return cls.fromtimestamp(yerel.timestamp(), tz)
+
+
+def _sabit_saat():
+    _SabitSaat._adim = 0
+    return [patch(f"mes_web.{modul}.datetime", _SabitSaat) for modul in ("app", "oee_state", "store")]
+
+
 class KioskAppTests(unittest.TestCase):
     def _sample_package_work_order(self) -> dict:
         return {
@@ -90,7 +114,7 @@ class KioskAppTests(unittest.TestCase):
     def _build_client(self):
         if TestClient is None or app_module is None:
             self.skipTest("fastapi is not installed")
-        temp_dir = tempfile.TemporaryDirectory()
+        temp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp_dir.cleanup)
         root_dir = Path(__file__).resolve().parents[1]
         state_path = Path(temp_dir.name) / "oee_runtime_state.json"
@@ -219,6 +243,9 @@ class KioskAppTests(unittest.TestCase):
         self.assertIn("help_requested", event_types)
 
     def test_technician_ack_and_resolve_closes_fault_and_updates_history(self) -> None:
+        for saat in _sabit_saat():
+            saat.start()
+            self.addCleanup(saat.stop)
         client, config, manager, store, runtime_service = self._build_client()
         manager.apply_control("shift_start")
         store.refresh_oee_runtime_state(config.module_id, force=True)

@@ -1,259 +1,193 @@
-# Data Model
+# Veri Modeli
 
-## Amac
+Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7). Satir numaralari bu daldaki koda goredir.
 
-Bu dokuman, projede aktif olarak kullanilan veri yapilarini aciklar. Eski CSV odakli model yerine runtime state, dashboard snapshot, kiosk snapshot ve workbook sheet'leri uzerinden dusunulmelidir.
-
-## Canli Veri Kaynaklari
-
-### 1. MQTT Text ve JSON Akisi
-
-Ana hat topicleri:
-
-- `status`
-- `logs`
-- `heartbeat`
-- `bridge/status`
-- `tablet/log`
-
-Vision topicleri:
-
-- `vision/status`
-- `vision/heartbeat`
-- `vision/tracks`
-- `vision/events`
-
-Bu veri kalici model degil, operasyonel olay katmanidir.
-
-### 2. Dashboard Snapshot
+MES verisini uc yerde tutar:
 
-`mes_web` tarafinda browser dashboard'a giden ana modeldir.
+| Yer | Dosya | Ne icin | Kim yazar |
+|---|---|---|---|
+| Canli durum | `logs/oee_runtime_state.json` | Su anki vardiya, urunler, is emirleri, ariza, OEE girdileri | `mes_web/oee_state.py` (`write_runtime_state_file` `:3547-3564`) |
+| Gunluk kayit | `logs/MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx` | Olay gunlugu, rapor, denetim | `mes_web/excel_runtime.py` (arka plan is parcacigi `:1302-1398`) |
+| ERP ciktisi | `logs/ferp_exports/pending/<export_id>/` | Kapanan is emri icin FERP XLS dosyalari | `mes_web/ferp_xls_export.py:335` |
 
-Ana bloklar:
+Klasik SQL veritabani yok. Excel bugun "gecici veritabani"dir ([KARARLAR.md](KARARLAR.md) K11).
+
+## 1. Kimlikler
+
+| Kimlik | Nereden gelir | Kural | Kanit |
+|---|---|---|---|
+| `item_id` | Mega (`ITEM_ID=`) | Tamsayi metni. `0` ve `-` bos sayilir. Mega yeniden baslarsa ayni numara tekrar gelebilir; eski kayit arsivlenir | `mes_web/parsers.py:41-45`; `mes_web/oee_state.py:2764-2822` |
+| `measure_id` | Mega (`MEASURE_ID=`) | Olcum anini gosterir. `item_id` yoksa anahtar `measure:<id>` olur | `mes_web/oee_state.py:5140` |
+| `orderId` | Is emri JSON'u | Bircok alan adindan okunur (`order_id`, `lblMMFB0_NUMBER` ...) | `mes_web/oee_state.py:1286-1300` |
+| `cycleId` | Paketleme | `PKG-<orderId>-0001` | `mes_web/oee_state.py:2489-2491` |
+| `device_id` | Kiosk/teknisyen URL'sinin son parcasi | Cihaz kaydi bununla tutulur | `mes_web/app.py:991-1022` |
+| `station1`, `station2` | Koda gomulu | `station1` = "Konveyor / Renk Dogrulama", `station2` = "Paketleme Istasyonu". Dokunulmaz (D8) | `mes_web/oee_state.py:99-133` |
+| `module_id` | Ayar | Her zaman `konveyor_main` | `mes_web/config.py:48` |
 
-- `module_meta`
-- `connection`
-- `system_status`
-- `hardware_status`
-- `counts`
-- `recent_logs`
-- `command_permissions`
-- `timestamps`
-- `vision_ingest`
-- `oee`
-- `work_orders`
+## 2. Canli durum dosyasi (`oee_runtime_state.json`)
 
-### 3. Kiosk Snapshot
+### 2.1 Ust duzey anahtarlar
 
-Kiosk route'u icin uretilen ayri UI kontratidir.
+Kaynak: `default_runtime_state` (`mes_web/oee_state.py:154-235`), surum `6`.
 
-Ana bloklar:
-
-- `device`
-- `operator`
-- `operators`
-- `line_status`
-- `work_orders`
-- `recent_items`
-- `operational_state`
-- `big_action`
-- `active_fault`
-- `help_request`
-- `maintenance`
-- `system_start`
-
-### 4. Teknisyen Snapshot
-
-Teknisyen route'u icin uretilen canli cagri kontratidir.
-
-Ana bloklar:
-
-- `module`
-- `device`
-- `technician`
-- `summary`
-- `active_requests`
-- `resolved_today`
-- `recent_requests`
-
-### 5. OEE Runtime State
-
-Dosya:
-
-- `logs\oee_runtime_state.json`
-
-Ana alanlar:
-
-- `shiftSelected`
-- `performanceMode`
-- `targetQty`
-- `idealCycleMs`
-- `idealCycleSec`
-- `plannedStopMs`
-- `plannedStopMin`
-- `operationalState`
-- `shift`
-- `counts`
-- `itemsById`
-- `recentItemIds`
-- `workOrders`
-- `maintenance`
-- `helpRequest`
-- `deviceRegistry`
-- `deviceSessions`
-- `activeFault`
-- `faultHistory`
-- `unplannedDowntimeMs`
-- `manualFaultDurationMs`
-- `trend`
-- `qualityOverrideLog`
-- `lastEventSummary`
-- `lastUpdatedAt`
-
-`helpRequest` satirlari teknisyen surelerini de tasir:
-
-- `status`: `open`, `acknowledged`, `resolved`
-- `faultId`, `faultCode`, `reason`, `faultStartedAt`
-- `technicianName`
-- `responseDurationMs`
-- `repairDurationMs`
-- `totalDurationMs`
-
-Ic sure modeli ms-first'tur. `sec/min` alanlari geriye uyum icin turetilir.
-
-### 6. Gunluk Workbook
-
-Dosya:
-
-- `logs\MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx`
-
-Aktif sheet'ler:
-
-- `1_Olay_Logu`
-- `2_Olcumler`
-- `3_Arizalar`
-- `4_Uretim_Tamamlanan`
-- `5_OEE_Anliklari`
-- `6_Vision`
-- `7_Is_Emirleri`
-- `8_Depo_Stok`
-- `9_Bakim_Kayitlari`
-- `99_Raw_Logs`
-
-## Kimlikler
-
-### `item_id`
-
-Bir urunun hatta girdikten sonra tamamlanana kadar tasidigi ana kimliktir.
-
-### `measure_id`
-
-Olcum veya siniflandirma anini temsil eden kimliktir.
-
-### `vision_track_id`
-
-Sadece vision observer tarafindaki track kimligidir. `item_id` yerine gecmez.
-
-### `device_id`
-
-Kiosk veya teknisyen browser istemcisinin cihaz kimligidir. Device registry bunun uzerinden tutulur.
-
-## Olay ve Urun Kurallari
-
-### Tamamlanan Urun
-
-- aktif vardiyada `RELEASED` veya `PICKPLACE_DONE` ile tamamlanan urun runtime state'e islenir
-- varsayilan kalite `GOOD` kabul edilir
-- kiosk veya dashboard uzerinden `GOOD / REWORK / SCRAP` override yapilabilir
-
-### Inventory Backfill
-
-- aktif is emrine uymayan tamamlanmis urun `off_order_completion` ile depoya alinabilir
-- `SCRAP` sinifindaki urun inventory'ye alinmaz
-- inventory'deki bir urun sonradan `SCRAP` olursa listeden dusurulur
-
-### Work Order Modeli
-
-`workOrders` blogu su alanlari tutar:
-
-- `toleranceMs`
-- `toleranceMinutes`
-- `ordersById`
-- `orderSequence`
-- `activeOrderId`
-- `lastCompletedOrderId`
-- `lastCompletedAt`
-- `inventoryByProduct`
-- `transitionLog`
-- `completionLog`
-- `source`
-
-Order satirlarinda ms taraflari da tutulur:
-
-- `setupTimeMs`
-- `cycleTimeMs`
-- `plannedDurationMs`
-- `runtimeMs`
-- `unplannedMs`
-
-## OEE Sure Kurallari
-
-### Siniflandirma
-
-- `openingChecklistDurationMs`
-  - OEE disi
-- `closingChecklistDurationMs`
-  - planned stop / planned maintenance
-- `manualFaultDurationMs`
-  - unplanned stop
-
-### Formuller
-
-- `Availability = runtime / planned_production_elapsed`
-- `planned_production_elapsed = elapsed - planned_stop_budget`
-- `runtime = planned_production_elapsed - unplanned_downtime`
-- `Performance = completed / expected_by_shift_rate` veya `completed / expected_by_cycle`
-- `expected_by_shift_rate = targetQty * planned_production_elapsed / planned_production_total`
-- `Quality = good / total`
-- `OEE = Availability * Performance * Quality`
-
-## Workbook Sheet Modeli
-
-### `1_Olay_Logu`
-
-- normalize olay kaydi
-- kiosk fault, help, teknisyen ack/resolve, maintenance ve audit eventleri burada da tutulur
-
-### `3_Arizalar`
-
-- kiosk kaynakli manuel fault satirlari
-- `duration_ms` ve `duration_sec` birlikte yazilir
-
-### `4_Uretim_Tamamlanan`
-
-- `detected_at`
-- `completed_at`
-- `flow_ms`
-- `cycle_ms`
-- `final_quality_code`
-
-### `7_Is_Emirleri`
-
-- aktif ve tamamlanan is emirlerinin normalize workbook yansimasi
-- ms ve sec kolonlari birlikte bulunur
-
-### `8_Depo_Stok`
-
-- off-order completion veya rollback ile depoya dusen urunler
-- hurda urun burada yer almaz
-
-### `9_Bakim_Kayitlari`
-
-- maintenance checklist step detay kaydi
-- `duration_ms` ve `duration_sec` birlikte yazilir
-
-## Sonraki Adimlar
-
-- teknisyen cagri ekraninin saha sureleriyle dogrulanmasi
-- direct JSON event/state topic kontrati
-- workbook replay / rebuild araci
+| Anahtar | Ne tutar |
+|---|---|
+| `version` | Sema surumu (6). Surum 5 dosyasi okunurken istasyon bloklarina gocurulur (`:1733-1735`) |
+| `shiftSelected`, `performanceMode`, `targetQty`, `idealCycleMs/Sec`, `plannedStopMs/Min` | Panelden secilen vardiya ayarlari (varsayilan `SHIFT-A`, `TARGET`, 14 adet, 10 sn, 0 dk) |
+| `operationalState` | `idle_ready`, `opening_checklist`, `shift_active_running`, `manual_fault_active`, `closing_checklist`. Dosyadan okunmaz, her seferinde yeniden hesaplanir (`:687-698`) |
+| `shift` | Acik/kapali vardiya: `active`, `code`, `startedAt`, `endedAt`, `planStart`, `planEnd` ve vardiya basindaki ayarlarin kopyasi |
+| `counts` | OEE sayaclari: `total`, `good`, `rework`, `scrap`, `byColor`. Paketleme kalitesinden hesaplanir ([OEE.md](OEE.md) bolum 2) |
+| `itemsById` | Konveyordeki/tamamlanan her urun. Ic alanlari serbest tutulur (sozluk aynen saklanir) |
+| `queueOrder` | Konveyor kuyrugundaki urun anahtarlari |
+| `recentItemIds` | Son urunler (kalite duzeltme listesi) |
+| `station1` | Konveyor istasyonu sayaclari: `transferCount`, `byColor`, `componentBuffer`, `transferHistory` (son 50) |
+| `station2` | Paketleme: `activeCycleId`, `pendingQualityCycleId`, `cyclesById`, `cycleHistory` (son 50), `qualityCounts` |
+| `workOrders` | Is emirleri (2.3) |
+| `maintenance` | Acilis/kapanis kontrol listesi oturumlari, `openingChecklistDurationMs`, `closingChecklistDurationMs`, gecmis (50) |
+| `helpRequest` | Teknisyen cagrilari: `requestsByKey`, `history` |
+| `deviceRegistry`, `deviceSessions` | Kiosk/teknisyen cihazlari |
+| `activeFault`, `faultHistory` | Acik ariza ve son 20 ariza |
+| `unplannedDowntimeMs`, `manualFaultDurationMs` | Kapanan arizalarin toplam suresi |
+| `trend` | 30 sn'lik OEE noktalar (en fazla 120) |
+| `qualityOverrideLog`, `qualityOverrideResetAt` | Kalite duzeltme gecmisi (20) |
+| `earlyPickRejectLog`, `processedVisionEventKeys`, `vision` | Kamera ile ilgili (kamera kullanilmiyor) |
+| `lastSnapshotLoggedAt`, `lastEventSummary`, `lastTabletLine`, `lastUpdatedAt` | Ozet metin ve zaman damgalari |
+
+### 2.2 Yeni anahtar eklemenin kurali (onemli)
+
+Dosya her **okunusta** ve her **yazilista** `ensure_runtime_state_shape` (`mes_web/oee_state.py:1600-1793`) fonksiyonundan gecer (`read_runtime_state_file` `:3527-3544`, `write_runtime_state_file` `:3547-3564`). Bu fonksiyon bos bir varsayilan durumdan baslar ve **yalniz tanidigi anahtarlari** eski dosyadan kopyalar.
+
+Sonuc:
+
+- Ust duzeyde yeni bir anahtar yazarsaniz, bir sonraki okuma/yazmada **sessizce silinir**. Hata vermez.
+- Ayni kural `station1`, `station2` (`:1907-1961`, yalniz bilinen ic anahtarlar) ve is emri satirlari (`_normalize_work_order_row` `:1283-1463`) icin de gecerlidir.
+- Ic alanlari aynen saklanan sozlukler: `itemsById` icindeki urunler, `maintenance`, `helpRequest`, `deviceRegistry`, `deviceSessions`, `trend`.
+
+Dogrulama (2026-12-10, `.venv` Python ile, dosyaya yazmadan): `ensure_runtime_state_shape` ust duzeye eklenen `yeniAnahtar`'i ve is emri satirindaki `goodQty`, `performance` alanlarini sildi. Gercek `logs/oee_runtime_state.json` icinde `goodQty` hic gecmiyor. Bu bir yan etkiye yol aciyor: [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S6.
+
+Yeni alan eklemek icin dort adim:
+
+1. `default_runtime_state` icine varsayilan degeriyle ekle.
+2. `ensure_runtime_state_shape` icinde eski dosyadan kopyala (yoksa varsayilan kalsin).
+3. Bir test yaz: alani yaz, `write_state` + `read_state`, alan hala orada mi?
+4. Mevcut anahtari silme, yeniden adlandirma (dokunulmaz sozlesme D8).
+
+`oee_state.py` `atolye-mes-v2` dalinda kilitli dosyadir; bu degisikligi yalniz Atolye yapar ([../AGENTS.md](../AGENTS.md)). Plan: yeni istasyonlar kendi verisini tek bir yeni anahtar altinda tutacak (`mes_web/stations/`, Faz 1). Bu anahtar henuz kodda yok.
+
+### 2.3 Is emirleri (`workOrders`)
+
+Blok alanlari (`default_work_order_state` `:60-77`): `toleranceMs` (varsayilan 15 dk), `ordersById`, `orderSequence`, `activeOrderId`, `lastCompletedOrderId`, `lastCompletedAt`, `inventoryByProduct` (depo), `transitionLog`, `completionLog`, `source` (`folder`, `file`, `loadedAt`).
+
+Is emri durumlari: `queued` -> `active` -> `pending_approval` -> `completed` (`:32`). `active` ve `pending_approval` "bloklayan" durumlardir: biri varken baska emir baslatilamaz (`:33`, `:4506-4507`).
+
+Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik ve FERP bilgisi (`orderId`, `erpType`, `ferpObject`, `ferpLabels`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials`, `operations`, `routeId`, `stationPlan`.
+
+Iki tur is emri vardir:
+
+| Tur | Nasil taninir | Nasil ilerler |
+|---|---|---|
+| Bilesen (kutu) emri | Paket emri degilse | Konveyorden gelen ve rengi kaleme uyan urunlerle (`:2654-2692`) |
+| Paket emri | `materials` dolu, ya da `stationId=station2` operasyonu var, ya da urun kodu `PKT-` ile basliyor (`:1200-1209`) | Kioskta paketleme cevrimi kalitesiyle (`:2435-2476`) |
+
+### 2.4 Is emri JSON'u (iceri aktarma bicimi)
+
+Kaynak klasor: `MES_WEB_WORK_ORDERS_DIR`, yoksa `mes_web/ferp_import/`, o da yoksa `mes_web/work_orders/` (`mes_web/config.py:115-123`). Acilista durumda hic is emri yoksa klasordeki en yeni `.json` yuklenir (`mes_web/runtime.py:104-116`). Dosya ya bir liste ya da `{"orders": [...]}` olabilir (`mes_web/oee_state.py:4429`).
+
+Kisa ornek (FERP etiketli, `mes_web/ferp_import/ferp_work_orders.json`'dan sadelestirildi):
+
+```json
+{
+  "orders": [
+    {
+      "ferp_object": "mym4004",
+      "ferp_screen": "Is Emirleri",
+      "cycle_time_sec": 15,
+      "ferp_labels": {
+        "lblMMFB0_NUMBER": "TEST-FERP-001",
+        "lblMMFB0_QTY": 1,
+        "lblMTM00_CODE": "BOX-RED",
+        "lblMTM00_NAME": "Kirmizi Test Kutusu"
+      },
+      "requirements": [
+        {"line_id": "RED-BOX", "lblMTM00_CODE": "BOX-RED", "lblMMFB0_QTY": 1}
+      ]
+    }
+  ]
+}
+```
+
+Paket emri ayrica `materials` (`itemType`: `box`, `bead`, `package`, `label`, `consumable`; `:1097`) ve `operations` (`stationId: "station2"`, `standardTimeSec`) tasir. Renk `product_color`, `color`, `renk` veya stok kodu/adindan cikarilir (`:1301-1309`).
+
+## 3. Gunluk Excel
+
+Sablon: repo kokundeki `MES_Konveyor_Veritabani_Sablonu.xlsx`. Kokte `MES_Konveyor_Veritabani_Sablonu_v2.xlsx` varsa o once secilir (`mes_web/config.py:101-106`). Gunluk dosya yoksa sablondan kopyalanir (`mes_web/excel_runtime.py:1448-1450`). Eksik sayfa kendiliginden acilir (`:1318-1326`).
+
+Sayfa adlari ve sutun sirasi `SHEET_COLUMNS` (`mes_web/excel_runtime.py:100-111`) ile sabittir ve dokunulmazdir (D8). Yeni sutun yalniz sona eklenir.
+
+| Sayfa | Ne yazilir | Sutun listesi |
+|---|---|---|
+| `0_Tanimlamalar` | Ana veri (operator, istasyon, ariza nedeni, bakim adimi). Sablondan gelir, kod yalniz okur | `mes_web/masterdata.py` |
+| `1_Olay_Logu` | Her anlamli olay, bir satir | `EVENT_LOG_COLUMNS` `:28-34` |
+| `2_Olcumler` | Renk olcum ayrintisi | `MEASUREMENT_COLUMNS` `:35-43` |
+| `3_Arizalar` | Kiosk arizalari (durumdan esitlenir) | `FAULT_COLUMNS` `:80-84` |
+| `4_Uretim_Tamamlanan` | Tamamlanan urun; kalite duzeltmesi ayni satiri gunceller | `COMPLETED_COLUMNS` `:44-52` |
+| `5_OEE_Anliklari` | OEE trend noktalari | `OEE_SNAPSHOT_COLUMNS` `:53-57` |
+| `6_Vision` | Kamera olaylari (kamera kullanilmiyor) | `VISION_COLUMNS` `:58-63` |
+| `7_Is_Emirleri` | Is emirlerinin son hali (upsert) | `WORK_ORDER_COLUMNS` `:68-75` |
+| `8_Depo_Stok` | Depo (hurda haric) | `INVENTORY_COLUMNS` `:76-79` |
+| `9_Bakim_Kayitlari` | Kontrol listesi adimlari | `MAINTENANCE_COLUMNS` `:85-90` |
+| `99_Raw_Logs` | Her MQTT satiri ham haliyle; gizli sayfa | `RAW_LOG_COLUMNS` `:64-67` |
+
+Eski adlar (`8_Is_Emirleri`, `9_Depo_Stok`, `7_Raw_Logs`) acilista yeni adlara tasinir (`:1400-1406`).
+
+Dikkat: Excel'deki `station_id` sutunu `station1`/`station2` kimligiyle ayni sey degildir. Olay tipine gore 1 (olcum), 2 (kuyruk), 3 (robot), 4 (kiosk/bakim/yardim), 5 (diger), 6 (vision) ya da `station2` (paketleme) yazilir (`:155-182`).
+
+### 3.1 Olay tipleri (`EVENT_TYPE_IDS`)
+
+Kaynak: `mes_web/excel_runtime.py:115-149`. Numara 1 kullanilmiyor.
+
+| No | Kod | Kaynak |
+|---|---|---|
+| 2 | `measurement_decision` | Mega renk karari |
+| 3 | `queue_enq` | Mega kuyruga aldi |
+| 4 | `arm_position_reached` | Robot kol hazir |
+| 5 | `pickplace_done` | Alma-birakma bitti |
+| 6 | `pick_command_rejected` | Erken alma reddi |
+| 7 | `pick_released` | Kol birakti |
+| 8-10 | `pick_return_started`, `pick_return_reached`, `pickplace_return_done` | Kol donusu |
+| 11-12 | `vision_event`, `early_pick_request` | Kamera |
+| 13-14 | `tablet_oee_snapshot`, `tablet_fault` | Eski tablet kanali |
+| 15-18 | `oee_control`, `shift_start`, `shift_stop`, `counts_reset` | Sistem |
+| 19-20 | `pickplace_started`, `pick_drop_reached` | Robot |
+| 21-24 | `maintenance_opening_started`, `maintenance_step_completed`, `maintenance_completed`, `maintenance_closing_started` | Kiosk bakim |
+| 25-26 | `kiosk_fault_started`, `kiosk_fault_cleared` | Kiosk ariza |
+| 27-29 | `help_requested`, `help_acknowledged`, `help_resolved` | Teknisyen |
+| 30-34 | `station2_package_started`, `station2_package_finished`, `station2_quality_good/rework/scrap` | Paketleme |
+
+Kural: 2-34 numaralari kaymaz. Yeni istasyon olaylari **40'tan** baslar (ilk plan: 40 `giyotin_kalkti` ... 51 `bantlama_adim`; 60 deneme). Bu tablo henuz kodda degil, `atolye-mes-v2` B1.4'te sabitlenecek ([KARARLAR.md](KARARLAR.md) K19).
+
+## 4. Sure alanlari
+
+Ic sureler once milisaniye (`...Ms`) tutulur. Saniye/dakika alanlari (`...Sec`, `...Min`) geriye uyum icin ms'den turetilir (`mes_web/oee_state.py:255-278`). Eski bir dosyada yalniz dakika varsa ms'ye cevrilir (`:1612-1623`).
+
+| Alan | Anlam | OEE'de nereye |
+|---|---|---|
+| `openingChecklistDurationMs` | Acilis kontrol listesi suresi | OEE disi (vardiya liste bitince baslar) |
+| `closingChecklistDurationMs` | Kapanis kontrol listesi suresi | Planli durus |
+| `manualFaultDurationMs` | Kiosk arizalarinin toplami | Plansiz durus (`unplannedDowntimeMs` icinde) |
+| `unplannedDowntimeMs` | Tum plansiz durus | Plansiz durus |
+| `plannedStopMs` | Panelden girilen planli durus butcesi | Planli durus |
+| `idealCycleMs` | Ideal cevrim | Performans (IDEAL_CYCLE kipinde) |
+| `toleranceMs` | Iki is emri arasi izin verilen bosluk | Asilirsa baslatmada sebep zorunlu (`:4522-4530`) |
+
+Hesap ayrintisi: [OEE.md](OEE.md).
+
+## 5. Ekranlara giden veri (snapshot)
+
+| Snapshot | Uretildigi yer | WebSocket mesaj tipi |
+|---|---|---|
+| Panel | `mes_web/store.py:1284` (`get_dashboard_snapshot`) | `dashboard_snapshot` |
+| Kiosk | `mes_web/app.py:566-730` (`_build_kiosk_snapshot`) | `kiosk_snapshot` |
+| Teknisyen | `mes_web/app.py:863-943` (`_build_technician_snapshot`) | `technician_snapshot` |
+
+Bu uc yapi tarayici JS'ine gomuludur; alan silmek ekrani bozar. Alan eklemek serbesttir.

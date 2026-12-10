@@ -1,5 +1,7 @@
 # Roadmap
 
+> Durum: tarihi belge (2026 bahar). Guncel yon icin [KARARLAR.md](KARARLAR.md) ve [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md).
+
 ## Mevcut Faz
 
 Node-RED'den ayrisma tamamlandi; calisan tek katman `mes_web/` altindadir (web ekran, operator kiosk, teknisyen kiosk, OEE runtime, workbook kaydi). Excel workbook kalici kayit olarak kalir; SQL'e gecis karari verilmedi.
@@ -37,7 +39,7 @@ Bu `main` dali temiz tabandir. Yeni gelistirme (ERPNext entegrasyonu, istasyonla
 - FERP icin resmi JSON kontratini netlestirmek
 - workbook -> FERP JSON donusum katmani eklemek
 - operasyon ve OEE ekranlarina rapor/export ihtiyaclarini eklemek
-- modul bazli genisleme ile `picktolight` benzeri ikinci istasyonlari ayni omurgaya almak
+- modul bazli genisleme ile ikinci istasyonlari ayni omurgaya almak
 - gerekirse yerel broker veya kampus-agi uyumlu MQTT seceneklerini eklemek
 
 ## Uzun Vade

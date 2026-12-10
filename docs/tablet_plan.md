@@ -1,5 +1,7 @@
 # Tablet ve Teknisyen Kiosk Durumu
 
+> Durum: tarihi belge. Guncel modul ve uc listesi icin [MODUL-HARITASI.md](MODUL-HARITASI.md).
+
 Bu dosya ilk plan notu degil, mevcut operator kiosk ve teknisyen kiosk implementasyonunu ozetler.
 
 ## Mimari

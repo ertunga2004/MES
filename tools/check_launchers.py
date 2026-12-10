@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHERS = ROOT / "Baslaticilar"
 REQUIRED_PATHS = [
+    "Baslaticilar/MES Web.cmd",
     "Baslaticilar/ps1/Start-MesApp.ps1",
     "Baslaticilar/ps1/Start-MesKip.ps1",
     "Baslaticilar/MES Web.command",
@@ -53,7 +54,9 @@ for cmd in cmd_files:
         report((cmd.parent / target).exists(), f"{rel(cmd)} -> {target}")
 
 # 2) Start-MesApp.ps1 katalogu
-catalog = (LAUNCHERS / "ps1" / "Start-MesApp.ps1").read_text(encoding="utf-8")
+catalog_path = LAUNCHERS / "ps1" / "Start-MesApp.ps1"
+catalog = catalog_path.read_text(encoding="utf-8") if catalog_path.exists() else ""
+report(catalog_path.exists(), f"katalog dosyasi {rel(catalog_path)}")
 entry_re = r'WorkingDir = (?:Join-Path \$repoRoot "([^"]+)"|\$repoRoot)\s*\n\s*EntryKind = "(\w+)"\s*\n\s*Entry = "([^"]*)"'
 for match in re.finditer(entry_re, catalog):
     work_dir, kind, entry = match.group(1) or "", match.group(2), match.group(3)
@@ -72,6 +75,12 @@ for match in re.finditer(r'"(?:--config|--boxes)", "([^"]+)"', catalog):
 # 3) Sabit yollar
 for path in REQUIRED_PATHS:
     report((ROOT / path).exists(), f"dosya {path}")
+
+# 3b) demo kipi gercek veriden ayri mi (logs/demo)
+for kip_file in (LAUNCHERS / "ps1" / "Start-MesKip.ps1", LAUNCHERS / "MES Web.command"):
+    text = kip_file.read_text(encoding="utf-8").replace("\\", "/") if kip_file.exists() else ""
+    ok = "logs/demo" in text and "MES_WEB_OEE_RUNTIME_STATE_PATH" in text and "MES_WEB_EXCEL_WORKBOOK_PATH" in text
+    report(ok, f"{rel(kip_file)} demo verisi logs/demo altinda")
 
 # 4) macOS .command dosyalari git'te calistirilabilir mi (100755)
 for command in sorted(LAUNCHERS.glob("*.command")):

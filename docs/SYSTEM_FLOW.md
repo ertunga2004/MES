@@ -249,7 +249,7 @@ Workbook sayfalari:
 - Workbook ana denetim kaydi olarak kullaniliyor; Excel'den runtime state'i tamamen yeniden kuran ayri bir replay araci gorulmedi.
 - FERP etiket/export dosyalarinda Turkce karakterlerin bozulmus gorundugu yerler var. Gercek FERP dosyalariyla encoding etkisi kontrol edilmeli.
 - Vision akisi observer/cross-check olarak tasarlanmis. Erken pick komutu ve sensor duzeltme davranisi sahadaki zamanlama ile test edilmeli.
-- `picktolight`, `Giyotin_kontrol`, `raspberry`, `CPP` klasorleri web MES cekirdegine komsu donanim/yardimci alanlar gibi duruyor. Web ekran akisi icinde aktif sayfa olarak ele alinmadi.
+- `Giyotin_kontrol`, `raspberry`, `CPP` klasorleri web MES cekirdegine komsu donanim/yardimci alanlar gibi duruyor. Web ekran akisi icinde aktif sayfa olarak ele alinmadi.
 - `/work-orders/import` endpointi var; mevcut dashboard UI'da dosya yukleme gibi acik bir import formu gorulmedi. Pratik import akisi daha cok klasorden reload seklinde.
 - Startup'ta aktif vardiyanin otomatik pasife alinmasi akademik/prototip icin mantikli olabilir; gercek uretim ortaminda vardiya devamiyeti beklentisiyle dogrulanmali.
 

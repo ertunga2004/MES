@@ -11,7 +11,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 |---|---|---|
 | S1 | Testler gercek `logs/oee_runtime_state.json`'u yeniden yaziyor | Yuksek |
 | S2 | Varsayilan broker herkese acik, varsayilan komut kipi `full_live` | Yuksek |
-| S3 | `demo` kipi de gercek `logs/` klasorune yaziyor | Yuksek |
+| S3 | `demo` kipi gercek `logs/` klasorune yaziyordu | Duzeltildi (2026-12-11) |
 | S4 | "Ariza Bildir" izin kontrolu olmadan `stop` yayinliyor | Orta |
 | S5 | Ayni anda tek aktif is emri | Orta (urun karari) |
 | S6 | Is emri satirina yazilan metrikler dosyada kalici degil | Dusuk |
@@ -43,11 +43,11 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 - Not: `tests/test_mes_web_config.py` `test_live_defaults_are_enabled` bu varsayilanlari donduruyor; varsayilan degisirse test de bilincli olarak guncellenmeli.
 - Planlanan cozum: yerel Mosquitto ve broker kimlik/ACL ayrimi (Atolye `plan-haberlesme-fiziksel.md` 6.1). Ogrenciler `demo` kipiyle calisir.
 
-### S3. `demo` kipi gercek `logs/`'a yaziyor
-- Kanit: `Baslaticilar/ps1/Start-MesKip.ps1:40` (`MES_WEB_EXCEL_ENABLED=true`), `:41` (durum dosyasi `logs\oee_runtime_state.json`), `:45-46` (FERP ciktisi `logs\ferp_exports\`). macOS baslaticisi ayni (`Baslaticilar/MES Web.command:93-95`).
-- Etki: [../AGENTS.md](../AGENTS.md) ajan testleri icin `demo`'yu oneriyor; ama demoda acilan vardiya, is emri ve Excel satirlari Ertunga'nin gercek dosyalarina gider. Komut yayini kapali oldugu icin hat hareket etmez.
-- Bugun yapilacak: Ertunga'nin makinesinde demo oncesi S1'deki yedegi alin. Ogrenci klonlarinda `logs/` bostur, sorun yok.
-- Planlanan cozum: SIM kip `logs/sim/` kullanacak (K20). Demo icin ayri klasor henuz planlanmadi.
+### S3. `demo` kipi gercek `logs/`'a yaziyordu (duzeltildi)
+
+- Eski durum: `demo` kipi durum dosyasini ve gunun Excel'ini gercek `logs/` altina yaziyordu; acik vardiya bulursa kapatip kaydediyordu. `read_only` yalniz MQTT komutlarini kisitliyordu.
+- Duzeltme (2026-12-11): `Baslaticilar/ps1/Start-MesKip.ps1` ve `Baslaticilar/MES Web.command` demo kipinde `MES_WEB_OEE_RUNTIME_STATE_PATH`, `MES_WEB_EXCEL_WORKBOOK_PATH` ve `MES_WEB_FERP_EXPORT_PENDING_DIR`'i `logs/demo/` altina yonlendirir. `tools/check_launchers.py` bunu denetler. Windows'ta canli denendi: yazim `logs/demo/`'ya gitti, gercek durum dosyasinin md5'i degismedi. macOS'ta denenmedi.
+- Kalan: `izle` kipi gercek `logs/`'a yazar (bilincli: gercek hatti izler).
 
 ### S4. "Ariza Bildir" izin kontrolu olmadan `stop` yayinliyor
 - Kanit: `mes_web/app.py:1355` dogrudan `publish_command("stop")` cagiriyor; `publish_enabled` kontrolu yok. Karsilastirma: "Sistemi Baslat" kontrol ediyor (`mes_web/app.py:1627-1628`). Ayni durum kamera `epick` komutu icin (`mes_web/mqtt_runtime.py:161-163`).

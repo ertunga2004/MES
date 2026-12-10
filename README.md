@@ -20,7 +20,7 @@ Windows ve macOS icin adim adim: [docs/KURULUM.md](docs/KURULUM.md).
 MES tek baslaticiyla acilir; sunucu on planda calisir, pencere kapaninca kapanir. Port her kipte 8080. Repo kokunden:
 
 ```powershell
-Baslaticilar\MES Web.cmd                    # cift tik ile ayni: gunluk kullanim
+& ".\Baslaticilar\MES Web.cmd"  # cift tik ile ayni: gunluk kullanim
 cmd /c "Baslaticilar\MES Web.cmd" demo      # yerel broker, read_only, yayin kapali
 cmd /c "Baslaticilar\MES Web.cmd" izle      # gercek hatti dinler, komut gondermez
 cmd /c "Baslaticilar\MES Web.cmd" fiziksel  # komutlar donanimi hareket ettirir

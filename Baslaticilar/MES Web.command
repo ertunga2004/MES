@@ -100,6 +100,16 @@ export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$REPO_ROOT/logs/ferp_exports/examples/f
 export MES_WORKBOOK_SCHEMA_VALIDATION_ENABLED=false
 export MES_MASTERDATA_VALIDATION_ENABLED=false
 
+# demo gercek veriye dokunmaz: durum dosyasi, Excel ve FERP ciktisi logs/demo altinda.
+if [ "$MODE" = "Demo" ]; then
+  DEMO_DIR="$REPO_ROOT/logs/demo"
+  mkdir -p "$DEMO_DIR/ferp_exports/pending"
+  export MES_WEB_OEE_RUNTIME_STATE_PATH="$DEMO_DIR/oee_runtime_state.json"
+  export MES_WEB_EXCEL_WORKBOOK_PATH="$DEMO_DIR/MES_Konveyor_Veritabani_demo.xlsx"
+  export MES_WEB_FERP_EXPORT_PENDING_DIR="$DEMO_DIR/ferp_exports/pending"
+  echo "Demo verisi: $DEMO_DIR (gercek veriye dokunulmaz)"
+fi
+
 if [ "$MODE" = "Observe" ] || [ "$MODE" = "Physical" ]; then
   export MES_WEB_MQTT_HOST=broker.emqx.io
   export MES_WEB_MQTT_PORT=1883

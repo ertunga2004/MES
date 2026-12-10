@@ -162,7 +162,7 @@ Bagimliliklar repo kokunden, baslaticinin kullandigi Python ortamina kurulur:
 Calistirma tek baslaticiyla yapilir (repo kokunden); `python -m mes_web`'i elle baslatmayin:
 
 ```powershell
-Baslaticilar\MES Web.cmd                 # gunluk kullanim
+& ".\Baslaticilar\MES Web.cmd"  # gunluk kullanim
 cmd /c "Baslaticilar\MES Web.cmd" demo   # gelistirme / test: read_only, yayin kapali
 ```
 

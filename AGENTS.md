@@ -8,8 +8,8 @@ Kullanicinin acik talimati bu dosyadan once gelir; celiski varsa dur ve sor.
 - `mes_web/`: FastAPI + WebSocket + Excel runtime (ana uygulama). `python -m mes_web` ile repo kokunden calisir.
 - `CPP/mega.cpp`: fiziksel karar ve hareket otoritesi. `CPP/esp32.cpp`: seri <-> MQTT koprusu.
 - `Giyotin_kontrol/`: Giyotin yan modulu. `raspberry/`: kamera kullanilmiyor; klasore dokunma.
-- Kalici veri: tarihli Excel workbook + `logs/oee_runtime_state.json`. `logs/` git disidir ve gercek uretim verisi tasir; silme, tasima, uzerine yazma.
-- Once oku: `docs/AI_GUIDE.md`, `docs/architecture.md`, `docs/SYSTEM_FLOW.md`, `mes_web/README.md`.
+- Kalici veri: tarihli Excel workbook + `logs/oee_runtime_state.json`. `logs/` git disidir ve gercek uretim verisi tasir; silme, tasima, uzerine yazma. `demo` kipi `logs/demo/` altina yazar, gercek veriye dokunmaz.
+- Once oku: `docs/README.md` (belge haritasi), `docs/architecture.md`, `docs/MODUL-HARITASI.md`, `docs/data-model.md`, `docs/KARARLAR.md`, `docs/BILINEN-SORUNLAR.md`.
 
 ## Tek baslatici kurali
 MES her zaman tek dosyadan acilir: `Baslaticilar/MES Web.cmd` (Windows), `Baslaticilar/MES Web.command` (macOS).
@@ -18,14 +18,15 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 80
 
 | Kip | Windows | macOS | Ne yapar |
 |---|---|---|---|
-| (bos) | `MES Web.cmd` (cift tik) | `MES Web.command` (cift tik) | Gunluk kullanim, tarayiciyi acar |
-| demo | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | Yerel broker, `read_only`, yayin kapali. Ajan testleri icin bunu kullan |
-| izle | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | Gercek hatti dinler, komut gondermez |
+| (bos) | `MES Web.cmd` (cift tik) | `MES Web.command` (cift tik) | Gunluk kullanim, tarayiciyi acar. Herkese acik broker, `full_live`, yayin acik: canli hatta komut gonderebilir. Ajan bu kipi acmaz |
+| demo | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | Yerel broker, `read_only`, yayin kapali. Durum, Excel ve FERP ciktisi `logs/demo/` altinda. Ajan testleri icin bunu kullan |
+| izle | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | Gercek hatti dinler, komut gondermez. Gercek `logs/` verisine yazar |
 | fiziksel | `cmd /c "Baslaticilar\MES Web.cmd" fiziksel` | `"Baslaticilar/MES Web.command" fiziksel` | Komutlar donanimi hareket ettirir. Ajan bu kipi kendisi acmaz |
 
 8080 doluysa ikinci sunucu acma; kullaniciya sor. Isin bitince yalniz kendi actigin sureci kapat.
 
 ## Test
+- Uyari: test paketi bugun gercek `logs/oee_runtime_state.json`'u yeniden yaziyor ([docs/BILINEN-SORUNLAR.md](docs/BILINEN-SORUNLAR.md) S1). Duzelene kadar testten once bu dosyayi `logs/yedek/` altina kopyala, testten sonra geri yukle.
 - Windows: `.venv\Scripts\python.exe -m unittest discover -s tests`
 - macOS: `.venv/bin/python -m unittest discover -s tests`
 - Beklenen: `Ran N tests ... OK`. N hicbir degisiklikte azalmaz. Kirmizi birakma: duzelt ya da geri al.
@@ -36,8 +37,10 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 80
 Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 `mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/excel_runtime.py`, `mes_web/runtime.py`, `mes_web/config.py`,
 `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`,
-`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`.
-Kontrol: `git diff --name-only atolye-mes-v2...HEAD`.
+`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`
+(son dort grup henuz yok; Faz 1'de Atolye ekleyecek, ayni sekilde `mes_web/stations/` ve `mes_web/erpnext/` kancalari).
+Kilitli dosyalar okunabilir, degistirilemez.
+Kontrol: dal acilinca Atolye taban etiketini verir (or. `v2-taban`). Her PR oncesi `git diff --name-only v2-taban` (commit'li ve commit edilmemis degisiklikler) ve `git status --short` calistir; listede kilitli dosya varsa dur.
 
 ## Yapay zeka cercevesi (her ogrenci adiminda once bu metin verilir)
 > Yalniz su dosyalara dokun: <liste>. Kilitli dosyalari acma, degistirme, yeniden adlandirma.
@@ -46,7 +49,7 @@ Kontrol: `git diff --name-only atolye-mes-v2...HEAD`.
 > Isin sonunda `python -m unittest discover -s tests` ciktisini goster.
 
 ## Konveyor sozlesmesi (dokunulmaz)
-Ayrinti: Atolye'nin `plan-haberlesme-fiziksel.md` belgesi, D1-D11. Ozet:
+Ayrinti: [docs/mqtt-topics.md](docs/mqtt-topics.md) (dokunulmaz sozlesme bolumu; Atolye'nin D1-D11 listesi). Ozet:
 - MQTT kokleri ve konu dizgileri (`sau/iot/mega/konveyor/...`) harf harf ayni kalir; retained `status` ve `heartbeat` duzeni korunur.
 - Mega <-> ESP32 seri hatti (57600 8N1), Mega komut sozdizimi ve izinli preset listesi degismez.
 - Mega log cumle anahtarlari (`QUEUE=ENQ`, `EVENT=PICKPLACE_DONE`, `ITEM_ID`, `MEASURE_ID`, `COLOR` ...) ve `MEGA|STATUS|`, `ESP32|BRIDGE|` onekleri degismez.

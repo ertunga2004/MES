@@ -47,6 +47,16 @@ $env:MES_WEB_FERP_EXPORT_EXAMPLES_DIR = Join-Path $projectRoot 'logs\ferp_export
 $env:MES_WORKBOOK_SCHEMA_VALIDATION_ENABLED = 'false'
 $env:MES_MASTERDATA_VALIDATION_ENABLED = 'false'
 
+# demo gercek veriye dokunmaz: durum dosyasi, Excel ve FERP ciktisi logs\demo altinda.
+if ($Mode -eq 'Demo') {
+    $demoDir = Join-Path $projectRoot 'logs\demo'
+    New-Item -ItemType Directory -Force -Path (Join-Path $demoDir 'ferp_exports\pending') | Out-Null
+    $env:MES_WEB_OEE_RUNTIME_STATE_PATH = Join-Path $demoDir 'oee_runtime_state.json'
+    $env:MES_WEB_EXCEL_WORKBOOK_PATH = Join-Path $demoDir 'MES_Konveyor_Veritabani_demo.xlsx'
+    $env:MES_WEB_FERP_EXPORT_PENDING_DIR = Join-Path $demoDir 'ferp_exports\pending'
+    Write-Host ('Demo verisi: {0} (gercek veriye dokunulmaz)' -f $demoDir)
+}
+
 if ($Mode -in @('Observe', 'Physical')) {
     $env:MES_WEB_MQTT_HOST = 'broker.emqx.io'
     $env:MES_WEB_MQTT_PORT = '1883'

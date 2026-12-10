@@ -2,12 +2,15 @@
 
 Bir bilgisayarda sunucu olarak çalışan, aynı ağdaki diğer bilgisayarlardan tarayıcıyla açılabilen ERP üretim uygulaması. SQLite ve tek işçi yalnızca sunucu bilgisayarda çalışır; istemci bilgisayarlarda kurulum gerekmez. Uygulama `GIYOTIN-01` istasyonuyla gelir.
 
-## Windows'ta başlatma
+## ERP ve MES’i aynı bilgisayarda başlatma
 
 1. Python 3.11 veya üzerini kurun.
-2. `start.cmd` dosyasına çift tıklayın veya ERP klasöründe CMD'den `start.cmd` çalıştırın. İlk çalıştırma sanal ortamı ve sabitlenmiş paketleri kurar, sonra `.env` dosyasını oluşturur. `requirements.txt` değişince gerekli paketleri günceller.
-3. `.env` içindeki `ERP_SESSION_SECRET` ve `ERP_MES_EVENT_SECRET` değerlerini değiştirin. İkisi için de ayrı uzun sırlar üretin; örneğin `python -c "import secrets; print(secrets.token_urlsafe(48))"` komutunu iki kez çalıştırabilirsiniz.
-4. `start.cmd` dosyasını yeniden çalıştırın. ERP istek almaya hazır olduğunda tarayıcı açılır. ERP zaten açıksa başlatıcı çalışan sunucuyu kullanır.
+2. Windows’ta `ERP/start.cmd`, macOS’ta depo kökündeki `start-erp-mes.command` dosyasını açın. İlk çalıştırma iki uygulamanın Python paketlerini kurar.
+3. ERP ve MES hazır olduğunda ERP sayfası açılır. Varsayılan adresler ERP için `http://127.0.0.1:8000`, MES için `http://127.0.0.1:18780` olur. İki uygulamayı birlikte durdurmak için başlatıcı penceresinde Ctrl+C kullanın.
+
+Başlatıcı ERP’yi HTTP modunda açar, iki uygulamaya ortak pilot kataloğunu verir ve eksik anahtarları makineye özel olarak `.local/erp-mes-secrets.json` dosyasında oluşturur. Mevcut `ERP/.env` dosyasındaki katalog yolu, anahtarlar ve veri klasörü kullanılabilir. Windows’un varsayılan `ERPProduction` klasöründe mevcut bir veritabanı varsa o dosya kullanılır. Yeni kurulumun çalışma verisi `.local/erp-data` altında oluşturulur.
+
+Bu başlatıcı ERP ve MES’i loopback üzerinden açar ve MES cihaz haberleşmesini kapalı tutar. Portlarda önceki süreçler açıksa önce onları durdurun. Simülasyonda daha önce onaylanan bir emir için gerçek MES’e gönderilecek yeni bir emir planlayın. ERP’yi tek başına veya simülatörle açmak için Windows’ta `ERP/start.ps1 -OpenBrowser` kullanın.
 
 ## Diğer bilgisayarlardan erişim
 

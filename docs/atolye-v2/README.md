@@ -24,8 +24,10 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 ## Faz 1 adimlari (Atolye)
 | Adim | Icerik | Durum |
 |---|---|---|
-| B1.1 | Dal, bu belge, taban test kaydi ([taban-testleri.txt](taban-testleri.txt)) | bu commit |
-| T0 | Test izolasyonu: testler gercek `logs/`'a yazmaz ([../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S1) | |
-| B1.2 | Sozlesme dondurma testleri: konu dizgileri, MQTT yonlendirme, Mega/ESP32 muhru | |
-| B1.3 | Altin tekrar oynatma: gercek saha gunlugunden MEGA satirlari | |
+| B1.1 | Dal, bu belge, taban test kaydi ([taban-testleri.txt](taban-testleri.txt)) | tamam (200) |
+| T0 | Test izolasyonu: testler gercek `logs/`'a yazmaz ([../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S1), `tests/ortam_izolasyonu.py` | tamam (203) |
+| B1.2 | Sozlesme dondurma testleri: `test_contract_topics`, `test_mqtt_ingest_routing`, `test_mega_seal` | tamam (233) |
+| B1.3 | Altin tekrar oynatma: `test_golden_replay` + `tests/fixtures/` (uretim: `tools/golden_fixture_olustur.py`) | tamam (237) |
 | B1.4-B1.8 | Istasyon cekirdegi, ERPNext kancalari, ogrenci provasi, saha kaydi, sahte cihazlar | sonraki yari |
+
+Not: Windows'ta test paketi aralikli kirmizi gorebilir (gecici klasor silinemiyor); tabanda da var. Bkz. [../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S20.

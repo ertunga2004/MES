@@ -1,0 +1,775 @@
+{
+  "counts": {
+    "byColor": {
+      "blue": {
+        "good": 0,
+        "rework": 0,
+        "scrap": 0,
+        "total": 0
+      },
+      "red": {
+        "good": 0,
+        "rework": 0,
+        "scrap": 0,
+        "total": 0
+      },
+      "yellow": {
+        "good": 0,
+        "rework": 0,
+        "scrap": 0,
+        "total": 0
+      }
+    },
+    "good": 0,
+    "rework": 0,
+    "scrap": 0,
+    "total": 0
+  },
+  "dashboard": {
+    "counts": {
+      "basis": "queue_enq",
+      "blue": 4,
+      "last_reset_at": null,
+      "red": 2,
+      "total": 10,
+      "yellow": 4
+    },
+    "system_status": {
+      "conveyor_state": "unknown",
+      "last_color": "unknown",
+      "mode": "unknown",
+      "queue_depth": null,
+      "robot_state": "unknown",
+      "step_enabled": null,
+      "stop_request": null,
+      "system_state": "unknown"
+    },
+    "vision_compare_mega": {
+      "blue": 4,
+      "red": 2,
+      "yellow": 4
+    }
+  },
+  "durum_degistiren_satirlar": [
+    16,
+    17,
+    22,
+    28,
+    30,
+    32,
+    34,
+    45,
+    46,
+    52,
+    58,
+    60,
+    62,
+    64,
+    78,
+    79,
+    86,
+    92,
+    94,
+    96,
+    98,
+    111,
+    112,
+    117,
+    123,
+    125,
+    127,
+    129,
+    137,
+    138,
+    143,
+    149,
+    151,
+    153,
+    155,
+    165,
+    166,
+    175,
+    176,
+    177,
+    182,
+    184,
+    186,
+    188,
+    193,
+    199,
+    201,
+    203,
+    205,
+    220,
+    221,
+    225,
+    231,
+    233,
+    235,
+    237,
+    242,
+    243,
+    248,
+    254,
+    256,
+    258,
+    260,
+    264,
+    265,
+    271,
+    277,
+    279,
+    281,
+    283
+  ],
+  "excel": {
+    "cagri_sayilari": {
+      "record_mega_log": 319,
+      "record_work_order_state": 70
+    },
+    "mega_log_birebir": true
+  },
+  "itemsById": {
+    "1": {
+      "color": "blue",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "blue",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "1",
+      "measure_id": "1",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "blue",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "10": {
+      "color": "yellow",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "yellow",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "10",
+      "measure_id": "10",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": true,
+      "sensor_color": "yellow",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "2": {
+      "color": "yellow",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "yellow",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "2",
+      "measure_id": "2",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": true,
+      "sensor_color": "yellow",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "3": {
+      "color": "yellow",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "yellow",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "3",
+      "measure_id": "3",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": true,
+      "sensor_color": "yellow",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "4": {
+      "color": "blue",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "blue",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "4",
+      "measure_id": "4",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "blue",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "5": {
+      "color": "blue",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "blue",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "5",
+      "measure_id": "5",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "blue",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "6": {
+      "color": "red",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "red",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "6",
+      "measure_id": "6",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "red",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "7": {
+      "color": "yellow",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "yellow",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "7",
+      "measure_id": "7",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": true,
+      "sensor_color": "yellow",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "8": {
+      "color": "blue",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "blue",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "8",
+      "measure_id": "8",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "blue",
+      "sensor_decision_source": "CORE_STABLE"
+    },
+    "9": {
+      "color": "red",
+      "count_in_oee": false,
+      "decision_source": "SENSOR",
+      "final_color": "red",
+      "finalization_reason": "SENSOR_NO_VISION",
+      "item_id": "9",
+      "measure_id": "9",
+      "mismatch_flag": false,
+      "pick_started": true,
+      "pick_trigger_source": "TIMER",
+      "queue_status": "completed",
+      "review_required": false,
+      "sensor_color": "red",
+      "sensor_decision_source": "CORE_STABLE"
+    }
+  },
+  "olay_turleri": {
+    "-": 219,
+    "arm_position_reached": 10,
+    "measurement_decision": 10,
+    "pick_drop_reached": 10,
+    "pick_released": 10,
+    "pick_return_reached": 10,
+    "pick_return_started": 10,
+    "pickplace_done": 10,
+    "pickplace_return_done": 10,
+    "pickplace_started": 10,
+    "queue_enq": 10
+  },
+  "queueOrder": [],
+  "queueOrder_izi": [
+    [
+      16,
+      []
+    ],
+    [
+      17,
+      [
+        "1"
+      ]
+    ],
+    [
+      22,
+      [
+        "1"
+      ]
+    ],
+    [
+      28,
+      []
+    ],
+    [
+      30,
+      []
+    ],
+    [
+      32,
+      []
+    ],
+    [
+      34,
+      []
+    ],
+    [
+      45,
+      []
+    ],
+    [
+      46,
+      [
+        "2"
+      ]
+    ],
+    [
+      52,
+      [
+        "2"
+      ]
+    ],
+    [
+      58,
+      []
+    ],
+    [
+      60,
+      []
+    ],
+    [
+      62,
+      []
+    ],
+    [
+      64,
+      []
+    ],
+    [
+      78,
+      []
+    ],
+    [
+      79,
+      [
+        "3"
+      ]
+    ],
+    [
+      86,
+      [
+        "3"
+      ]
+    ],
+    [
+      92,
+      []
+    ],
+    [
+      94,
+      []
+    ],
+    [
+      96,
+      []
+    ],
+    [
+      98,
+      []
+    ],
+    [
+      111,
+      []
+    ],
+    [
+      112,
+      [
+        "4"
+      ]
+    ],
+    [
+      117,
+      [
+        "4"
+      ]
+    ],
+    [
+      123,
+      []
+    ],
+    [
+      125,
+      []
+    ],
+    [
+      127,
+      []
+    ],
+    [
+      129,
+      []
+    ],
+    [
+      137,
+      []
+    ],
+    [
+      138,
+      [
+        "5"
+      ]
+    ],
+    [
+      143,
+      [
+        "5"
+      ]
+    ],
+    [
+      149,
+      []
+    ],
+    [
+      151,
+      []
+    ],
+    [
+      153,
+      []
+    ],
+    [
+      155,
+      []
+    ],
+    [
+      165,
+      []
+    ],
+    [
+      166,
+      [
+        "6"
+      ]
+    ],
+    [
+      175,
+      [
+        "6"
+      ]
+    ],
+    [
+      176,
+      [
+        "6",
+        "7"
+      ]
+    ],
+    [
+      177,
+      [
+        "6",
+        "7"
+      ]
+    ],
+    [
+      182,
+      [
+        "7"
+      ]
+    ],
+    [
+      184,
+      [
+        "7"
+      ]
+    ],
+    [
+      186,
+      [
+        "7"
+      ]
+    ],
+    [
+      188,
+      [
+        "7"
+      ]
+    ],
+    [
+      193,
+      [
+        "7"
+      ]
+    ],
+    [
+      199,
+      []
+    ],
+    [
+      201,
+      []
+    ],
+    [
+      203,
+      []
+    ],
+    [
+      205,
+      []
+    ],
+    [
+      220,
+      []
+    ],
+    [
+      221,
+      [
+        "8"
+      ]
+    ],
+    [
+      225,
+      [
+        "8"
+      ]
+    ],
+    [
+      231,
+      []
+    ],
+    [
+      233,
+      []
+    ],
+    [
+      235,
+      []
+    ],
+    [
+      237,
+      []
+    ],
+    [
+      242,
+      []
+    ],
+    [
+      243,
+      [
+        "9"
+      ]
+    ],
+    [
+      248,
+      [
+        "9"
+      ]
+    ],
+    [
+      254,
+      []
+    ],
+    [
+      256,
+      []
+    ],
+    [
+      258,
+      []
+    ],
+    [
+      260,
+      []
+    ],
+    [
+      264,
+      []
+    ],
+    [
+      265,
+      [
+        "10"
+      ]
+    ],
+    [
+      271,
+      [
+        "10"
+      ]
+    ],
+    [
+      277,
+      []
+    ],
+    [
+      279,
+      []
+    ],
+    [
+      281,
+      []
+    ],
+    [
+      283,
+      []
+    ]
+  ],
+  "recentItemIds": [
+    "10",
+    "9",
+    "8",
+    "7",
+    "6",
+    "5",
+    "4",
+    "3",
+    "2",
+    "1"
+  ],
+  "satir_sayisi": 319,
+  "station1": {
+    "byColor": {
+      "blue": 4,
+      "red": 2,
+      "unknown": 0,
+      "yellow": 4
+    },
+    "componentBuffer": {
+      "byColor": {
+        "blue": 4,
+        "red": 2,
+        "unknown": 0,
+        "yellow": 4
+      },
+      "mode": "work_order_history_warning",
+      "since": "",
+      "sinceWorkOrderId": ""
+    },
+    "detectedCount": 0,
+    "lastColor": "yellow",
+    "lastItemId": "10",
+    "lastTransferAt": "2026-10-21T14:15:02.712+03:00",
+    "mismatchCount": 0,
+    "name": "Konveyor / Renk Dogrulama",
+    "stationId": "station1",
+    "status": "transfer_completed",
+    "transferCount": 10,
+    "transferHistory": [
+      {
+        "color": "yellow",
+        "eventType": "station1_transfer_completed",
+        "itemId": "10",
+        "itemKey": "10",
+        "receivedAt": "2026-10-21T14:15:02.712+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "red",
+        "eventType": "station1_transfer_completed",
+        "itemId": "9",
+        "itemKey": "9",
+        "receivedAt": "2026-10-21T14:14:45.436+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "blue",
+        "eventType": "station1_transfer_completed",
+        "itemId": "8",
+        "itemKey": "8",
+        "receivedAt": "2026-10-21T14:14:28.389+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "yellow",
+        "eventType": "station1_transfer_completed",
+        "itemId": "7",
+        "itemKey": "7",
+        "receivedAt": "2026-10-21T14:13:51.531+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "red",
+        "eventType": "station1_transfer_completed",
+        "itemId": "6",
+        "itemKey": "6",
+        "receivedAt": "2026-10-21T14:13:37.615+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "blue",
+        "eventType": "station1_transfer_completed",
+        "itemId": "5",
+        "itemKey": "5",
+        "receivedAt": "2026-10-21T14:13:10.136+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "blue",
+        "eventType": "station1_transfer_completed",
+        "itemId": "4",
+        "itemKey": "4",
+        "receivedAt": "2026-10-21T14:12:47.485+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "yellow",
+        "eventType": "station1_transfer_completed",
+        "itemId": "3",
+        "itemKey": "3",
+        "receivedAt": "2026-10-21T14:12:13.972+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "yellow",
+        "eventType": "station1_transfer_completed",
+        "itemId": "2",
+        "itemKey": "2",
+        "receivedAt": "2026-10-21T14:11:05.741+03:00",
+        "stationId": "station1"
+      },
+      {
+        "color": "blue",
+        "eventType": "station1_transfer_completed",
+        "itemId": "1",
+        "itemKey": "1",
+        "receivedAt": "2026-10-21T14:10:37.718+03:00",
+        "stationId": "station1"
+      }
+    ],
+    "verifiedCount": 0
+  },
+  "station2_ozet": {
+    "cycle_sayisi": 0,
+    "qualityCounts": {
+      "GOOD": 0,
+      "REWORK": 0,
+      "SCRAP": 0
+    },
+    "status": "idle"
+  }
+}

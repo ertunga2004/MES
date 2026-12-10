@@ -46,6 +46,7 @@ Kaynak: `default_runtime_state` (`mes_web/oee_state.py:154-235`), surum `6`.
 | `maintenance` | Acilis/kapanis kontrol listesi oturumlari, `openingChecklistDurationMs`, `closingChecklistDurationMs`, gecmis (50) |
 | `helpRequest` | Teknisyen cagrilari: `requestsByKey`, `history` |
 | `deviceRegistry`, `deviceSessions` | Kiosk/teknisyen cihazlari |
+| `stations` | atolye-v2 istasyonlari (kesim, bantlama): istasyon is emri durumu, ara stok, olaylar (2.5). Ic alanlari aynen saklanir |
 | `activeFault`, `faultHistory` | Acik ariza ve son 20 ariza |
 | `unplannedDowntimeMs`, `manualFaultDurationMs` | Kapanan arizalarin toplam suresi |
 | `trend` | 30 sn'lik OEE noktalar (en fazla 120) |
@@ -72,7 +73,7 @@ Yeni alan eklemek icin dort adim:
 3. Bir test yaz: alani yaz, `write_state` + `read_state`, alan hala orada mi?
 4. Mevcut anahtari silme, yeniden adlandirma (dokunulmaz sozlesme D8).
 
-`oee_state.py` `atolye-mes-v2` dalinda kilitli dosyadir; bu degisikligi yalniz Atolye yapar ([../AGENTS.md](../AGENTS.md)). Plan: yeni istasyonlar kendi verisini tek bir yeni anahtar altinda tutacak (`mes_web/stations/`, Faz 1). Bu anahtar henuz kodda yok.
+`oee_state.py` `atolye-mes-v2` dalinda kilitli dosyadir; bu degisikligi yalniz Atolye yapar ([../AGENTS.md](../AGENTS.md)). Yeni istasyonlar kendi verisini tek anahtar altinda tutar: `stations` (B1.4, 2.5). Bu anahtarin altina ogrenci yeni alt anahtar ekleyebilir; cekirdege dokunmak gerekmez.
 
 ### 2.3 Is emirleri (`workOrders`)
 
@@ -80,7 +81,9 @@ Blok alanlari (`default_work_order_state` `:60-77`): `toleranceMs` (varsayilan 1
 
 Is emri durumlari: `queued` -> `active` -> `pending_approval` -> `completed` (`:32`). `active` ve `pending_approval` "bloklayan" durumlardir: biri varken baska emir baslatilamaz (`:33`, `:4506-4507`).
 
-Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik ve FERP bilgisi (`orderId`, `erpType`, `ferpObject`, `ferpLabels`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials`, `operations`, `routeId`, `stationPlan`.
+Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik ve FERP bilgisi (`orderId`, `erpType`, `ferpObject`, `ferpLabels`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials`, `operations`, `routeId`, `stationPlan`, `erpnext` (atolye-v2 B1.5: ERPNext meta verisi icin serbest sozluk, aynen saklanir).
+
+Eksik uretimle kapama (atolye-v2 B1.5): `close_active_work_order_short(reason)` `active` ya da `pending_approval` emri `completed` yapar, `completionLog`'a `eventType=completed_short` yazar. `goodQty` dosyaya yazilmaz (2.2); kalici olan `completedQty` ve ondan yeniden hesaplanan anlik goruntudur. `drop_queued_orders(order_ids)` yalniz `queued` emirleri siradan cikarir (ERPNext'te iptal edilenler icin).
 
 Iki tur is emri vardir:
 
@@ -117,6 +120,20 @@ Kisa ornek (FERP etiketli, `mes_web/ferp_import/ferp_work_orders.json`'dan sadel
 ```
 
 Paket emri ayrica `materials` (`itemType`: `box`, `bead`, `package`, `label`, `consumable`; `:1097`) ve `operations` (`stationId: "station2"`, `standardTimeSec`) tasir. Renk `product_color`, `color`, `renk` veya stok kodu/adindan cikarilir (`:1301-1309`).
+
+### 2.5 Istasyonlar (`stations`, atolye-v2)
+
+Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar.
+
+| Alt anahtar | Ne tutar |
+|---|---|
+| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`. Istasyon kimlikleri `kesim`, `bantlama` (`station1`/`station2` kullanilmaz) |
+| `ara_stok[<renk>]` | Fazla kesilmis bant. Kesim bitince `adet - minimum` eklenir. Minimum = kutu adedi x 2, ara stok minimumdan dusulmez |
+| `events` | Son 200 istasyon olayi (`seq`, `ts`, `kod`, `event_type_id`, `istasyon`, `order_id`, `request_id`, ek alanlar) |
+| `receipts` | `request_id` -> olay (son 500); ayni istek ikinci kez sayilmaz |
+| `seq` | Son olay sira numarasi |
+
+Eski (bolumsuz) dosya acilinca `stations` = `{}`. Kural: `stations`'i bilmeyen eski bir MES surumu dosyayi acarsa bolumu siler; `atolye-v2` ile `main` ayni `logs/` klasorunu paylasmaz.
 
 ## 3. Gunluk Excel
 
@@ -164,7 +181,24 @@ Kaynak: `mes_web/excel_runtime.py:115-149`. Numara 1 kullanilmiyor.
 | 27-29 | `help_requested`, `help_acknowledged`, `help_resolved` | Teknisyen |
 | 30-34 | `station2_package_started`, `station2_package_finished`, `station2_quality_good/rework/scrap` | Paketleme |
 
-Kural: 2-34 numaralari kaymaz. Yeni istasyon olaylari **40'tan** baslar (ilk plan: 40 `giyotin_kalkti` ... 51 `bantlama_adim`; 60 deneme). Bu tablo henuz kodda degil, `atolye-mes-v2` B1.4'te sabitlenecek ([KARARLAR.md](KARARLAR.md) K19).
+Kural: 2-34 numaralari kaymaz. atolye-v2 istasyon olaylari **40'tan** baslar ([KARARLAR.md](KARARLAR.md) K19). Tek kaynak `mes_web/stations/table.py` `OLAYLAR`; `excel_runtime.py` bunlari `EVENT_TYPE_IDS`'e ekler (B1.4). `notes` sutunu `order=...;<alanlar>;seq=...` tasir.
+
+| No | Kod | Kaynak | `notes` alanlari |
+|---|---|---|---|
+| 40 | `giyotin_kalkti` | giyotin `UP` = 1 kesim (1 bant) | `n`, `boot`, `kaynak` |
+| 41 | `bantlama_kutu_bitti` | bantlama 5. adim "Konveyore ver" | `box_id` |
+| 42 | `giyotin_buton` | giyotin `BTN` | `n`, `boot` |
+| 43 | `giyotin_indi` | giyotin `DOWN` | `n`, `boot` |
+| 44 | `giyotin_izin_acildi` | MES | - |
+| 45 | `giyotin_izin_kapandi` | MES | `neden` (`is_emri_bitti`, `vardiya_kapandi`, `baglanti_koptu`, `mes_yeniden_basladi`) |
+| 46 | `istasyon_basladi` | tablet "Basla" | - |
+| 47 | `operasyon_tamamlandi` | tablet "Isi bitir" (ERP kapisi) | `erp_op`, `adet`, `fazla` |
+| 48 | `konveyor_onay` | B2.8 | `box_id`, `item_id`, `renk` |
+| 49 | `konveyor_hurda` | B2.8 | `box_id`, `item_id`, `okunan`, `beklenen` |
+| 50 | `bantlama_kutu_basladi` | bantlama 1. adim, kutu kimligi dogar | `box_id` |
+| 51 | `bantlama_adim` | bantlama 2-4. adim | `box_id`, `adim` |
+
+60 deneme numarasidir (B2.6), birlestirilmez.
 
 ## 4. Sure alanlari
 

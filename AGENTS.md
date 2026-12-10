@@ -37,9 +37,15 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 80
 Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 `mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/excel_runtime.py`, `mes_web/runtime.py`, `mes_web/config.py`,
 `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`,
-`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`
-(son dort grup henuz yok; Faz 1'de Atolye ekleyecek, ayni sekilde `mes_web/stations/` ve `mes_web/erpnext/` kancalari).
+`tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`.
 Kilitli dosyalar okunabilir, degistirilemez.
+
+Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari) ve `mes_web/erpnext/` (ERPNext
+kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
+Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
+`runtime._erpnext_loop`, `oee_state.edit_stations`, `close_active_work_order_short`, `drop_queued_orders`.
+Kurallar: Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar (`record_kiosk_event`'i baska dosyada cagirma;
+`tests/test_stations_kayit.py` denetler). Istasyon verisi yalniz `state["stations"]` altinda tutulur.
 Kontrol: dal acilinca Atolye taban etiketini verir (or. `v2-taban`). Her PR oncesi `git diff --name-only v2-taban` (commit'li ve commit edilmemis degisiklikler) ve `git status --short` calistir; listede kilitli dosya varsa dur.
 
 ## Yapay zeka cercevesi (her ogrenci adiminda once bu metin verilir)
@@ -59,14 +65,15 @@ Ayrinti: [docs/mqtt-topics.md](docs/mqtt-topics.md) (dokunulmaz sozlesme bolumu;
 - MQTT istemci kimlikleri (`ESP32_<mac>`, `mes-web-live-<host>-<pid>`) bicimi korunur.
 
 ## GERCEK ve SIM kip
-- GERCEK ve SIM ayri sureclerdir, birbirine karismaz. SIM kipi henuz yok; Faz 1'de eklenecek.
+- GERCEK ve SIM ayri sureclerdir, birbirine karismaz. Kip `MES_WEB_KIP=gercek|sim` (varsayilan `gercek`, bilinmeyen deger hata verir; `mes_web/config.py`). `sim` iken `erpnext/hooks.report` hic cagrilmaz. SIM baslaticisi henuz yok (B4.4).
 - SIM yalniz `MES_WEB_KIP=sim` ile ve ayri portta (8090) acilir. MQTT koku `sim/...`, Excel ve durum dosyasi `logs/sim/` altindadir.
 - SIM ERPNext'e yazmaz. GERCEK surec `sim/...`'e abone olmaz; SIM araclari `sau/iot/...`'e yayin yapamaz.
 - Bir dosyayi iki kip birden yazmaz. Sim verisi gercek Excel'e, gercek is emrine ve ERPNext'e asla girmez.
 
 ## Istasyon eklemek
-Hedef: yeni istasyon = `stations` tablosuna bir satir. Bu yapi Faz 1'de `mes_web/stations/` altinda gelecek;
-o gelene kadar `oee_state.py` icine elle istasyon ekleme.
+Yeni istasyon = `mes_web/stations/table.py` `STATIONS`'a bir satir; yeni olay = `OLAYLAR`'a bir satir (numara 40 ve
+ustu, `main`'in 2-34'u kaymaz, verilen numara geri alinmaz). `oee_state.py` icine elle istasyon ekleme.
+Kimlikler `kesim`, `bantlama`; `station1`/`station2` adlari kullanilmaz (`validate_table` reddeder).
 
 ## Guvenlik ve git
 - Parola, token, API anahtari, Wi-Fi bilgisi veya kisisel bilgisayar yolu yazma. Sirlar `.env` / `secrets.h` gibi takip disi dosyalarda durur.

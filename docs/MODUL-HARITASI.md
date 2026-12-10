@@ -1,6 +1,6 @@
 # Modul Haritasi: nerede ne var
 
-Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7). Satir numaralari bu daldaki koda goredir; kod degisince kayar.
+Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7); `atolye-mes-v2` Faz 1 eklemeleri 2026-12-11 (B1.4, B1.5, B1.8). Satir numaralari B0.7 koduna goredir; Faz 1 cekirdek ekleri (`oee_state.py`, `app.py`, `runtime.py`, `config.py`, `excel_runtime.py`) sonraki satirlari kaydirdi.
 Buyuk resim icin once [architecture.md](architecture.md) okuyun.
 
 ## 1. Repo kok dizini
@@ -46,6 +46,11 @@ Cagri zinciri: `__main__` -> `app` -> (`config`, `store`, `runtime`, `oee_state`
 | `requirements.txt` | 6 | fastapi, httpx, uvicorn, websockets, paho-mqtt, openpyxl (ust sinir `<1.0` vb.) | - | Kurulum | - |
 | `ferp_import/ferp_work_orders.json` | - | Saha testi is emirleri (FERP etiketli). Varsayilan is emri klasoru budur | - | `config.py:115-123`, `runtime.py:107` | - |
 | `work_orders/sample_work_orders.json` | - | Ornek is emri havuzu; `ferp_import/` yoksa kullanilir | - | Test `tests/test_mes_web_oee_state.py` | - |
+| `stations/table.py` | 104 | atolye-v2: istasyon tablosu (`kesim`, `bantlama` + builtin `konveyor`, `paketleme`) ve olay tablosu 40-51 (`OLAYLAR`) | `STATIONS`, `OLAYLAR`, `station_event_type_ids`, `validate_table` | `excel_runtime` (`EVENT_TYPE_IDS`'e ekler), `stations/*` | - |
+| `stations/kayit.py` | 103 | atolye-v2 kayit kapisi: Excel'e yazan TEK yer | `Kayit.kaydet(olay, uygula=None)`: kilit altinda `stations.events` (son 200) + Excel `1_Olay_Logu` tek satir; `request_id` tekligi | `stations/bridge.py` | `state["stations"]`, Excel kuyrugu |
+| `stations/bridge.py` | 211 | atolye-v2 istasyon is emri yasam dongusu | `basla`, `kesim_say`, `bitir`, `progress`; eylemler `basla_kaydi`, `bitir_kaydi`, `kesim_kaydi` | `stations/routes.py`; B5.4 `stations/giyotin.py` (`kesim_kaydi`) | Kesim "Basla" main `start_work_order` cagirir |
+| `stations/routes.py` | 83 | atolye-v2 tablet sayfasi ve uclari | `build_station_router` | `app.py` (`include_router`, tek satir) | - |
+| `erpnext/hooks.py` | 32 | atolye-v2 ERPNext kancalari; bos uygulama (ogrenci B3.x doldurur) | `poll(manager, config)`, `report(result, config)` | `runtime._erpnext_loop` (`asyncio.to_thread`), `app._erpnext_report` (kip `sim` iken cagrilmaz) | - |
 
 Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yalniz `.pyc` dosyalari olarak durabilir (SQL denemesinden kalan). Git'te yoktur, kod bunlari kullanmaz.
 
@@ -56,6 +61,7 @@ Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yal
 | `index.html`, `app.js`, `styles.css` | 327 / 2158 / 1359 | `/` | Yonetim paneli: Operasyon, Is Emirleri, OEE sekmeleri; komut paneli |
 | `kiosk.html`, `kiosk.js`, `kiosk.css` | 158 / 1052 / 679 | `/kiosk/{device_id}` | Operator ekrani (tablet/telefon) |
 | `technician.html`, `technician.js`, `technician.css` | 83 / 437 / 367 | `/technician/{device_id}` | Teknisyen cagri ekrani |
+| `istasyon.html`, `istasyon.js` | 26 / 49 | `/istasyon/{kesim,bantlama}` | atolye-v2 istasyon tableti iskeleti (Basla / Isi bitir); tasarim B2.1-B2.2 |
 
 ### 2.2 REST ve WebSocket uclari
 
@@ -92,6 +98,18 @@ Hepsi `mes_web/app.py` icinde. `{module_id}` her zaman `konveyor_main` (`mes_web
 | WS | `/ws/modules/{id}/technician/{device_id}` | `:2314` | Mesaj tipi `technician_snapshot` | teknisyen |
 
 Bu yollar ve mesaj tipleri dokunulmaz sozlesmenin parcasidir (D7, [mqtt-topics.md](mqtt-topics.md) bolum 6).
+
+atolye-v2 uclari (`mes_web/stations/routes.py`, `app.py`'ye `include_router` ile baglanir):
+
+| Yontem | Yol | Ne yapar |
+|---|---|---|
+| GET | `/istasyon/{station_id}` | Tablet sayfasi; yalniz `kesim`, `bantlama` (digerleri 404) |
+| GET | `/api/v2/istasyonlar` | Istasyon listesi, `vardiya_acik`, aktif emir ozeti (`durum`, `adet`, `minimum`, `fazla`, `bitir_acik`), `ara_stok`, `sirada` |
+| POST | `/api/v2/istasyonlar/{id}/basla` | `request_id` zorunlu. Vardiya kapali: 409 `VARDIYA_KAPALI`; bantlama kesim bitmeden: 409 `KESIM_BITMEDI`. Kesimde aktif emir yoksa `order_id`'yi baslatir. Olay 46 |
+| POST | `/api/v2/istasyonlar/{id}/bitir` | Minimum altinda 409 `MINIMUM_ALTINDA`. Olay 47 (ERP kapisi) |
+| GET | `/api/v2/olaylar?after=` | `stations.events` (yalniz gercek; SIM ayri surectir) |
+
+Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_kaydi`). Is emri onay uclarinin (`.../accept-active`, iki yer) cevabina `erpnext_report` anahtari eklendi (B1.5).
 
 ## 3. `oee_state.py` bolum haritasi (5759 satir)
 
@@ -193,6 +211,8 @@ Toplam 200 test (`def test_` sayimi). Komut: `python -m unittest discover -s tes
 | `test_mes_web_main.py` | 3 | Windows olay dongusu ayari |
 | `test_mes_web_runtime.py` | 1 | Baslangicta is emri durumunun Excel'e gitmesi |
 
+atolye-v2 Faz 1 test dosyalari: `test_contract_topics.py`, `test_mqtt_ingest_routing.py`, `test_mega_seal.py` (B1.2), `test_golden_replay.py` (B1.3), `test_ortam_izolasyonu.py` (T0), `test_stations.py` ve `test_stations_kayit.py` (B1.4, 19), `test_erpnext_hooks.py` (B1.5, 10), `test_fake_cihazlar.py` (B1.8, 7). Toplam 2026-12-11: 273 test.
+
 Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`, Excel worker'in gercek dosya kilidi davranisi. Dikkat: test paketi gercek `logs/oee_runtime_state.json` dosyasini yeniden yaziyor ([BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S1).
 
 ## 7. `Baslaticilar/` ve `tools/`
@@ -208,6 +228,8 @@ Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`,
 | `Raspberry *.cmd` | Kamera gozlemcisi araclari (kullanilmiyor) | - |
 | `Ethernet mod/MES_Modu.cmd`, `Ev_Modu.cmd` | Atolye agi / ev agi ayari (yonetici izni) | - |
 | `tools/check_launchers.py` | Her baslaticinin gosterdigi dosya var mi; `.command` calistirilabilir mi | `tools/check_launchers.py:1-10` |
+| `tools/fake_mega.py` | atolye-v2 B1.8: sahte Mega. B1.3 altin fixture sablonundan ENQ / RELEASED / PICKPLACE_DONE; `--renkler`, `--ilk-id`, `--kok`, `--kuru`; yalniz 127.0.0.1 | `tests/test_fake_cihazlar.py` |
+| `tools/fake_giyotin.py` | atolye-v2 B1.8: sahte giyotin. `<kok>/cmd` `IZIN\|1` / `IZIN\|0`, 5 sn bekci; Enter = `BTN\|n`, `DOWN\|n`, `UP\|n`; `--kok sim/giyotin`; yalniz 127.0.0.1 | `tests/test_fake_cihazlar.py` |
 
 Kip farklari (`Start-MesKip.ps1`):
 

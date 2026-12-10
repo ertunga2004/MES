@@ -11,12 +11,26 @@ Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk ve workbook
 - `picktolight/` ve `Giyotin_kontrol/` ayri moduller olarak yasiyor
 - birincil kalici veri siniri CSV degil, tarihli workbook + runtime state
 
+## Kurulum
+
+Windows ve macOS icin adim adim: [docs/KURULUM.md](docs/KURULUM.md).
+
 ## Calistirma
 
-MES tek baslaticiyla acilir. Repo kokunden:
+MES tek baslaticiyla acilir; sunucu on planda calisir, pencere kapaninca kapanir. Port her kipte 8080. Repo kokunden:
 
 ```powershell
-Baslaticilar\MES Web.cmd
+Baslaticilar\MES Web.cmd                    # cift tik ile ayni: gunluk kullanim
+cmd /c "Baslaticilar\MES Web.cmd" demo      # yerel broker, read_only, yayin kapali
+cmd /c "Baslaticilar\MES Web.cmd" izle      # gercek hatti dinler, komut gondermez
+cmd /c "Baslaticilar\MES Web.cmd" fiziksel  # komutlar donanimi hareket ettirir
+```
+
+macOS:
+
+```bash
+"Baslaticilar/MES Web.command"        # cift tik ile ayni
+"Baslaticilar/MES Web.command" demo   # izle / fiziksel ayni sekilde
 ```
 
 Ana adresler:
@@ -24,19 +38,21 @@ Ana adresler:
 - dashboard: `http://127.0.0.1:8080`
 - kiosk ornegi: `http://127.0.0.1:8080/kiosk/kiosk-test-1`
 - teknisyen ekrani: `http://127.0.0.1:8080/technician/tech-1`
-- ayni agdaki cihazdan: `http://<PC_IP>:8080/kiosk/kiosk-test-1`
+- ayni agdaki cihazdan (yalniz kipsiz calistirmada; kipler `127.0.0.1` dinler): `http://<PC_IP>:8080/kiosk/kiosk-test-1`
 
-`Baslaticilar\MES Web.cmd`, server hazir oldugunda dashboard, kiosk ve teknisyen ekranlarini varsayilan tarayicida otomatik acar; linkler CMD ekraninda da yazilir. Ayrinti: [Baslaticilar/README.md](Baslaticilar/README.md).
+Kipsiz `Baslaticilar\MES Web.cmd`, server hazir oldugunda dashboard, kiosk ve teknisyen ekranlarini varsayilan tarayicida otomatik acar; linkler CMD ekraninda da yazilir. Ayrinti: [Baslaticilar/README.md](Baslaticilar/README.md).
 
 ## Test
 
 Repo kokunden:
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests
+.venv\Scripts\python.exe -m unittest discover -s tests     # Windows
+.venv/bin/python -m unittest discover -s tests             # macOS
 ```
 
 Beklenen: `Ran N tests ... OK`. Desen (`-p`) vermeyin; desenli komut test dosyalarinin bir kismini atlar.
+Baslatici zinciri: `python tools/check_launchers.py` -> `MISSING = 0`.
 
 ## Onemli Operasyon Notlari
 
@@ -57,6 +73,7 @@ Atolye agi icin elle ag ayari scriptleri `Baslaticilar/Ethernet mod/` altindadir
 ## Dokuman Haritasi
 
 - [Dokuman haritasi](docs/README.md)
+- [Kurulum](docs/KURULUM.md)
 - [Sistem akisi](docs/SYSTEM_FLOW.md)
 - [Genel Mimari](docs/architecture.md)
 - [Veri Modeli](docs/data-model.md)

@@ -1,13 +1,28 @@
 @echo off
 setlocal
 
+rem MES Web tek baslatici.
+rem   MES Web.cmd            gunluk kullanim (0.0.0.0:8080, tarayiciyi acar)
+rem   MES Web.cmd demo       yerel test brokeri, read_only, yayin kapali
+rem   MES Web.cmd izle       gercek hat brokeri, yalniz dinler
+rem   MES Web.cmd fiziksel   gercek hat brokeri, komutlar donanimi hareket ettirir
+rem Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir.
+rem Ajan kullanimi: cmd /c "Baslaticilar\MES Web.cmd" demo
+
 set "SCRIPT_DIR=%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%ps1\Start-MesApp.ps1" -App mes_web -OpenBrowser
+set "KIP=%~1"
+
+if "%KIP%"=="" (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%ps1\Start-MesApp.ps1" -App mes_web -OpenBrowser
+) else (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%ps1\Start-MesKip.ps1" -Kip "%KIP%"
+)
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (
   echo.
   echo MES Web launcher failed with exit code %EXIT_CODE%.
+  echo Gecerli kipler: demo, izle, fiziksel ^(bos = gunluk kullanim^).
   pause
 )
 

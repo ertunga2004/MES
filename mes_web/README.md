@@ -162,8 +162,11 @@ Bagimliliklar repo kokunden, baslaticinin kullandigi Python ortamina kurulur:
 Calistirma tek baslaticiyla yapilir (repo kokunden); `python -m mes_web`'i elle baslatmayin:
 
 ```powershell
-Baslaticilar\MES Web.cmd
+Baslaticilar\MES Web.cmd                 # gunluk kullanim
+cmd /c "Baslaticilar\MES Web.cmd" demo   # gelistirme / test: read_only, yayin kapali
 ```
+
+macOS ve diger kipler (`izle`, `fiziksel`): [Baslaticilar/README.md](../Baslaticilar/README.md), adim adim kurulum: [docs/KURULUM.md](../docs/KURULUM.md).
 
 Varsayilan adresler:
 

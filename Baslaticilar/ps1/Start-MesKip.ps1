@@ -1,20 +1,27 @@
+# MES Web kip baslaticisi. Dogrudan degil, "Baslaticilar\MES Web.cmd <kip>" uzerinden cagrilir.
+#   demo     : yerel test brokeri, read_only, yayin kapali
+#   izle     : gercek hat brokeri, yalniz dinler, komut gondermez
+#   fiziksel : gercek hat brokeri, komutlar donanimi hareket ettirir
+# Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir. Port her kipte 8080.
 [CmdletBinding()]
 param(
-    [ValidateSet('Demo', 'Observe', 'Physical')]
-    [string]$Mode = 'Demo',
-    [ValidateRange(1024, 65535)]
-    [int]$Port = 8081
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('demo', 'izle', 'fiziksel')]
+    [string]$Kip
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$projectRoot = Split-Path -Parent $PSScriptRoot
+$Mode = @{ 'demo' = 'Demo'; 'izle' = 'Observe'; 'fiziksel' = 'Physical' }[$Kip.ToLowerInvariant()]
+$Port = 8080
+$launcherRoot = Split-Path -Parent $PSScriptRoot
+$projectRoot = Split-Path -Parent $launcherRoot
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
-    throw 'Proje Python ortami bulunamadi: .venv\Scripts\python.exe'
+    throw 'Proje Python ortami bulunamadi: .venv\Scripts\python.exe. Kurulum icin docs\KURULUM.md dosyasina bakin.'
 }
 
-# Ignore inherited settings from the active SQL MES installation.
+# Disaridan gelen MES_WEB_* ayarlarini yok say; kip ayarlari asagida eksiksiz kurulur.
 Get-ChildItem Env: | Where-Object { $_.Name -like 'MES_WEB_*' } | ForEach-Object {
     Remove-Item -LiteralPath ('Env:' + $_.Name)
 }
@@ -50,7 +57,7 @@ if ($Mode -eq 'Physical') {
     $env:MES_WEB_MANUAL_COMMAND_ENABLED = 'true'
 }
 
-Write-Host ('SQL oncesi MES - Mod: {0}' -f $Mode)
+Write-Host ('MES Web - Kip: {0} ({1})' -f $Kip.ToLowerInvariant(), $Mode)
 Write-Host ('Dashboard : http://127.0.0.1:{0}/' -f $Port)
 Write-Host ('Kiosk     : http://127.0.0.1:{0}/kiosk/kiosk-test-1' -f $Port)
 Write-Host ('Teknisyen : http://127.0.0.1:{0}/technician/tech-1' -f $Port)

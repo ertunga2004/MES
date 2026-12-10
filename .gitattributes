@@ -1,0 +1,2 @@
+# macOS/Linux baslaticilari LF satir sonuyla kalmali
+*.command text eol=lf

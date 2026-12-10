@@ -26,6 +26,10 @@ Bu klasor projenin belgelerini tutar. Kurulum, calistirma ve test icin repo koku
 
 ## Dokuman Haritasi
 
+Baslangic:
+
+- [Kurulum (Windows ve macOS)](KURULUM.md)
+
 Sistem:
 
 - [Sistem Akisi](SYSTEM_FLOW.md)

@@ -1,20 +1,38 @@
 # Tikla Calistir Baslaticilar
 
-Bu klasordeki `.cmd` dosyalari Windows Explorer'dan cift tiklanarak kullanilabilir. PowerShell yardimci scriptleri `ps1\` altindadir.
+Bu klasordeki `.cmd` dosyalari Windows Explorer'dan cift tiklanarak kullanilabilir. PowerShell yardimci scriptleri `ps1\` altindadir. macOS icin `MES Web.command` vardir.
 
 Hazir baslaticilar:
 
-- `MES Web.cmd`
+- `MES Web.cmd` (Windows) ve `MES Web.command` (macOS): MES'in tek baslaticisi, kipler asagida
 - `Pick To Light.cmd`
 - `Giyotin Kontrol.cmd`
 - `Raspberry Saat Senkronize.cmd`
 - `Raspberry Observer GUI.cmd`
 - `Raspberry Observer Headless.cmd`
 - `Raspberry HSV Kalibrasyon.cmd`
+- `Install Desktop Shortcuts.cmd`: bu klasordeki `.cmd` dosyalari icin masaustune kisayol birakir
+- `Ethernet mod/MES_Modu.cmd` ve `Ethernet mod/Ev_Modu.cmd`: atolye agi / ev agi ayari (yonetici izni ister)
+
+## Tek Baslatici: MES Web
+
+MES her zaman `MES Web.cmd` (macOS: `MES Web.command`) uzerinden acilir; ajanlar test ederken de. Sunucu pencerede on planda calisir, pencere kapaninca kapanir. Port her kipte 8080.
+
+| Kip | Windows | macOS | Ne yapar |
+|---|---|---|---|
+| (bos) | cift tik veya `Baslaticilar\MES Web.cmd` | cift tik veya `"Baslaticilar/MES Web.command"` | `0.0.0.0:8080`, `Start-MesApp.ps1 -App mes_web -OpenBrowser`; tarayiciyi acar |
+| `demo` | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | `127.0.0.1:8080`, yerel test brokeri `127.0.0.1:18883`, `read_only`, yayin ve elle komut kapali |
+| `izle` | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | demo gibi, ama broker `broker.emqx.io:1883`; gercek hatti dinler, komut gondermez |
+| `fiziksel` | `cmd /c "Baslaticilar\MES Web.cmd" fiziksel` | `"Baslaticilar/MES Web.command" fiziksel` | izle gibi, ama `full_live`: ekrandaki komutlar ESP32/Mega uzerinden donanimi hareket ettirir |
+
+Kipli calistirma `ps1\Start-MesKip.ps1` ile yapilir (eski kokteki `MES_BASLAT.cmd`, `FIZIKSEL_IZLE.cmd`, `FIZIKSEL_KONTROL.cmd` ve `tools\Start-PreSql.ps1` bunun yerine kaldirildi). Kipler disaridan gelen `MES_WEB_*` ortam degiskenlerini yok sayar ve repo kokundeki `.venv` Python'unu ister; yoksa `docs/KURULUM.md`'ye yonlendirir.
+Kipler tarayici acmaz; adresler pencereye yazilir.
+
+Baslatici zincirini calistirmadan kontrol etmek icin (repo kokunden): `python tools/check_launchers.py` -> `MISSING = 0`.
 
 ## Ortak Mantik
 
-Python su sirayla aranir:
+Kipsiz baslaticilarda Python su sirayla aranir:
 
 - uygulamanin kendi `.venv\Scripts\python.exe`
 - repo kokundeki `.venv\Scripts\python.exe`
@@ -38,7 +56,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Baslaticilar\ps1\Start
 
 ## MES Web Ozel Notlari
 
-`MES Web.cmd` su environment ile acilir:
+Kipsiz `MES Web.cmd` (ve `MES Web.command`) su environment ile acilir:
 
 - `MES_WEB_HOST=0.0.0.0`
 - `MES_WEB_PORT=8080`
@@ -64,6 +82,8 @@ MES Web icin:
 ```powershell
 <launcherin_kullandigi_python> -m pip install -r mes_web\requirements.txt   # repo kokunden
 ```
+
+Adim adim kurulum (Windows ve macOS): [docs/KURULUM.md](../docs/KURULUM.md).
 
 Ozellikle:
 

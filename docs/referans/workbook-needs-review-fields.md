@@ -2,7 +2,7 @@
 
 ## 1. Amac
 
-Bu dokuman, `docs/workbook-field-inventory.md` icinde `needs_review` olarak isaretlenen workbook alanlarini acikliga kavusturmak icin hazirlanmistir.
+Bu dokuman, `docs/referans/workbook-field-inventory.md` icinde `needs_review` olarak isaretlenen workbook alanlarini acikliga kavusturmak icin hazirlanmistir.
 
 Kapsam kod degisikligi, migration, SQL DDL veya Excel sablonu degisikligi degildir. Amac, alan anlamlarini mevcut kod ve test davranisindan okuyup veri sozlugune aktarilabilecek karar seviyesine getirmektir.
 
@@ -19,7 +19,7 @@ Korunan kararlar:
 
 Incelenen kaynaklar:
 
-- `docs/workbook-field-inventory.md`
+- `docs/referans/workbook-field-inventory.md`
 - `docs/data-dictionary-plan.md`
 - `docs/workbook-schema.md`
 - `mes_web/excel_runtime.py`
@@ -141,7 +141,7 @@ Kural:
 
 | field_name | sheet_name | current_classification | inferred_meaning | source_code_reference | likely_data_type | domain_relevance | should_be_in_main_table | suggested_target | data_dictionary_status | notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `source_log_file` | `2_Olcumler` | source_reference | Measurement satirinin kaynak log ailesi; mevcut projector `mqtt/logs` yazar | `mes_web/excel_runtime.py:905`, `docs/workbook-field-inventory.md:95` | string | Backfill/replay provenance icin kritik | yes | `measurements.source_log_file` | resolved | Fiziksel dosya yolu degil, kaynak etiketi gibi kullaniliyor |
+| `source_log_file` | `2_Olcumler` | source_reference | Measurement satirinin kaynak log ailesi; mevcut projector `mqtt/logs` yazar | `mes_web/excel_runtime.py:905`, `docs/referans/workbook-field-inventory.md:95` | string | Backfill/replay provenance icin kritik | yes | `measurements.source_log_file` | resolved | Fiziksel dosya yolu degil, kaynak etiketi gibi kullaniliyor |
 | `search_hint` | `2_Olcumler` | measurement_context | Sensorun raw `SEARCH_HINT` aday/arama ipucu | `mes_web/excel_runtime.py:911`, `tests/test_mes_web_excel_runtime.py:18-43` | string | Sensor karar inceleme icin kritik | no | `measurement_debug_metrics.search_hint` | partially_resolved | Final color yerine gecmez; algoritma sahibiyle dogrulanmali |
 | `search_hint_win` | `2_Olcumler` | measurement_context | Raw `SEARCH_HINT_WIN`; search hint icin pencere/sayac metriği | `mes_web/excel_runtime.py:912`, `tests/test_mes_web_excel_runtime.py:38` | integer | Sensor debug icin kritik | no | `measurement_debug_metrics.search_hint_win` | partially_resolved | Pencere tanimi kodda acik degil |
 | `search_hint_second` | `2_Olcumler` | measurement_context | Raw `SEARCH_HINT_SECOND`; ikincil hint/sayac metriği | `mes_web/excel_runtime.py:913` | integer | Sensor debug icin kritik | no | `measurement_debug_metrics.search_hint_second` | partially_resolved | Ikincil hint mantigi kodda belgeli degil |

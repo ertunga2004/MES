@@ -9,7 +9,7 @@
 - konveyor surucu ve motoru
 - robot kol
 - `mes_web` calistiran operator bilgisayari
-- opsiyonel Raspberry vision observer
+- opsiyonel Raspberry vision observer (kamera su an kullanilmiyor)
 
 ## Rol Dagilimi
 
@@ -41,7 +41,7 @@
 - OEE icin vardiya operator tarafindan baslatilmalidir
 - sistem acilinca acik vardiya otomatik surdurulmez
 - `__reset_counts__` backend yerel aksiyonudur
-- gecis doneminde yerel legacy Node-RED ekranina erisim ihtiyaci olabilir
+- Node-RED ekrani artik kullanilmiyor; tek operator arayuzu `mes_web`
 
 ## Bakim ve Dikkat Noktalari
 

@@ -153,21 +153,16 @@ Hurda kurali:
 
 ## Kurulum
 
-En rahat yol:
+Bagimliliklar repo kokunden, baslaticinin kullandigi Python ortamina kurulur:
 
 ```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-Baslaticilar\MES Web.cmd
+.venv\Scripts\python.exe -m pip install -r mes_web\requirements.txt
 ```
 
-Manuel calistirma:
+Calistirma tek baslaticiyla yapilir (repo kokunden); `python -m mes_web`'i elle baslatmayin:
 
 ```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-python -m pip install -r mes_web\requirements.txt
-$env:MES_WEB_HOST = "0.0.0.0"
-$env:MES_WEB_PORT = "8080"
-python -m mes_web
+Baslaticilar\MES Web.cmd
 ```
 
 Varsayilan adresler:
@@ -258,7 +253,10 @@ Windows loglarinda `WinError 121`:
 
 ## Test
 
+Repo kokunden:
+
 ```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-python -m unittest discover -s tests -p "test_mes_web_*.py"
+.venv\Scripts\python.exe -m unittest discover -s tests
 ```
+
+Desen (`-p "test_mes_web_*.py"`) vermeyin; desenli komut `test_masterdata_validator`, `test_raspberry_*` ve `test_workbook_schema_validator` dosyalarini atlar.

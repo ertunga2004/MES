@@ -4,30 +4,19 @@ Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk ve workbook
 
 ## Bugunku Sistem Ozeti
 
-- fiziksel karar ve hareket otoritesi `mega.cpp`
-- seri <-> MQTT bridge `esp32.cpp`
+- fiziksel karar ve hareket otoritesi `CPP/mega.cpp`
+- seri <-> MQTT bridge `CPP/esp32.cpp`
 - dashboard, operator kiosk, teknisyen kiosk, OEE runtime ve workbook yazimi `mes_web/`
-- vision observer `raspberry/` altinda pasif capraz kontrol
-- `picktolight/` ayri bir modul olarak yasiyor
+- `raspberry/` vision observer kodu repoda durur; kamera su an kullanilmiyor
+- `picktolight/` ve `Giyotin_kontrol/` ayri moduller olarak yasiyor
 - birincil kalici veri siniri CSV degil, tarihli workbook + runtime state
 
-## Hizli Baslangic
+## Calistirma
 
-Launcher ile:
+MES tek baslaticiyla acilir. Repo kokunden:
 
 ```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
 Baslaticilar\MES Web.cmd
-```
-
-Manuel:
-
-```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-python -m pip install -r mes_web\requirements.txt
-$env:MES_WEB_HOST = "0.0.0.0"
-$env:MES_WEB_PORT = "8080"
-python -m mes_web
 ```
 
 Ana adresler:
@@ -37,7 +26,17 @@ Ana adresler:
 - teknisyen ekrani: `http://127.0.0.1:8080/technician/tech-1`
 - ayni agdaki cihazdan: `http://<PC_IP>:8080/kiosk/kiosk-test-1`
 
-`Baslaticilar\MES Web.cmd`, server hazir oldugunda dashboard, kiosk ve teknisyen ekranlarini varsayilan tarayicida otomatik acar; linkler CMD ekraninda da yazilir.
+`Baslaticilar\MES Web.cmd`, server hazir oldugunda dashboard, kiosk ve teknisyen ekranlarini varsayilan tarayicida otomatik acar; linkler CMD ekraninda da yazilir. Ayrinti: [Baslaticilar/README.md](Baslaticilar/README.md).
+
+## Test
+
+Repo kokunden:
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
+Beklenen: `Ran N tests ... OK`. Desen (`-p`) vermeyin; desenli komut test dosyalarinin bir kismini atlar.
 
 ## Onemli Operasyon Notlari
 
@@ -49,62 +48,21 @@ Ana adresler:
 - hurda urun depoya dusmez
 - `Broker Offline` goruluyorsa once launcher'in kullandigi Python ortaminda `paho-mqtt` kurulu mu kontrol edilmelidir
 - MQTT client id varsayilan olarak benzersiz uretilir; ayni id ile iki MES Web acilmasi broker baglantisini titretir
+- repo kokunde `MES_Konveyor_Veritabani_Sablonu_v2.xlsx` varsa uygulama onu ana sablondan once secer (`mes_web/config.py`); bu dosya git disidir, bilmeden birakmayin
 
-## MES Network Control v3.5
+## Ag Ayari
 
-Admin PowerShell oturumunda once sadece rapor alin:
-
-    Set-ExecutionPolicy Bypass -Scope Process -Force
-    .\MES_Network_Control.ps1 -Mode Report
-
-Ilk fazda sadece MES Web 8080 erisimi icin uygulanir:
-
-    .\MES_Network_Control.ps1 -Mode Apply -Scope MesOnly
-
-Geri alma sadece ilgili backup JSON ile yapilir:
-
-    .\MES_Network_Control.ps1 -Mode Rollback -BackupPath ".\network_backups\network-backup-YYYYMMDD-HHMMSS.json"
-
-Ilk fazda `MesAndSunshine`, `MqttBroker` ve `DisableBroadRules` kullanilmaz.
+Atolye agi icin elle ag ayari scriptleri `Baslaticilar/Ethernet mod/` altindadir: `MES_Modu.cmd` (atolye agi), `Ev_Modu.cmd` (geri donus). Ikisi de yonetici izni ister.
 
 ## Dokuman Haritasi
 
-- [Genel Mimari](README/architecture.md)
-- [Veri Modeli](README/data-model.md)
-- [MQTT Topicleri](README/mqtt-topics.md)
-- [Tablet ve Teknisyen Kiosk Durumu](README/tablet_plan.md)
+- [Dokuman haritasi](docs/README.md)
+- [Sistem akisi](docs/SYSTEM_FLOW.md)
+- [Genel Mimari](docs/architecture.md)
+- [Veri Modeli](docs/data-model.md)
+- [MQTT Topicleri](docs/mqtt-topics.md)
+- [Tablet ve Teknisyen Kiosk Durumu](docs/tablet_plan.md)
 - [MES Web](mes_web/README.md)
 - [Baslaticilar](Baslaticilar/README.md)
-- [AI Guide](README/AI_GUIDE.md)
-
-## Temiz Transfer Notu
-
-### Proje adi
-MES
-
-### Ne ise yarar
-Mini konveyor MES, kiosk, OEE ve kontrol yazilimlari.
-
-### Teknoloji
-Python FastAPI + PlatformIO/Arduino
-
-### Kurulum
-
-``powershell
-cd mes_web
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
-``
-
-### Calistirma
-
-``powershell
-cd mes_web; python -m mes_web
-``
-
-### Eksik / kontrol edilecek noktalar
-- logs ve export dosyalari kopyalanmaz.
-- Excel/CSV/DB/JSONL dosyalari manuel kontrol gerektirir.
-- Bagimlilik durumu: Giyotin_kontrol\platformio.ini, Giyotin_kontrol\pc_app\requirements.txt, mes_web\requirements.txt, picktolight\requirements.txt, picktolight\esp32\picktolight_nokia5110\platformio.ini, raspberry\requirements.txt
-
+- [AI Guide](docs/AI_GUIDE.md)
+- Yapay zeka ajanlari icin proje kurallari: [AGENTS.md](AGENTS.md)

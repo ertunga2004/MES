@@ -53,7 +53,7 @@ Yardimci legacy referanslar:
 
 ## FERP Uretim / Is Emri JSON Siniri
 
-`C:\Users\acer\Downloads\GÜNCEL ERP 1.xlsx` dosyasinda is emri alanlari `ÜRETİM YÖNETİMİ` sheet'i altinda geciyor. MES tarafinda import icin canonical JSON anahtarlari korunur; FERP'ten gelen `lbl...` kodlari ayni alanlarin alias'i olarak kabul edilir.
+FERP'ten alinan `GÜNCEL ERP 1.xlsx` dosyasinda (kaynak dosya repoda yok) is emri alanlari `ÜRETİM YÖNETİMİ` sheet'i altinda geciyor. MES tarafinda import icin canonical JSON anahtarlari korunur; FERP'ten gelen `lbl...` kodlari ayni alanlarin alias'i olarak kabul edilir.
 
 Ilgili FERP bloklari:
 

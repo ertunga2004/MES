@@ -1,6 +1,6 @@
 # AI Guide
 
-Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex veya benzeri araclara daha dogru baglam vermesini saglar. Amac, AI'nin eski CSV merkezli varsayimlara veya sadece Node-RED tabanli bir zihniyete kaymasini engellemektir.
+Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex, Claude veya benzeri araclara daha dogru baglam vermesini saglar. Amac, AI'nin eski CSV merkezli varsayimlara kaymasini engellemektir. Ajanlarin uymasi gereken kurallar (tek baslatici, kilitli dosyalar, test komutu) repo kokundeki [AGENTS.md](../AGENTS.md) dosyasindadir.
 
 ## Repo Icin Kisa Baglam
 
@@ -8,7 +8,7 @@ Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex veya benzeri arac
 - fiziksel kontrol otoritesi `mega.cpp` tarafindadir
 - MQTT bridge `esp32.cpp` tarafindadir
 - workbook ve OEE runtime backend tarafinda uretilir
-- Node-RED repo disi yerel arsiv olarak dusunulmelidir; yeni ana gelistirme hedefi degildir
+- Node-RED kullanilmiyor ve bu repoda yok
 
 ## AI'ye Verilmesi Gereken Temel Gercekler
 
@@ -34,20 +34,15 @@ Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex veya benzeri arac
 - vision verisi yardimci ve pasif katman olarak ele alinmalidir
 - workbook sheet yapisi entegrasyon siniri oldugu icin keyfi degistirilmemelidir
 
-## NotebookLM Kullanim Kurali
+## Kaynak Onceligi
 
-- NotebookLM kullanilacaksa once `docs/notebooklm/NOTEBOOK_INDEX.md` okunmalidir
-- sorunun turune gore ilgili defter secilmelidir: `MES Core / Mimari`, `FERP / Veri Entegrasyonu` veya `MES Literatur ve Tez`
-- NotebookLM proje hafizasi, kaynakli dokuman sentezi ve literatur baglami icin kullanilir; repo dosyalari yerine gecmez
 - kod degisikligi, test veya runtime davranisi icin nihai kaynak repo dosyalari ve testlerdir
-- NotebookLM cevabi kod kararina dayanak yapilacaksa ilgili kaynak dosya repoda ayrica okunmalidir
-- deftere eklenen kaynak dosyalar proje klasorunden kaldirilmamalidir; repo source of truth olarak kalir
+- harici not veya ozet (NotebookLM, sohbet gecmisi vb.) kod kararina dayanak yapilacaksa ilgili kaynak dosya repoda ayrica okunmalidir
 
 ## AI'nin Yapmamasi Gerekenler
 
 - MQTT root'unu degistirmek
 - Mega tarafina keyfi yeni komut eklemek
-- yerel Node-RED arsivini yeni ana ekran gibi ele almak
 - workbook'u gecici bir CSV turevi gibi yorumlamak
 - OEE hesabini aktif vardiya disinda baslatmak
 
@@ -57,11 +52,9 @@ Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex veya benzeri arac
 - "`mes_web` icinde teknisyen cagri akisini genislet, mevcut kiosk snapshot kontratini bozma."
 - "Workbook sheet yapisini koruyarak yeni alanlari projector tarafinda doldur."
 - "OEE hesabini `PICKPLACE_DONE`, maintenance ve fault olaylarina gore backend tarafinda guncelle."
-- "Yerel Node-RED arsivini sadece parity referansi olarak kullan."
 
 ## Yanlis Prompt Ornekleri
 
-- "Node-RED yeni ana ekran olsun."
 - "CSV uretelim, sonra belki Excel'e doneriz."
 - "Vision karari Mega kararinin yerini alsin."
 - "Vardiya acik olmasa da OEE sayimi baslasin."
@@ -70,9 +63,10 @@ Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex veya benzeri arac
 
 Bir AI aracina repo baglami verilirken su belgeler once okunmalidir:
 
-1. [README.md](README.md)
-2. [architecture.md](architecture.md)
-3. [data-model.md](data-model.md)
-4. [notebooklm/NOTEBOOK_INDEX.md](notebooklm/NOTEBOOK_INDEX.md)
-5. [mes_web/README.md](../mes_web/README.md)
-6. [mqtt-topics.md](mqtt-topics.md)
+1. [AGENTS.md](../AGENTS.md) (repo kokundeki proje kurallari)
+2. [README.md](../README.md) (repo kokundeki genel bakis)
+3. [architecture.md](architecture.md)
+4. [data-model.md](data-model.md)
+5. [SYSTEM_FLOW.md](SYSTEM_FLOW.md)
+6. [mes_web/README.md](../mes_web/README.md)
+7. [mqtt-topics.md](mqtt-topics.md)

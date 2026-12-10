@@ -1,15 +1,6 @@
-# MES
+# MES Dokuman Haritasi
 
-Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk, teknisyen cagri ekrani ve workbook tabanli audit akisini ayni kod tabaninda toplar. Ana aktif gelistirme ekseni `mes_web/` altindaki FastAPI + WebSocket + Excel runtime yapisidir.
-
-## Bugunku Durum
-
-- fiziksel karar ve hareket otoritesi `mega.cpp`
-- seri <-> MQTT bridge `esp32.cpp`
-- dashboard, operator kiosk, teknisyen kiosk, OEE runtime ve workbook yazimi `mes_web/`
-- vision observer `raspberry/` altinda pasif gozlemci
-- pick-to-light `picktolight/` altinda ayri modul
-- birincil kalici veri siniri CSV degil, tarihli workbook ve runtime state dosyalaridir
+Bu klasor projenin belgelerini tutar. Kurulum, calistirma ve test icin repo kokundeki [README.md](../README.md) dosyasina bakin.
 
 ## Su Anda Sistem Nasil Calisiyor
 
@@ -20,34 +11,6 @@ Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk, teknisyen 
 5. `mes_web` ayni olaylardan workbook'a kayit yazar.
 6. OEE runtime `logs/oee_runtime_state.json` icinde tutulur ve backend tarafinda hesaplanir.
 7. Dahili sure alanlari milisaniye birincil olacak sekilde tutulur.
-
-## Hizli Baslangic
-
-Launcher ile:
-
-```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-Baslaticilar\MES Web.cmd
-```
-
-Manuel:
-
-```powershell
-cd C:\Users\acer\Documents\.CODE\codex\MES
-python -m pip install -r mes_web\requirements.txt
-$env:MES_WEB_HOST = "0.0.0.0"
-$env:MES_WEB_PORT = "8080"
-python -m mes_web
-```
-
-Adresler:
-
-- dashboard: `http://127.0.0.1:8080`
-- kiosk ornegi: `http://127.0.0.1:8080/kiosk/kiosk-test-1`
-- teknisyen ekrani: `http://127.0.0.1:8080/technician/tech-1`
-- ayni agdaki cihazdan: `http://<PC_IP>:8080/kiosk/kiosk-test-1`
-
-`Baslaticilar\MES Web.cmd`, server hazir oldugunda dashboard, kiosk ve teknisyen ekranlarini varsayilan tarayicida otomatik acar; linkler CMD ekraninda da yazilir.
 
 ## Operasyonel Notlar
 
@@ -63,12 +26,44 @@ Adresler:
 
 ## Dokuman Haritasi
 
+Sistem:
+
+- [Sistem Akisi](SYSTEM_FLOW.md)
 - [Genel Mimari](architecture.md)
 - [Veri Modeli](data-model.md)
+- [Workbook Semasi](workbook-schema.md)
 - [MQTT Topicleri](mqtt-topics.md)
+- [Donanim](hardware.md)
 - [Tablet ve Teknisyen Kiosk Durumu](tablet_plan.md)
+- [Saha Test Plani](field-test-plan.md)
+- [Yol Haritasi](roadmap.md)
+
+FERP:
+
+- [FERP Entegrasyonu](FERP_INTEGRATION.md)
+- [FERP JSON Kontrati](FERP_JSON_CONTRACT.md)
+- `FERP_XLS/`: FERP sablonlari. Bu klasor belge degil, calisma zamani bagimliligidir; yolu degistirilmez.
+
+Moduller:
+
 - [MES Web](../mes_web/README.md)
 - [Baslaticilar](../Baslaticilar/README.md)
 - [Raspberry](../raspberry/README.md)
 - [Pick To Light](../picktolight/README.md)
+
+Yapay zeka:
+
 - [AI Guide](AI_GUIDE.md)
+- [Proje kurallari (AGENTS.md)](../AGENTS.md)
+
+Referans ve arsiv:
+
+- [referans/](referans/): ileride SQL'e gecis icin hazirlanmis veri sozlugu ve tasarim belgeleri. Bugunku calisan sistemi tarif etmez; SQL karari verilmedi.
+  - [workbook-data-dictionary.md](referans/workbook-data-dictionary.md)
+  - [workbook-field-inventory.md](referans/workbook-field-inventory.md)
+  - [workbook-needs-review-fields.md](referans/workbook-needs-review-fields.md)
+  - [workbook-schema-validator-requirements.md](referans/workbook-schema-validator-requirements.md)
+  - [masterdata-design.md](referans/masterdata-design.md)
+  - [masterdata-field-dictionary.md](referans/masterdata-field-dictionary.md)
+  - [canonical-work-order-model.md](referans/canonical-work-order-model.md)
+- [arsiv/](arsiv/): tarihi gecmis notlar ([TODO-2026-04.md](arsiv/TODO-2026-04.md)).

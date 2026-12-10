@@ -2,7 +2,9 @@
 
 ## Mevcut Faz
 
-Proje, Node-RED'den kademeli ayrisma fazindadir. Yeni calisan katman `mes_web/` altinda bulunur. Fiziksel hat, MQTT bridge ve legacy akislar yerel arsivde korunurken yeni web ekran, operator kiosk, teknisyen kiosk, OEE runtime ve workbook kaydi paralel olarak olgunlastirilmaktadir.
+Node-RED'den ayrisma tamamlandi; calisan tek katman `mes_web/` altindadir (web ekran, operator kiosk, teknisyen kiosk, OEE runtime, workbook kaydi). Excel workbook kalici kayit olarak kalir; SQL'e gecis karari verilmedi.
+
+Bu `main` dali temiz tabandir. Yeni gelistirme (ERPNext entegrasyonu, istasyonlar, simulasyon/dijital ikiz) `atolye-mes-v2` dalinda yapilir.
 
 ## Tamamlanan Ana Isler
 
@@ -40,8 +42,6 @@ Proje, Node-RED'den kademeli ayrisma fazindadir. Yeni calisan katman `mes_web/` 
 
 ## Uzun Vade
 
-- yerel Node-RED operator ekranini emekli etmek
-- Node-RED bagimliligini sadece arastirma / arsiv seviyesine dusurmek
 - workbook yanina kurumsal veritabani veya resmi raporlama katmani eklemek
 - FERP ile cift yonlu is emri ve geri bildirim entegrasyonuna gecmek
 

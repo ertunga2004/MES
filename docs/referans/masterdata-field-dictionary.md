@@ -18,10 +18,10 @@ Temel kararlar:
 
 Dokuman kaynaklari:
 
-- `docs/masterdata-design.md`
+- `docs/referans/masterdata-design.md`
 - `docs/data-dictionary-plan.md`
 - `docs/workbook-schema.md`
-- `docs/workbook-data-dictionary.md`
+- `docs/referans/workbook-data-dictionary.md`
 - `docs/database-plan.md`
 
 Kod kaynaklari:

@@ -38,8 +38,8 @@ Validator ilk fazda asagidakileri yapmamalidir:
 | Kaynak | Sozlesme rolu | Kural |
 |---|---|---|
 | `docs/workbook-schema.md` | Sheet rolleri ve workbook kaynak otoritesi | Workbook audit/projection/backfill/replay kaynagidir |
-| `docs/workbook-field-inventory.md` | Fiili sheet/kolon envanteri | Kolon adlari degistirilmeden envanterlenir |
-| `docs/workbook-data-dictionary.md` | Alan seviyesinde veri sozlugu | Projection, audit, snapshot ve raw archive ayrimi korunur |
+| `docs/referans/workbook-field-inventory.md` | Fiili sheet/kolon envanteri | Kolon adlari degistirilmeden envanterlenir |
+| `docs/referans/workbook-data-dictionary.md` | Alan seviyesinde veri sozlugu | Projection, audit, snapshot ve raw archive ayrimi korunur |
 | `docs/database-logical-schema-blueprint.md` | Logical DB mapping | Workbook DB source-of-truth degildir |
 | `docs/implementation-readiness-checklist.md` | Ilk guvenli uygulama adaylari | Workbook schema validator birinci oncelikli adaydir |
 | `mes_web/excel_runtime.py` | Runtime sheet/kolon kontrati | `SHEET_COLUMNS` ve kolon sabitleri beklenen kolon kaynagidir |

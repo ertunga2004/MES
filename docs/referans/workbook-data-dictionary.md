@@ -20,11 +20,11 @@ Temel karar:
 Dokuman kaynaklari:
 
 - `docs/workbook-schema.md`
-- `docs/masterdata-design.md`
+- `docs/referans/masterdata-design.md`
 - `docs/database-plan.md`
 - `docs/data-dictionary-plan.md`
-- `docs/workbook-field-inventory.md`
-- `docs/workbook-needs-review-fields.md`
+- `docs/referans/workbook-field-inventory.md`
+- `docs/referans/workbook-needs-review-fields.md`
 
 Kod ve test kaynaklari:
 
@@ -51,7 +51,7 @@ Kapsam:
 
 Kapsam disi:
 
-- `0_Tanimlamalar` masterdata tasarimi; bunun ayrimi `docs/masterdata-design.md` icindedir.
+- `0_Tanimlamalar` masterdata tasarimi; bunun ayrimi `docs/referans/masterdata-design.md` icindedir.
 - SQL DDL ve migration uygulamasi.
 - Excel sablon kolonlarini degistirme onerisi.
 - Python runtime davranisini degistirme.
@@ -558,7 +558,7 @@ Kural:
 
 ## 17. Uygulanacak Sonraki 5 Is
 
-1. Bu veri sozlugunu `docs/workbook-field-inventory.md` ile capraz kontrol ederek her sheet icin kolon sayisi uyumunu dogrula.
+1. Bu veri sozlugunu `docs/referans/workbook-field-inventory.md` ile capraz kontrol ederek her sheet icin kolon sayisi uyumunu dogrula.
 2. `score_nearest`, `vote_cal`, `tot_cal`, `search_hint_*`, `core_str_*` ve `med_obj` alanlari icin sensor firmware payload kontratini netlestir.
 3. Lookup/enum adaylari icin `colors`, `sources`, `event_types`, `decision_sources`, `work_order_statuses`, `quality_codes` ve `production_finalization_reasons` sozluklerini dokumante et.
 4. Backfill validasyon planinda required, conditional, lookup ve timestamp kontrollerini ayri seviyeler olarak tanimla.

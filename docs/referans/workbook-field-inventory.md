@@ -554,6 +554,6 @@ Bu alanlar muhtemelen sensor karar algoritmasi, OEE snapshot etiketi veya finali
 
 1. Bu envanterdeki tum kolonlar icin `docs/data-dictionary-plan.md` formatindaki 15 kolonlu veri sozlugu tablosunu doldur.
 2. `needs_review` alanlari icin parser, projector ve test davranislarindan is anlami cikar.
-3. Lookup/enum adaylarini `docs/masterdata-design.md` icindeki lookup tablolarla eslestir.
+3. Lookup/enum adaylarini `docs/referans/masterdata-design.md` icindeki lookup tablolarla eslestir.
 4. Backfill adaylarini append, upsert, snapshot ve raw archive olarak ayirip okuma sirasi tanimla.
 5. Workbook kolon sozlesmesi icin geriye uyumluluk kurali ekle: kolon adlari keyfi degistirilmez, yeni kolon eklenirse mevcut anlam bozulmaz.

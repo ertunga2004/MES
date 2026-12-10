@@ -1,5 +1,7 @@
 # Workbook Schema
 
+> Not (2026-12): Bu belgede gecen "SQL" ve "SQL master tables" ifadeleri gelecek secenektir; SQL'e gecis karari verilmedi ve simdilik kapsam disidir. Bkz. bolum 11.
+
 ## 1. Amac
 
 Bu dokuman, gunluk MES workbook'un sistem icindeki rolunu netlestirir. Workbook, canli sistemin transactional database kaynagi degildir. Workbook; audit, projection, raporlama, debug ve ileride backfill/replay icin kullanilabilecek dosya tabanli kayit ciktisidir.
@@ -175,6 +177,8 @@ Dogru kullanim:
 
 ## 11. Ileride SQL'e Geciste Sheet -> Tablo Karsiliklari
 
+> Not (2026-12): SQL'e gecis karari verilmedi; bu bolum gelecek secenek olarak duruyor, simdilik kapsam disidir. Excel workbook kalici kayittir; ileride SQLite gibi bir gecis tek bir kayit katmaninin arkasinda yapilir. Ilgili tasarim belgeleri `docs/referans/` altindadir.
+
 | Sheet | Onerilen SQL karsiligi | Tasima tipi |
 | --- | --- | --- |
 | `0_Tanimlamalar` | `operators`, `stations`, `fault_types`, `maintenance_steps`, `products`, `operation_definitions` | Masterdata migration |
@@ -198,7 +202,9 @@ SQL gecisinde temel kural:
 
 ## Uygulanacak Sonraki 5 Is
 
-1. `0_Tanimlamalar` icindeki bloklari ayri masterdata alanlarina bolen `docs/masterdata-design.md` dokumanini hazirla.
+> Not (2026-12): Bu liste SQL hazirlik donemine aittir. 1. madde `docs/referans/masterdata-design.md` olarak yazildi; `docs/database-plan.md` repoda yok.
+
+1. `0_Tanimlamalar` icindeki bloklari ayri masterdata alanlarina bolen `docs/referans/masterdata-design.md` dokumanini hazirla.
 2. Canonical is emri modeli ile `7_Is_Emirleri` projection'ini ayiran `docs/database-plan.md` taslagini hazirla.
 3. Her workbook sheet'i icin kolon sozlesmesini ve geriye uyumluluk kuralini tablo halinde genislet.
 4. Backfill/replay icin hangi sheet'in hangi sira ile okunacagini ve hangi sheet'lerin yalniz dogrulama icin kullanilacagini tanimla.

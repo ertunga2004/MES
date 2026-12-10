@@ -26,7 +26,7 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 80
 8080 doluysa ikinci sunucu acma; kullaniciya sor. Isin bitince yalniz kendi actigin sureci kapat.
 
 ## Test
-- Uyari: test paketi bugun gercek `logs/oee_runtime_state.json`'u yeniden yaziyor ([docs/BILINEN-SORUNLAR.md](docs/BILINEN-SORUNLAR.md) S1). Duzelene kadar testten once bu dosyayi `logs/yedek/` altina kopyala, testten sonra geri yukle.
+- `atolye-mes-v2`: testler gercek `logs/`'a yazmaz (T0, `tests/ortam_izolasyonu.py`; [docs/BILINEN-SORUNLAR.md](docs/BILINEN-SORUNLAR.md) S1). `mes_web` kullanan her yeni `tests/test_*.py` ilk satirlarda `import ortam_izolasyonu` tasir; `tests/test_ortam_izolasyonu.py` denetler. Aralikli Windows kirmizisi icin S20.
 - Windows: `.venv\Scripts\python.exe -m unittest discover -s tests`
 - macOS: `.venv/bin/python -m unittest discover -s tests`
 - Beklenen: `Ran N tests ... OK`. N hicbir degisiklikte azalmaz. Kirmizi birakma: duzelt ya da geri al.

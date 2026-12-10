@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ortam_izolasyonu  # noqa: F401  T0: mes_web iceri aktarimindan once; testler gercek logs/ klasorune yazmaz
+
 import asyncio
 import os
 import tempfile

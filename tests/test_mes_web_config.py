@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ortam_izolasyonu  # noqa: F401  T0: mes_web iceri aktarimindan once; testler gercek logs/ klasorune yazmaz
+
 import os
 import re
 import unittest
@@ -35,7 +37,10 @@ class AppConfigTests(unittest.TestCase):
 
     def test_default_excel_workbook_path_targets_logs_directory_with_dated_name(self) -> None:
         config = AppConfig()
-        path = config.excel_workbook_path
+        # T0: ortam_izolasyonu bu yolu gecici klasore yonlendirir; varsayilani gormek icin kaldir.
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MES_WEB_EXCEL_WORKBOOK_PATH", None)
+            path = config.excel_workbook_path
 
         self.assertEqual(path.parent.name, "logs")
         self.assertRegex(path.name, r"^MES_Konveyor_Veritabani_\d{2}-\d{2}-\d{4}\.xlsx$")

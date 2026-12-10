@@ -9,7 +9,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 
 | No | Sorun | Onem |
 |---|---|---|
-| S1 | Testler gercek `logs/oee_runtime_state.json`'u yeniden yaziyor | Yuksek |
+| S1 | Testler gercek `logs/oee_runtime_state.json`'u yeniden yaziyordu | atolye-mes-v2'de duzeltildi (2026-12-11, T0) |
 | S2 | Varsayilan broker herkese acik, varsayilan komut kipi `full_live` | Yuksek |
 | S3 | `demo` kipi gercek `logs/` klasorune yaziyordu | Duzeltildi (2026-12-11) |
 | S4 | "Ariza Bildir" izin kontrolu olmadan `stop` yayinliyor | Orta |
@@ -28,14 +28,15 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S17 | Giris/yetki yok | Bilgi |
 | S18 | Kokteki `_v2` sablonu sessizce oncelik alir | Dusuk |
 | S19 | Ana veri gunluk dosyadan okunur, sablon degisikligi o gun yansimaz | Dusuk |
+| S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, gun siniri) | Orta (yesil kapiyi bulandirir) |
 
 ## Ayrinti
 
-### S1. Testler gercek durum dosyasini yeniden yaziyor
-- Kanit: `faz0-rapor.md` 7.1 (Atolye, 2026-12-10): repo kopyasinda test oncesi/sonrasi `logs/oee_runtime_state.json` md5'i farkli; fark is emri kuyrugundaki `queuedAt`, `loadedAt`, `lastUpdatedAt` ve `folder` alanlari. Her kosu `logs/ferp_exports/pending/` altina da bir klasor ekliyor. Hangi testin yazdigi bu belge icin belirlenmedi; kok neden adayi `mes_web/app.py:22-26` (modul iceri aktarilinca varsayilan `logs/` yolunu kullanan tekiller olusur).
-- Etki: Gercek vardiya/is emri verisi test sirasinda degisebilir. Icerik kaybi gorulmedi ama dogrulanamadi.
-- Bugun yapilacak: testten **once** `logs/oee_runtime_state.json`'u `logs/yedek/` altina kopyalayin, testten sonra geri koyun.
-- Planlanan cozum: Faz 1'de testler gecici `MES_WEB_OEE_RUNTIME_STATE_PATH` kullanacak.
+### S1. Testler gercek durum dosyasini yeniden yaziyordu (atolye-mes-v2'de duzeltildi)
+- Kanit: `faz0-rapor.md` 7.1 (Atolye, 2026-12-10): repo kopyasinda test oncesi/sonrasi `logs/oee_runtime_state.json` md5'i farkli; fark is emri kuyrugundaki `queuedAt`, `loadedAt`, `lastUpdatedAt` ve `folder` alanlari. Her kosu `logs/ferp_exports/pending/` altina bir klasor, `logs/ferp_exports/examples/ferp_xls_seeded/` altina 4 `.xls` ekliyordu. Kok neden: `mes_web/app.py:22-26` modul iceri aktarilinca varsayilan `logs/` yollariyla tekiller kurar.
+- Duzeltme (2026-12-11, `atolye-mes-v2`, T0; uretim kodu degismedi): `tests/ortam_izolasyonu.py` `mes_web` iceri aktarilmadan once `MES_WEB_OEE_RUNTIME_STATE_PATH`, `MES_WEB_FERP_EXPORT_PENDING_DIR`, `MES_WEB_FERP_EXPORT_EXAMPLES_DIR`, `MES_WEB_EXCEL_WORKBOOK_PATH`'i surec basina bir gecici klasore (`mes-test-*`) yonlendirir; klasor cikista silinir. `mes_web` kullanan her `tests/test_*.py` once `import ortam_izolasyonu` satirini tasir; `tests/test_ortam_izolasyonu.py` bunu ve yollarin gecici kokte oldugunu denetler.
+- Dogrulama: calisma klasorunde nobetci `logs/` ile test oncesi/sonrasi dosya listesi ve md5 ayni; `logs/` yokken test kosusu `logs/` olusturmuyor.
+- Kalan: `python -m unittest tests.test_x` (noktali ad) bicimi calismaz (`ortam_izolasyonu` bulunamaz, gurultulu hata). Tek dosya icin: `python -m unittest discover -s tests -p test_x.py`. `main` dalinda sorun suruyor.
 
 ### S2. Herkese acik broker ve `full_live` varsayilani
 - Kanit: `mes_web/config.py:53` (`broker.emqx.io`), `:58-60` (`full_live`, yayin ve elle komut acik); `CPP/esp32.cpp:13`. Kipsiz `MES Web.cmd` yalniz host/port ayarlar, bu varsayilanlarla acilir (`Baslaticilar/ps1/Start-MesApp.ps1:161-164`). Elle komut her metni gecirir (`mes_web/app.py:1911`, `:1936`); Mega'nin `smove N` komutunun ust siniri yok (`CPP/mega.cpp:2452-2472`).
@@ -126,3 +127,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 ### S19. Ana veri gunluk dosyadan okunur
 - Kanit: `mes_web/masterdata.py:341-348` once bugunku Excel'i, yoksa sablonu okur.
 - Etki: Operator veya ariza nedeni listesini sablonda degistirmek, o gunun dosyasi zaten olustuysa o gun yansimaz (cikarim). Ertesi gun yeni dosya sablondan kopyalaninca yansir.
+
+### S20. Windows'ta aralikli test hatasi
+- Kanit: `v1-temiz-taban` (degismemis) uzerinde 8 kosudan 3'u kirmizi (2026-12-11, Atolye). Hatalar: `tempfile.TemporaryDirectory` cikisinda `OSError: [WinError 145]` (klasor bos degil) `test_mes_web_oee_state` icinde degisen testlerde; bir kez `test_mes_web_kiosk_app` `test_technician_ack_and_resolve_closes_fault_and_updates_history` `resolved_today_count 0 != 1` (yerel saat 01:44, UTC bir onceki gun). Ayni test tekrar kosunca yesil.
+- Etki: R3 yesil kapi rastgele kirmizi gorebilir; ogrenci kendi degisikligini suclayabilir.
+- Gecici kural: kirmizi gorulurse ayni komutu bir kez daha kos; hata yalniz bu iki turdense ve ikinci kosu yesilse kayit dusulur. Kok neden (arka planda dosya yazan is parcacigi ya da virus tarayicisi kilidi; UTC/yerel gun siniri) arastirilmadi.

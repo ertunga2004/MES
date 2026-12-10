@@ -2,6 +2,8 @@
 setlocal
 pushd "%~dp0" || exit /b 1
 if exist "..\local_erp_mes.py" (
+    rem Use ERP/.env or the default port for the paired Windows launcher.
+    set "ERP_PORT="
     if exist ".venv\Scripts\python.exe" (
         ".venv\Scripts\python.exe" "..\local_erp_mes.py"
     ) else (

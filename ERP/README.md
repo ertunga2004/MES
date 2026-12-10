@@ -8,6 +8,8 @@ Bir bilgisayarda sunucu olarak çalışan, aynı ağdaki diğer bilgisayarlardan
 2. Windows’ta `ERP/start.cmd`, macOS’ta depo kökündeki `start-erp-mes.command` dosyasını açın. İlk çalıştırma iki uygulamanın Python paketlerini kurar.
 3. ERP hazır olduğunda tarayıcı açılır. MES paket kurulumu ve başlangıcı arka planda devam eder. Başlatıcı `ERP–MES: HTTP` yazdığında ERP’den MES’e emir gönderebilirsiniz. Varsayılan adresler ERP için `http://127.0.0.1:8000`, MES için `http://127.0.0.1:18780` olur. Uygulamaları durdurmak için başlatıcı penceresinde Ctrl+C kullanın.
 
+Windows’ta `ERP/start.cmd`, ERP portunu `ERP/.env` dosyasındaki `ERP_PORT` değerinden alır. Bu ayar yoksa `8000` kullanılır.
+
 Başlatıcı ERP’yi HTTP modunda açar, iki uygulamaya ortak pilot kataloğunu verir ve eksik anahtarları makineye özel olarak `.local/erp-mes-secrets.json` dosyasında oluşturur. Mevcut `ERP/.env` dosyasındaki katalog yolu, anahtarlar ve veri klasörü kullanılabilir. Windows’un varsayılan `ERPProduction` klasöründe mevcut bir veritabanı varsa o dosya kullanılır. Yeni kurulumun çalışma verisi `.local/erp-data` altında oluşturulur.
 
 Bu başlatıcı ERP ve MES’i loopback üzerinden açar ve MES cihaz haberleşmesini kapalı tutar. Çalışan ERP bulunursa mevcut sayfa açılır. Yeni bağlantı ayarlarının yüklenmesi için mevcut süreçleri kapatıp başlatıcıyı yeniden açın. MES başlangıcında sorun olursa ERP sayfası açık kalır ve hata başlatıcı penceresinde görünür. Simülasyonda daha önce onaylanan bir emir için gerçek MES’e gönderilecek yeni bir emir planlayın. ERP’yi tek başına veya simülatörle açmak için Windows’ta `ERP/start.ps1 -OpenBrowser` kullanın.

@@ -22,3 +22,17 @@ Node-red/
 *.bak.xlsx
 network_reports/
 network_backups/
+
+# Local environments, editors and tool state
+.venv/
+.vscode/
+.idea/
+.pytest_cache/
+.claude/
+.pio/
+
+# Secrets (never commit)
+.env
+.env.*
+*.dpapi
+secrets.h

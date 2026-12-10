@@ -878,7 +878,8 @@ def _build_technician_snapshot(module_id: str, device_id: str, technician_name: 
         if not request_id:
             continue
         event_at = _request_event_at(raw_row) or _sort_floor_datetime()
-        if request_id not in latest_by_id or event_at >= latest_rank[request_id]:
+        # Esitlikte ilk gorulen kazanir: once guncel satir (requestsByKey), sonra en yeni gecmis (S21).
+        if request_id not in latest_by_id or event_at > latest_rank[request_id]:
             latest_by_id[request_id] = raw_row
             latest_rank[request_id] = event_at
     active_fault = state.get("activeFault") if isinstance(state.get("activeFault"), dict) else None

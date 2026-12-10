@@ -28,7 +28,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S17 | Giris/yetki yok | Bilgi |
 | S18 | Kokteki `_v2` sablonu sessizce oncelik alir | Dusuk |
 | S19 | Ana veri gunluk dosyadan okunur, sablon degisikligi o gun yansimaz | Dusuk |
-| S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, ayni milisaniye) | Dusuk (testlerde duzeltildi, uretim kodu sorunu acik) |
+| S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, ayni milisaniye) | Dusuk (testlerde duzeltildi) |
+| S21 | Teknisyen ekrani: ayni milisaniyede onay + cozum istegi "onaylandi" gosteriyordu | Dusuk (`atolye-mes-v2`'de duzeltildi; `main`'de de var) |
 
 ## Ayrinti
 
@@ -135,4 +136,10 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
   - `WinError 145`: testlerdeki butun `tempfile.TemporaryDirectory()` cagrilari `TemporaryDirectory(ignore_cleanup_errors=True)` oldu. Silinemeyen klasor `%TEMP%` altinda kalir, test kirmizi olmaz. Klasoru kimin tuttugu (arka plan yazici ya da virus tarayicisi) arastirilmadi.
   - Kiosk testi: kok neden gun siniri degil, **ayni milisaniye**. Ack ve resolve ayni milisaniyeye duserse `acknowledged` gecmis satiri ile `resolved` satiri ayni zaman damgasini tasir; `mes_web/app.py` `_build_technician_snapshot` en son satiri `>=` ile sectigi icin gecmisteki `acknowledged` satiri kazanir ve `resolved_today_count` 0 olur (2026-12-11 01:56'da 4 denemeden 2'si kirmizi, ara cikti ile goruldu). Test artik `_SabitSaat` ile kosar: saat gun ortasinda baslar, her `now()` 1 sn ilerler.
   - Kanit: art arda 8 tam kosu, 8'i de `Ran 237 tests ... OK`.
-- Kalan (uretim kodu, Atolye karari): teknisyen ekraninda ayni milisaniyede onay + cozum yapilirsa istek "onaylandi" gorunur. Gercek kullanimda iki dokunus arasinda milisaniyeden uzun sure gectigi icin olasiligi dusuk. Duzeltme `app.py`'de esitlikte durumu ileri olan satiri secmek olur; yapilmadi.
+- Uretim kodundaki esitlik hatasi ayri madde oldu: S21.
+
+### S21. Teknisyen ekraninda ayni milisaniyede onay + cozum (atolye-mes-v2'de duzeltildi; main'de de var)
+- Kanit: `mes_web/app.py` `_build_technician_snapshot` ayni istegin guncel satirini (`requestsByKey`) ve gecmis satirlarini (`history`, en yeni basta) gezer, en buyuk zaman damgali satiri `>=` ile secerdi. Onay ve cozum ayni milisaniyeye duserse `acknowledged` gecmis satiri `resolved` satiriyla esitlenir ve sonra geldigi icin kazanir. Ekran istegi "onaylandi" gosterir, `resolved_today_count` 0 olur. 2026-12-11'de kiosk testinde 4 denemeden 2'si bu yuzden kirmiziydi (S20).
+- Duzeltme (2026-12-11, `atolye-mes-v2`, K-d): karsilastirma `>` oldu; esitlikte ilk gorulen (guncel satir, sonra en yeni gecmis) kazanir. Tek satir.
+- Regresyon testi: `tests/test_mes_web_kiosk_app.py` `test_technician_ack_and_resolve_in_same_millisecond_shows_resolved` saati dondurur (ack ve resolve ayni zaman damgasi). Duzeltmeden once 3/3 kirmizi, sonra yesil.
+- `main`: ayni kod `main`'de duruyor (`v1-temiz-taban` `app.py` ayni satir); orada duzeltilmedi.

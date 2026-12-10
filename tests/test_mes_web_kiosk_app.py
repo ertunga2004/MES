@@ -82,9 +82,19 @@ class _SabitSaat(datetime):
         return cls.fromtimestamp(yerel.timestamp(), tz)
 
 
-def _sabit_saat():
-    _SabitSaat._adim = 0
-    return [patch(f"mes_web.{modul}.datetime", _SabitSaat) for modul in ("app", "oee_state", "store")]
+def _sabit_saat(saat=None):
+    saat = saat or _SabitSaat
+    saat._adim = 0
+    return [patch(f"mes_web.{modul}.datetime", saat) for modul in ("app", "oee_state", "store")]
+
+
+class _DonukSaat(_SabitSaat):
+    """S21 regresyonu: saat hic ilerlemez; ack ve resolve ayni milisaniyede olur."""
+
+    @classmethod
+    def now(cls, tz=None):  # type: ignore[override]
+        yerel = datetime(2026, 12, 11, 12, 0, 0)
+        return cls.fromtimestamp(yerel.timestamp()) if tz is None else cls.fromtimestamp(yerel.timestamp(), tz)
 
 
 class KioskAppTests(unittest.TestCase):
@@ -246,6 +256,16 @@ class KioskAppTests(unittest.TestCase):
         for saat in _sabit_saat():
             saat.start()
             self.addCleanup(saat.stop)
+        self._ack_and_resolve_closes_fault_and_updates_history()
+
+    def test_technician_ack_and_resolve_in_same_millisecond_shows_resolved(self) -> None:
+        # S21: esit zaman damgasinda guncel satir (requestsByKey) ve en yeni gecmis satiri kazanir.
+        for saat in _sabit_saat(_DonukSaat):
+            saat.start()
+            self.addCleanup(saat.stop)
+        self._ack_and_resolve_closes_fault_and_updates_history()
+
+    def _ack_and_resolve_closes_fault_and_updates_history(self) -> None:
         client, config, manager, store, runtime_service = self._build_client()
         manager.apply_control("shift_start")
         store.refresh_oee_runtime_state(config.module_id, force=True)

@@ -45,7 +45,7 @@ Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari) ve `m
 kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
 Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
 `runtime._erpnext_loop`, `oee_state.edit_stations`, `drop_queued_orders`, `erpnext/kapi.py`.
-Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, ...)` ile yapilir (`close_active_work_order_short`'i
+Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, expected_order_id=, config=)` ile yapilir (`close_active_work_order_short`'i
 dogrudan cagirma: ERPNext bildirimi ve SIM kapisi atlanir).
 Kurallar: Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar (`record_kiosk_event`'i baska dosyada cagirma;
 `tests/test_stations_kayit.py` denetler). Istasyon verisi yalniz `state["stations"]` altinda tutulur.

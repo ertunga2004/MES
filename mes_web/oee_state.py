@@ -4834,20 +4834,34 @@ class OeeRuntimeStateManager:
         }
 
     @_state_locked
-    def close_active_work_order_short(self, reason: str, *, now: datetime | None = None) -> dict[str, Any]:
-        """atolye-v2 B1.5: aktif emri eksik uretimle kapatir (hurda sonrasi). goodQty kalici olur."""
+    def close_active_work_order_short(self, reason: str, *, expected_order_id: str, now: datetime | None = None) -> dict[str, Any]:
+        """atolye-v2 B1.5: aktif emri eksik uretimle kapatir (hurda sonrasi).
+
+        Yalniz aktif emir `expected_order_id` ise kapatir (yaris korumasi). O emir zaten
+        `completed_short` ise durum degismez, "already_closed": True doner (idempotent).
+        Donen `order["goodQty"]` dogrudur; dosyada kalici olan `completedQty`'dir (data-model 2.2).
+        """
         stamp = now or datetime.now().astimezone()
         if stamp.tzinfo is None:
             stamp = stamp.astimezone()
         closed_text = _pseudo_iso_text(stamp)
         cleaned_reason = str(reason or "").strip()
+        expected = str(expected_order_id or "").strip()
         if not cleaned_reason:
             raise ValueError("SHORT_CLOSE_REASON_REQUIRED")
+        if not expected:
+            raise ValueError("EXPECTED_ORDER_ID_REQUIRED")
         state = self.read_state()
         work_orders = _work_orders_state(state)
         active_order_id = str(work_orders.get("activeOrderId") or "").strip()
-        order = _work_order_orders(state).get(active_order_id)
-        if not active_order_id or not isinstance(order, dict) or str(order.get("status") or "") not in {"active", "pending_approval"}:
+        order = _work_order_orders(state).get(expected)
+        if active_order_id != expected:
+            onceki = any(row.get("orderId") == expected and row.get("eventType") == "completed_short"
+                         for row in work_orders["completionLog"] if isinstance(row, dict))
+            if onceki and isinstance(order, dict) and str(order.get("status") or "") == "completed":
+                return {"state": state, "summary": state["lastEventSummary"], "order": order, "already_closed": True}
+            raise ValueError("ACTIVE_ORDER_MISMATCH" if active_order_id else "ACTIVE_WORK_ORDER_NOT_FOUND")
+        if not isinstance(order, dict) or str(order.get("status") or "") not in {"active", "pending_approval"}:
             raise ValueError("ACTIVE_WORK_ORDER_NOT_FOUND")
         order["status"] = "completed"
         order["completedAt"] = closed_text
@@ -4862,7 +4876,7 @@ class OeeRuntimeStateManager:
         )
         _set_summary(state, f"{active_order_id} eksik uretimle kapatildi.", now=stamp)
         self.write_state(state)
-        return {"state": state, "summary": state["lastEventSummary"], "order": order}
+        return {"state": state, "summary": state["lastEventSummary"], "order": order, "already_closed": False}
 
     @_state_locked
     def drop_queued_orders(self, order_ids: Any, *, now: datetime | None = None) -> dict[str, Any]:

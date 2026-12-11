@@ -130,10 +130,12 @@ class ShortCloseTests(unittest.TestCase):
             _feed(manager, ["KIRMIZI", "KIRMIZI", "MAVI"])  # 3 hedef, 2 eslesen, 1 uyusmaz
             self.assertEqual(manager.read_state()["workOrders"]["ordersById"]["WO-RED"]["status"], "active")
             with self.assertRaisesRegex(ValueError, "SHORT_CLOSE_REASON_REQUIRED"):
-                manager.close_active_work_order_short("")
+                manager.close_active_work_order_short("", expected_order_id="WO-RED")
+            with self.assertRaisesRegex(ValueError, "EXPECTED_ORDER_ID_REQUIRED"):
+                manager.close_active_work_order_short("neden", expected_order_id="")
             with self.assertRaisesRegex(ValueError, "WORK_ORDER_PENDING_APPROVAL_NOT_FOUND"):
                 manager.accept_active_work_order()  # main bunu kapatamiyordu (bulgu 2)
-            result = manager.close_active_work_order_short("konveyor hurda 1", now=datetime(2026, 12, 11, 8, 10, 0, tzinfo=TZ))
+            result = manager.close_active_work_order_short("konveyor hurda 1", expected_order_id="WO-RED", now=datetime(2026, 12, 11, 8, 10, 0, tzinfo=TZ))
             self.assertEqual(result["order"]["goodQty"], 2)
             state = manager.read_state()  # dosyadan: kalici mi
             order = state["workOrders"]["ordersById"]["WO-RED"]
@@ -143,8 +145,11 @@ class ShortCloseTests(unittest.TestCase):
             self.assertEqual((order["status"], order["completedQty"], snapshot["goodQty"]), ("completed", 2, 2))
             self.assertEqual(state["workOrders"]["activeOrderId"], "")
             self.assertEqual(state["workOrders"]["completionLog"][0]["eventType"], "completed_short")
+            tekrar = manager.close_active_work_order_short("tekrar", expected_order_id="WO-RED")  # idempotent
+            self.assertTrue(tekrar["already_closed"])
+            self.assertEqual(manager.read_state()["workOrders"]["completionLog"], state["workOrders"]["completionLog"])
             with self.assertRaisesRegex(ValueError, "ACTIVE_WORK_ORDER_NOT_FOUND"):
-                manager.close_active_work_order_short("tekrar")
+                manager.close_active_work_order_short("tekrar", expected_order_id="WO-YOK")
 
     def test_drop_queued_orders_only_removes_queued(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -179,8 +184,10 @@ class KapatKisaTests(unittest.TestCase):
         sink = _Sink()
         config = dataclasses.replace(AppConfig.from_env(), kip=kip)
         with patch.object(hooks, "report", lambda result, cfg: calls.append(result["order"]["orderId"]) or {"status": "queued"}):
-            result = kapi.kapat_kisa(manager, "konveyor hurda 1", config=config, sink=sink)
-        self.assertEqual(sink.order_states, 1)
+            result = kapi.kapat_kisa(manager, "konveyor hurda 1", expected_order_id="WO-RED", config=config, sink=sink)
+            ikinci = kapi.kapat_kisa(manager, "konveyor hurda 1", expected_order_id="WO-RED", config=config, sink=sink)
+        self.assertEqual((ikinci["already_closed"], ikinci["erpnext_report"]), (True, {"status": "already_closed"}))
+        self.assertEqual(sink.order_states, 1)  # tekrar cagri Excel'e ve ERPNext'e ikinci kez gitmez
         return result, calls, manager
 
     def test_gercek_closes_and_reports_once(self) -> None:
@@ -202,7 +209,27 @@ class KapatKisaTests(unittest.TestCase):
             calls: list = []
             with patch.object(hooks, "report", lambda result, cfg: calls.append(1)):
                 with self.assertRaisesRegex(ValueError, "ACTIVE_WORK_ORDER_NOT_FOUND"):
-                    kapi.kapat_kisa(_manager(d), "x", config=AppConfig.from_env())
+                    kapi.kapat_kisa(_manager(d), "x", expected_order_id="WO-RED", config=AppConfig.from_env())
+            self.assertEqual(calls, [])
+
+    def test_race_with_other_active_order_changes_nothing(self) -> None:
+        from mes_web.erpnext import kapi
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            manager = _manager(d, [{**ORDER, "orderId": "WO-A", "quantity": 1}, {**ORDER, "orderId": "WO-B"}])
+            manager.apply_control("shift_start")
+            manager.start_work_order("WO-A", operator_code="OP-1")
+            _feed(manager, ["KIRMIZI"])
+            manager.accept_active_work_order()  # operator A'yi kiosktan onayladi
+            manager.start_work_order("WO-B", operator_code="OP-1")  # ve B'yi baslatti
+            once = manager.read_state()["workOrders"]
+            calls: list = []
+            with patch.object(hooks, "report", lambda result, cfg: calls.append(1)):
+                with self.assertRaisesRegex(ValueError, "ACTIVE_ORDER_MISMATCH"):
+                    kapi.kapat_kisa(manager, "A icin hurda", expected_order_id="WO-A", config=AppConfig.from_env())
+            sonra = manager.read_state()["workOrders"]
+            self.assertEqual((sonra["activeOrderId"], sonra["ordersById"]["WO-B"]["status"]), ("WO-B", "active"))
+            self.assertEqual(sonra["completionLog"], once["completionLog"])
             self.assertEqual(calls, [])
 
 

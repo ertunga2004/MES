@@ -75,7 +75,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 ### S8. Eksik uretimle kapatma yok
 - Kanit: `accept_active_work_order` yalniz `pending_approval` durumunda calisir (`mes_web/oee_state.py:4786-4787`). Bu duruma yalniz kalan adet 0 olunca gecilir (`:2498`).
 - Etki: Bir urun hurdaya ayrilip hedef tutmazsa emir sonsuza dek `active` kalir; S5 yuzunden yeni emir de baslatilamaz. Cikis yolu bugun panelden "rollback" veya "reset".
-- Planlanan cozum: Atolye B1.5'te ~25 satirlik `close_active_work_order_short` (kilitli dosyaya).
+- Cozum (`atolye-mes-v2`, B1.5 + F1.1): `close_active_work_order_short(reason, expected_order_id=)`; ogrenci kodu `erpnext.kapi.kapat_kisa` uzerinden. Yaris korumali ve idempotent. `main`'de sorun suruyor.
 
 ### S9. OEE sayaci yalniz paketlemeden
 - Kanit: [OEE.md](OEE.md) bolum 2.

@@ -333,6 +333,15 @@ Kim: Zehra · HAT · Ön koşul: yok · ~1 sa
 
 ### Durak 2: İstasyon dilimi
 
+**B1.9 PlatformIO ayarları repoya** (Ertunga kararı, 2026-12-11)
+Kim: Zehra · MASA · Ön koşul: B1.6 · ~0,5 sa (B1.6 süresi içinde)
+- Yap: hattın kartlarını derlediğin bilgisayardaki **bütün** `platformio.ini` dosyalarını (konveyör Mega, konveyör ESP32, giyotin Nano, varsa giyotin ESP32) olduğu gibi repoya ekle. `CPP/` kilitli olduğu için konveyör ayarları yeni `donanim/konveyor-mega/platformio.ini` ve `donanim/konveyor-esp32/platformio.ini` olarak girer; kaynak yine `CPP/` altında kalır (`src_dir = ../../CPP` ve `build_src_filter = +<mega.cpp>` ya da `+<esp32.cpp>`). Giyotin Nano'nun ayarı zaten `Giyotin_kontrol/platformio.ini`'de; seninki farklıysa farkı `donanim/README.md`'ye yaz, dosyayı değiştirme (B5.2 kendi kopyasını açar).
+- Dokun: yeni `donanim/` (yalnız `platformio.ini` dosyaları ve kısa `donanim/README.md`: hangi kart, hangi port, hangi kütüphane sürümü).
+- Dokunma: `CPP/*`, `Giyotin_kontrol/src/main.cpp`, `Giyotin_kontrol/platformio.ini`; Wi-Fi ya da broker parolası (varsa `secrets.h`'ta kalır, repoya girmez).
+- Bitti: `donanim/konveyor-mega` ve `donanim/konveyor-esp32` için `pio run` (yalnız derleme, yükleme yok) başarılı; `KILITLI_DEGISIKLIK = 0`. B5.3 ESP32 ayarını buradan alır.
+- AI'ye ekle: "Yalnız `donanim/` altına dosya ekle. `CPP/` altına dosya koyma. Kart, kütüphane ve sürüm değerlerini değiştirme; Zehra'nın dosyasındaki gibi kalsın. Yükleme (upload) komutu çalıştırma."
+- Zorluk 1.
+
 **B2.1 Kesim tableti**
 Kim: Zehra · MASA · Ön koşul: B1.6 · ~4 sa
 - Yap: `/istasyon/kesim` görünümü.
@@ -474,10 +483,10 @@ Model sadedir: BOM operasyonsuz, ERPNext'e yalnız tek Manufacture gider. Job Ca
 - **ERPNext'in sınırı:** ERPNext'ten yalnız kutu emirleri gelir. Paket emri ERPNext'ten gelmez ve ERPNext'e bildirilmez (B3.5, B3.6).
 
 **B3.1 Atölye'ye ait ERPNext kopyası (port 8081)**
-Kim: Zeynep (yazan); Zehra kendi Mac'inde README ile kurar (B3.1-k, ayrı kabul) · MASA · Ön koşul: B1.6; **Ertunga'nın Compose girdisi (`pwd.yml`, frappe_docker `d2593e8`) B3.1'den önce teslim edilmiş** · ~4 sa (ikinci makinede ~2 sa)
+Kim: Zeynep (yazan); Zehra kendi Mac'inde README ile kurar (B3.1-k, ayrı kabul) · MASA · Ön koşul: B1.6 · ~4 sa (ikinci makinede ~2 sa)
 - Yap:
   - Önce ölç (K4): RAM ve boş disk (≥ 10 GB önerilir). Windows'ta Docker Desktop (WSL2), macOS'ta Docker Desktop (Apple Silicon ya da Intel sürümü).
-  - `erpnext/pwd.yml`: Ertunga'nın verdiği `pwd.yml`'in kopyası. Değişiklikler: dosyanın en üstüne `name: atolye-erpnext` (unutulan `-p` yüzünden Super MES'in volume'larına bağlanmayı engeller); ön yüz portu `127.0.0.1:8081:8080`; imaj etiketi `v16.62.0` aynen.
+  - `erpnext/pwd.yml`: Frappe'nin herkese açık deposundaki aynı sürümün kopyası: https://raw.githubusercontent.com/frappe/frappe_docker/d2593e8/pwd.yml (Ertunga'nın kurulumu bu dosyadır; tek farkı ön yüz portunu `127.0.0.1`'e bağlamak). İndir, sonra değiştir. Değişiklikler: dosyanın en üstüne `name: atolye-erpnext` (unutulan `-p` yüzünden Super MES'in volume'larına bağlanmayı engeller); ön yüz portu `127.0.0.1:8081:8080`; imaj etiketi `v16.62.0` aynen.
   - Parolalar dosyada açık yazılmaz: Administrator için `--admin-password=${ATL_ADMIN_PASSWORD:?}`, DB root için de ortam değişkeni. Repoya `erpnext/.env.example`; gerçek `erpnext/.env` git dışında.
   - `.gitignore`: `.gitignore:36`'daki `.env.*` satırı `erpnext/.env.example`'ı da yoksayıyor. Bu yüzden `.gitignore`'a tek satır istisna: `!erpnext/.env.example`. `erpnext/.env` zaten `.env` satırıyla (`:35`) dışarıda. Kontrol: `git check-ignore -v erpnext/.env.example` boş döner; `git check-ignore -v erpnext/.env` `.gitignore:35` gösterir.
   - Başlat: `docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env up -d`. İlk `create-site` ~5 dk sürer.
@@ -691,8 +700,8 @@ Kim: Zehra · MASA · Ön koşul: B5.1 (B1.8 eki hazır) · ~6 sa
 - Zorluk 3. Gerekçe: küçük taban, ekleme; risk EEPROM doğrulamasında ve iki el zamanlamasında.
 
 **B5.3 ESP32 köprüsü (konveyör köprüsünden kopya)**
-Kim: Zehra · MASA · Ön koşul: B5.2; **Atölye'nin ESP32 PlatformIO girdisi** (kart adı, `PubSubClient` sürümü; B5.3'ten önce verir) · ~6 sa
-- Yap: `CPP/esp32.cpp`'yi (düz metin, konveyörde çalışıyor) yeni `giyotin_esp/src/main.cpp` olarak kopyala (ayrı commit). `CPP/` altında `platformio.ini` yok (konveyör ESP32'si başka araçla derleniyor); kod `WiFi.h` ve `PubSubClient.h` kullanıyor. `giyotin_esp/platformio.ini`'yi Atölye'nin verdiği girdiyle yaz (`framework = arduino`, `platform = espressif32`, kart, `lib_deps` PubSubClient). Farklar (~250 satır):
+Kim: Zehra · MASA · Ön koşul: B5.2, B1.9 (konveyör ESP32 `platformio.ini`) · ~6 sa
+- Yap: `CPP/esp32.cpp`'yi (düz metin, konveyörde çalışıyor) yeni `giyotin_esp/src/main.cpp` olarak kopyala (ayrı commit). Kod `WiFi.h` ve `PubSubClient.h` kullanıyor. `giyotin_esp/platformio.ini`'yi B1.9'daki `donanim/konveyor-esp32/platformio.ini`'den kopyala (kart ve kütüphane sürümü aynı kalır; `src_dir` ve filtre satırları çıkar) (`framework = arduino`, `platform = espressif32`, kart, `lib_deps` PubSubClient). Farklar (~250 satır):
   - Konular `sau/iot/giyotin/{cmd,evt,status,heartbeat,log}`. `heartbeat` `online`, LWT `offline` (retained) aynen.
   - Seri: 9600 baud, pinler 16/17 (Nano D0/D1, seviye dönüştürücüyle).
   - Nano satırı yönlendirme: `BTN|`, `DOWN|`, `UP|` → `evt`; `STATE|` → `status` (retained); `OK|`, `ERR|`, `AYAR|`, `BOOT|` → `log`. Konveyördeki `|BRIDGE_SEQ=` eki eklenmez: yükler `fake_giyotin` ile birebir kalsın.
@@ -951,6 +960,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 |---|---|---|---|---|---|---|---|
 | B1.6 | Ortam provası | MASA | ilk gün | 1,5 × 2 | Py, Belge | ikisi ayrı | ortak |
 | B1.7 | Saha tabanı | HAT H1 | B1.6 | 1,5 × 2 | Hat, Belge | ortak | ortak |
+| B1.9 | PlatformIO ayarları repoya | MASA | B1.6 | (B1.6 içinde) | FW | Zehra | |
 | B5.1 | Giyotin kartında ne var | HAT H1 | - | 1 | Hat, FW | evet | |
 | B2.1 | Kesim tableti | MASA | B1.6 | 4 | Ekran, Py | evet | |
 | B5.4a | Giyotin olaylarını dinle | MASA | B1.6 | 4 | Py | evet | kritik yol, erken |
@@ -959,7 +969,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B2.3 | Konveyöre devir | MASA | B5.4a, Ek B | 6 | Py | evet | zor (4) |
 | B2.8 | Onay / hurda | MASA | B2.3, P-hurda (hazır) | 5 | Py | B2.3 ile aynı kişi | zor (4) |
 | B2.5 | Eksik kapama düğmesi + Excel kanıtı | MASA | B2.2, B2.8 | 2 | Ekran, Belge | hayır (iki rayı birleştirir) | |
-| B3.1 | ERPNext kurulumu (yazan; tek makinede biter) | MASA | B1.6, Ertunga'nın `pwd.yml`'i | 4 | ERP | evet | |
+| B3.1 | ERPNext kurulumu (yazan; tek makinede biter) | MASA | B1.6 | 4 | ERP | evet | |
 | B3.1-k | ERPNext kurulumu (ikinci makine kabulü, README ile) | MASA | B3.1 birleşti | 2 | ERP | evet | diğer öğrenci |
 | B3.2 | ERPNext verileri + K6 | MASA | B3.1 | 5 | ERP, Py | evet | |
 | B3.3 | ERPNext okuma istemcisi | MASA | B1.6 (sahte sunucu) | 6 | Py | evet | |
@@ -973,7 +983,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B4.4 | SİM kipi (8090) | MASA | B4.3 (başlatıcı: B5.4b'den sonra birleşir) | 4 | başlatıcı, Py | evet | iki OS'ta denenir |
 | B4.5 | Geçmiş kaydı oynatma | MASA | B4.4 | 6 | Py | evet | ikinci yarısı kesilebilir |
 | B5.2 | Nano izin + ayar | MASA | B5.1 | 6 | FW | evet | |
-| B5.3 | ESP32 köprüsü | MASA | B5.2, Atölye ESP32 girdisi | 6 | FW | B5.2 ile aynı kişi | |
+| B5.3 | ESP32 köprüsü | MASA | B5.2, B1.9 | 6 | FW | B5.2 ile aynı kişi | |
 | B5.4b | Giyotin izni | MASA | B5.4a | 6 | Py | evet | en zor (5) |
 | B5.4c | Elle komut → giyotin ayarı | MASA | B5.4b | 3 | Ekran, Py | B5.4b'den sonra | |
 | B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c, O5 | 2,5 | Hat, FW | hayır | + Ertunga |
@@ -1011,8 +1021,8 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | `izle`de Arıza Bildir istisnası `docs/BILINEN-SORUNLAR.md` S22 | - | tamam (kod değişmez) |
 | Ortak yönlendirici iskeleti: `routes.py` (`RAYLAR`), `ortam.py` (`RayOrtami`), boş `routes_giyotin.py`, `routes_ikiz.py`, `routes_kutu.py`, `routes_erpnext.py`, kilitli `tests/test_stations_raylar.py` (Ek B "Ortak dosyalar") | B5.4a ve B2.7'den önce | tamam |
 | `AGENTS.md` çalışma alanına kartların dokunduğu yeni yollar ve başlatıcı birleşme kuralı (Ek B "Ortak dosyalar") | ilk gün | tamam (kök `README.md` izni B6.4 için eklenecek) |
-| Ertunga'nın Compose girdisi (`pwd.yml`, frappe_docker `d2593e8`) öğrenciye teslim | B3.1'den önce | yapılacak |
-| ESP32 PlatformIO girdisi (kart adı, `PubSubClient` sürümü; `CPP/` altında `platformio.ini` yok) | B5.3'ten önce | yapılacak |
+| Compose girdisi (`pwd.yml`): ayrı teslim gerekmez; B3.1 frappe_docker `d2593e8` sürümünden indirir | - | tamam |
+| ESP32 PlatformIO girdisi: Atölye vermez; Zehra B1.9'da kendi `platformio.ini` dosyalarını `donanim/` altına ekler | B5.3'ten önce | Zehra (B1.9) |
 | B3.1 birleşince `erpnext/pwd.yml`'i kilit listesine ekle | B3.1 sonrası | yapılacak |
 | Super MES ERPNext'ini durdur / başlat (yalnız Ertunga) | B6.1 provası, B6.3 | demo günü |
 | `docs/KURULUM.md` kip tablosu güncellemesi | B6.1 sonrası | yapılacak |
@@ -1038,7 +1048,7 @@ Ertunga Öneri B'yi (dikey dilim) seçti. Kişi ataması: **Zehra = B1 (giyotin 
 
 | Ray | Kartlar | Saat (ortak 11,5 dahil) |
 |---|---|---|
-| B1 | B5.1, B2.1, B5.4a, B5.4b, B5.4c, B5.2, B5.3, B5.5, B4.2, B4.3, B4.4, B4.5, B6.1, B3.1-k, B6.4 (1) | ≈ 68,5 |
+| B1 | B1.9 (B1.6 içinde), B5.1, B2.1, B5.4a, B5.4b, B5.4c, B5.2, B5.3, B5.5, B4.2, B4.3, B4.4, B4.5, B6.1, B3.1-k, B6.4 (1) | ≈ 68,5 |
 | B2 | B2.7, B2.2, B2.3, B2.8, B2.5, B3.1, B3.2, B3.3, B3.4, B3.5, B3.6, B3.7, B6.4 (5) | ≈ 73,5 |
 
 - Artısı: kritik yollar ayrı raylarda (B1 giyotini H3'e, B2 ERPNext'i H4'e taşır). Her öğrenci bir parçayı baştan sona anlatabilir; sözlü hakimiyet kolaylaşır. ERPNext zinciri tek rayda.
@@ -1094,7 +1104,7 @@ Kanıt paketi: panelin ekran görüntüsü, ilk 5 `MEGA|STATUS` satırı, günl�
 - `Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1` (B3.5, B4.4, B5.4b, B6.1)
 - `mes_web/static/app.js` (B5.4c, yalnız serbest komut dalı)
 - `mes_web/static/ikiz.html`, `mes_web/static/ikiz-olaylar.js`, `mes_web/static/digital-twin.js`, `mes_web/static/digital-twin.css`, `mes_web/static/digital-twin/` (B4.2, B4.3), `mes_web/digital_twin/` (B4.2, yalnız taşınır)
-- `Giyotin_kontrol/izin/` (B5.2; `Giyotin_kontrol/src/main.cpp` ve `Giyotin_kontrol/platformio.ini` dışarıda kalır), `giyotin_esp/` (B5.3)
+- `Giyotin_kontrol/izin/` (B5.2; `Giyotin_kontrol/src/main.cpp` ve `Giyotin_kontrol/platformio.ini` dışarıda kalır), `giyotin_esp/` (B5.3), `donanim/` (B1.9; yalnız `platformio.ini` ve README)
 - kök `erpnext/` (B3.1, B3.2), `.gitignore` (B3.1, yalnız `!erpnext/.env.example`)
 - `docs/atolye-v2/` (birçok kart); kök `README.md` ("atolye-mes-v2" bölümü, B6.4; AGENTS.md iznini Atölye ekleyecek)
 - Kesilebilir: `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets` (B4.1)

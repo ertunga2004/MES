@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 import copy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1748,7 +1749,7 @@ def create_app() -> FastAPI:
         _refresh_after_kiosk_write(module_id, updated_state)
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         ferp_export = _ferp_export_acceptance_result(result)
-        erpnext_report = _erpnext_report(result)
+        erpnext_report = await asyncio.to_thread(_erpnext_report, result)  # hooks.report olay dongusunu dondurmasin
         store.append_system_log(
             module_id,
             f"SYSTEM|KIOSK|WORK_ORDER_ACCEPT|ORDER={str(order.get('orderId') or '')}",
@@ -2181,7 +2182,7 @@ def create_app() -> FastAPI:
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         summary = str(result.get("summary") or "Is emri operator onayi ile kapatildi.")
         ferp_export = _ferp_export_acceptance_result(result)
-        erpnext_report = _erpnext_report(result)
+        erpnext_report = await asyncio.to_thread(_erpnext_report, result)  # hooks.report olay dongusunu dondurmasin
         store.append_system_log(
             module_id,
             f"SYSTEM|WORK_ORDER|ACCEPT|ORDER={order.get('orderId') or ''}",

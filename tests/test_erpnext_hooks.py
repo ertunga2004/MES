@@ -285,6 +285,51 @@ class AppHookTests(unittest.TestCase):
         self.assertEqual((body["status"], calls), ("accepted", []))
         self.assertEqual(body["erpnext_report"], {"status": "skipped", "reason": "sim"})
 
+    def test_health_answers_within_one_second_while_report_is_slow(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            manager = self._pending_manager(d)
+            basladi, birak = threading.Event(), threading.Event()
+
+            def slow_report(result, cfg):
+                basladi.set()
+                birak.wait(5)  # report icine ag cagrisi koyan ogrenci kodu: 5 sn'ye kadar cevap yok
+                return {"status": "queued"}
+
+            class _Runtime:
+                excel_sink = _Sink()
+                oee_manager = manager
+
+                async def start(self) -> None:
+                    return
+
+                async def stop(self) -> None:
+                    return
+
+            config = dataclasses.replace(app_module.config, kip="gercek")
+            patches = [patch.object(app_module, "config", config), patch.object(app_module, "oee_state_manager", manager),
+                       patch.object(app_module, "runtime_service", _Runtime()), patch.object(hooks, "report", slow_report)]
+            for p in patches:
+                p.start()
+            cevap: dict = {}
+            try:
+                with TestClient(app_module.create_app()) as client:  # tek olay dongusu
+                    is_parcacigi = threading.Thread(target=lambda: cevap.update(
+                        client.post(f"/api/modules/{config.module_id}/work-orders/accept-active").json()))
+                    is_parcacigi.start()
+                    self.assertTrue(basladi.wait(3), "report cagrilmadi")
+                    t0 = time.monotonic()
+                    res = client.get("/health")
+                    sure = time.monotonic() - t0
+                    birak.set()
+                    is_parcacigi.join(5)
+            finally:
+                birak.set()
+                for p in reversed(patches):
+                    p.stop()
+            self.assertEqual(res.status_code, 200)
+            self.assertLess(sure, 1.0)
+            self.assertEqual(cevap.get("erpnext_report"), {"status": "queued"})
+
     def test_health_answers_within_one_second_while_erpnext_is_slow(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             manager = _manager(d)

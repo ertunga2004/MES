@@ -15,6 +15,9 @@ report(result, config) -> dict
     Is emri onay noktalarinda (`app.py` kiosk ve REST "accept") cagrilir.
     `result` = `accept_active_work_order` sonucu ({"state", "summary", "order"}).
     - Hizli olmali: ag yok, yalniz yerel kuyruga (outbox) yazar; gonderimi poll yapar.
+      app.py bunu `asyncio.to_thread` ile cagirir (olay dongusu donmaz), ama yavas report
+      kiosk onay cevabini geciktirir.
+    - Yalniz `erpnext/kapi.py` cagirir (`tests/test_kapi_denetimi.py`).
     - `config.kip == "sim"` iken HIC cagrilmaz (SIM ERPNext'e yazmaz).
     - Donus cevaba `erpnext_report` anahtariyla eklenir.
 """

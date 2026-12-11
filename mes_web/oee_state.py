@@ -3616,29 +3616,38 @@ class OeeRuntimeStateManager:
         if changed:
             self.write_state(state)
         return result, changed
-
-    @_state_locked
-    def hurda_tampondan_dus(self, color: Any, *, adet: int = 1) -> dict[str, Any]:
-        """atolye-v2 hurda prizi (P-hurda): hurdaya ayrilan kutu paketleme tamponundan duser.
-
-        Renk uyusmayan kutu konveyorde tampona (`station1.componentBuffer.byColor`) sayilir; hurda karari
-        verilince bu priz o rengin sayacini `adet` kadar dusurur. Sayac 0'in altina inmez. Ogrenci kodu
-        tamponu yalniz bu prizle degistirir.
-        """
-        if isinstance(adet, bool) or not isinstance(adet, int) or adet < 1:
-            raise ValueError("HURDA_ADET_GECERSIZ")
-        renk = _normalize_station_color(color)
-        state = self.read_state()
-        station = _station1_state(state)
-        buffer = station.get("componentBuffer") if isinstance(station.get("componentBuffer"), dict) else default_station1_state()["componentBuffer"]
-        buffer["byColor"] = _normalize_station_color_counter(buffer.get("byColor"))
-        onceki = max(0, round(_numeric(buffer["byColor"].get(renk))))
-        sonraki = max(0, onceki - adet)
-        if sonraki != onceki:
-            buffer["byColor"][renk] = sonraki
-            station["componentBuffer"] = buffer
-            self.write_state(state)
-        return {"renk": renk, "onceki": onceki, "sonraki": sonraki, "dusen": onceki - sonraki}
+
+    @_state_locked
+    def hurda_tampondan_dus(self, color: Any, *, anahtar: Any, adet: int = 1) -> dict[str, Any]:
+        """atolye-v2 hurda prizi (P-hurda): hurdaya ayrilan kutu konveyor tamponu sayacindan duser.
+
+        Renk uyusmayan kutu konveyorde tampona (`station1.componentBuffer.byColor`) sayilir; hurda karari
+        verilince bu priz o rengin sayacini `adet` kadar dusurur (0'in altina inmez). `anahtar` kutu/cevrim
+        kimligidir (or. `box_id`): ayni anahtarla ikinci cagri hicbir sey dusurmez (`yinelenen=True`), boylece
+        yarida kesilen hurda kaydi tekrar edilebilir. Islenen anahtarlar `state["stations"]["hurda_tampon"]`
+        altinda (son 500) tutulur. Ogrenci kodu tamponu yalniz bu prizle degistirir.
+        Not: paketleme (`start_package_cycle`) tampona bakmaz; hurda kutunun pakete girmemesi fiziksel ayrimla saglanir.
+        """
+        if isinstance(adet, bool) or not isinstance(adet, int) or adet < 1:
+            raise ValueError("HURDA_ADET_GECERSIZ")
+        key = str(anahtar or "").strip()
+        if not key:
+            raise ValueError("HURDA_ANAHTAR_GEREKLI")
+        renk = _normalize_station_color(color)
+        state = self.read_state()
+        stations = state.get("stations") if isinstance(state.get("stations"), dict) else {}
+        islenen = [str(k) for k in (stations.get("hurda_tampon") if isinstance(stations.get("hurda_tampon"), list) else [])]
+        station = _station1_state(state)
+        buffer = station["componentBuffer"]
+        onceki = max(0, round(_numeric(buffer["byColor"].get(renk))))
+        if key in islenen:
+            return {"renk": renk, "onceki": onceki, "sonraki": onceki, "dusen": 0, "yinelenen": True}
+        sonraki = max(0, onceki - adet)
+        buffer["byColor"][renk] = sonraki
+        stations["hurda_tampon"] = (islenen + [key])[-500:]
+        state["stations"] = stations
+        self.write_state(state)
+        return {"renk": renk, "onceki": onceki, "sonraki": sonraki, "dusen": onceki - sonraki, "yinelenen": False}
 
     @_state_locked
     def deactivate_active_shift_on_startup(self, *, now: datetime | None = None) -> bool:

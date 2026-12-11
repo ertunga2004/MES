@@ -91,19 +91,41 @@ def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], 
     # FastAPI 0.167 yonlendirici olaylarini birden cok kez calistirir; raylar yine de bir kez baslar/durur.
     yasam = {"basladi": False}
 
+    baslayanlar: list[Any] = []
+
+    def _durdur(raylar: list[Any]) -> None:
+        hatalar = []
+        for ray in reversed(raylar):
+            try:
+                ray.durdur()
+            except Exception as exc:  # bir rayin hatasi digerlerinin kapanmasini engellemez
+                hatalar.append(exc)
+                print(f"MES Web: ray durdurulamadi: {getattr(ray, '__name__', ray)}: {exc!r}")
+        if hatalar:
+            raise hatalar[0]
+
     def _raylari_baslat() -> None:
         if yasam["basladi"]:
             return
         yasam["basladi"] = True
         for ray in RAYLAR:
-            ray.baslat(ortam)
+            try:
+                ray.baslat(ortam)
+            except Exception:
+                # yarim acilis: baslamis raylari kapat, hatayi yukari ver
+                _durdur(list(baslayanlar))
+                baslayanlar.clear()
+                yasam["basladi"] = False
+                raise
+            baslayanlar.append(ray)
 
     def _raylari_durdur() -> None:
         if not yasam["basladi"]:
             return
         yasam["basladi"] = False
-        for ray in reversed(RAYLAR):
-            ray.durdur()
+        raylar = list(baslayanlar)
+        baslayanlar.clear()
+        _durdur(raylar)
 
     router.on_startup.append(_raylari_baslat)
     router.on_shutdown.append(_raylari_durdur)

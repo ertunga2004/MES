@@ -63,12 +63,14 @@ Ray yonlendiricileri (her ray kendi dosyasina yazar; sahibi disinda kimse degist
 sunar; arka plan isi `baslat`'ta baslar. `router.on_startup` / `on_shutdown` kullanilmaz (FastAPI 0.167'de birden cok kez calisir).
 Kartlarin ayrica izin verdigi dosyalar (yalniz o kartta, kartin "Dokun" satirindaki kadar):
 - Baslaticilar (`Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1`): sahibi Zehra;
-  birlesme sirasi B5.4b -> B4.4 -> B3.5 -> B6.1 (Zeynep'in B3.5/B6.1 satirlari Zehra'nin degisikliginin ustune rebase edilir).
+  birlesme sirasi B5.4b -> B4.4 -> B3.5 -> B6.1 (B6.1 Zehra'nin, B3.5 Zeynep'in). Sonra gelen PR `git fetch` + `git merge origin/atolye-mes-v2`
+  ile guncellenir; rebase ve zorla push yok.
 - `mes_web/static/app.js`: yalniz B5.4c, yalniz serbest komut gonderim dali.
+- Istasyon ekrani: `istasyon.html`/`.js`/`.css` sahibi Zehra; `istasyon.bantlama.js` sahibi Zeynep (Zeynep ortak dosyalara yalniz script satiri, kap ve `.bantlama-` onekli CSS ekler).
 - Ikiz: `mes_web/static/ikiz.html`, `ikiz-olaylar.js`, `digital-twin.js`, `digital-twin.css`, `mes_web/static/digital-twin/`, `mes_web/digital_twin/` (B4.x).
 - Giyotin firmware: yeni `Giyotin_kontrol/izin/` (kopya PlatformIO projesi, B5.2) ve yeni `giyotin_esp/` (B5.3). `Giyotin_kontrol/src/main.cpp` ve `CPP/*` kilitli.
-- ERPNext kurulumu: kok `erpnext/` (B3.1-B3.2), `.gitignore` (yalniz `!erpnext/.env.example` satiri). B3.1 birlesince Atolye `erpnext/pwd.yml`'i kilitler.
-- `docs/atolye-v2/` (kartin istedigi belge), AnyLogic kartlari icin `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets`.
+- ERPNext kurulumu: kok `erpnext/` (B3.1, B3.2; B3.5 yalniz `erpnext/README.md`), `.gitignore` (yalniz `!erpnext/.env.example` satiri). B3.1 birlesince Atolye `erpnext/pwd.yml`'i kilitler.
+- `docs/atolye-v2/` (kartin istedigi belge), kok `README.md` (yalniz B6.4, "atolye-mes-v2" bolumu), AnyLogic kartlari icin `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets`.
 Olay numaralari: 40-51 donmus; 52 Zehra'nin, 53 ve sonrasi Zeynep'in.
 Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
 `runtime._erpnext_loop`, `stations/routes.py` ray iskeleti (`RAYLAR`), `oee_state.edit_stations`, `drop_queued_orders`, `hurda_tampondan_dus` (P-hurda: hurdaya ayrilan kutu

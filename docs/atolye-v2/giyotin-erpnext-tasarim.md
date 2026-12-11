@@ -169,7 +169,7 @@ G1 için tek ek öneri: kural yanlışken de **2 sn'de bir `IZIN|0`** yayınla (
 ### 4.1 Mevcut yapı
 
 - NX: `frappe_docker/pwd.yml` (frappe_docker `d2593e8`), imaj `frappe/erpnext:v16.62.0`, `mariadb:11.8`, `redis:6.2-alpine`; ön yüz `127.0.0.1:8080:8080`; site `frontend`; Administrator ve DB root parolası dosyada açık (varsayılan değer) (`pwd.yml` `create-site`, `db`). Compose `-p` olmadan çağrılıyor (`baslaticilar/ps1/Invoke-Erpnext.ps1:15, 58, 74, 79`), yani proje adı klasör adından `frappe_docker` olur (Docker kapalı olduğu için `docker compose ls` ile **doğrulanmadı**).
-- Seed: `seed/01_setup_wizard.py` (şirket `SUPER MES Pilot`, `SMP`), `02_seed_masterdata.py` (`SMP-*` ürünler, operasyonlu BOM, `MFG-WO-2026-00001`), `erp_client.py` (`127.0.0.1:8080`, admin/admin).
+- Seed: `seed/01_setup_wizard.py` (şirket `SUPER MES Pilot`, `SMP`), `02_seed_masterdata.py` (`SMP-*` ürünler, operasyonlu BOM, `MFG-WO-2026-00001`), `erp_client.py` (`127.0.0.1:8080`, varsayılan yönetici bilgisi).
 - SM bağımlılığı: ERP adresi **yalnız** `127.0.0.1|localhost:8080` kabul edilir (`SM src/mes/core/config.py:166-171`). Sabitler `COMPANY="SUPER MES Pilot"`, `PRODUCT="SMP-URUN-001"`, `SEED="MFG-WO-2026-00001"`, entegrasyon kullanıcısı, `mes_notification_id` (`src/mes/prepare.py:22-29`). `Job Card` ve `Stock Entry` üzerinde `unique` Custom Field `mes_notification_id` (`prepare.py:126-137`). **Emir akışı şirket ya da ürün süzmeden** bütün gönderilmiş Work Order'ları çeker (`integration/erpnext/feed.py:45-49`). Uymayanları "ERP emri alınamadı" uyarısıyla atlar (`integration/worker.py:156-196`).
 
 ### 4.2 Seçenekler
@@ -186,7 +186,7 @@ G1 için tek ek öneri: kural yanlışken de **2 sn'de bir `IZIN|0`** yayınla (
 - Parolalar: `--admin-password=${ATL_ADMIN_PASSWORD:?}` ve DB root için ortam değişkeni, `erpnext/.env.example` repoda, `.env` git dışında. Bugünkü `pwd.yml` parolayı açık yazdığı için RP B3.1'in "parola repoya yazılmaz" kuralıyla çelişir.
 - Seed: `01_kurulum_sihirbazi.py` (NX `01`'in kopyası; şirket örn. `Atolye Konveyor`, kısaltma `ATL`, TRY, Türkiye) + B3.2'nin `03_seed_atolye_hatti.py`'si. İkisi de tekrar çalıştırılabilir. NX'in `02` (SMP verisi) alınmaz.
 - **Port çakışması (Ertunga'nın PC'si):** atölye MES her kipte `127.0.0.1:8080` (`Start-MesKip.ps1:16`, `MES Web.command:14`); NX ERPNext de `127.0.0.1:8080`. İkisi aynı anda açılamaz. SM 8080'e kilitli olduğu için NX taşınamaz. Demo günü önce `C:\dev\nexterp\baslaticilar\ERPNext-Durdur.cmd` (`stop`, veri kalır), sonra `atolye-erpnext` (8081) + atölye MES (8080). Super MES (8000) ile ERPNext'i ancak atölye MES kapalıyken birlikte çalışır.
-- Kaynak: Ertunga'nın PC'si 15,2 GB RAM, C: 454,8 GB boş. İki ERPNext yığını birlikte çalıştırılabilir görünüyor, ama gerek yok (yukarıdaki port nedeniyle). Yığın başına RAM ölçülmedi; RP K4'teki ~6 GB tahmini **doğrulanmadı**.
+- Kaynak: Ertunga'nın PC'sinde iki ERPNext yığını birlikte çalıştırılabilir görünüyor, ama gerek yok (yukarıdaki port nedeniyle). Yığın başına RAM ölçülmedi; RP K4'teki ~6 GB tahmini **doğrulanmadı**.
 - Apple Silicon (`docker manifest inspect`, 2026-12-11): `frappe/erpnext:v16.62.0` linux/amd64 + **linux/arm64** (sıkıştırılmış ~1,52 GB arm64, ~1,59 GB amd64); `mariadb:11.8` arm64 var (~0,1 GB); `redis:6.2-alpine` arm64 var. **Doğrulandı.** Çalışma zamanı (create-site süresi, RAM) Mac'te denenmedi.
 - Windows: Docker Desktop (WSL2). İlk `create-site` ~5 dk (NX README). Gerekli boş disk ≥ 10 GB önerisi (tahmin).
 

@@ -39,8 +39,8 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 | B1.8 | Sahte cihazlar `tools/fake_mega.py`, `tools/fake_giyotin.py` | tamam (273) |
 | B1.8 eki | Sahte giyotin ayar komutlari (`UST`/`ALT`/`HIZ`/`KAYDET`/`AYAR?`/`VARSAYILAN`); sahte cihazlar yalniz masa denemesi icindir, kabul fiziksel hatta | tamam (296) |
 | F1.1-F1.10 | Bagimsiz inceleme duzeltmeleri (kisa kapama yaris korumasi, SIM kapisi, kilitler, bantlama adedi, ag yalitimi) | tamam (292) |
-| P-hurda | Hurda prizi `oee_state.hurda_tampondan_dus` (hurda kutu paketleme tamponundan duser) + kilitli `tests/test_hurda_prizi.py` | tamam (300) |
-| Ray iskeleti | `stations/routes.py` `RAYLAR` + `ortam.py` + bos `routes_giyotin/ikiz/kutu/erpnext.py`; `baslat`/`durdur` bir kez (kilitli `tests/test_stations_raylar.py`) | tamam (302) |
+| P-hurda | Hurda prizi `oee_state.hurda_tampondan_dus(renk, anahtar=box_id)` (hurda kutu konveyor tamponu sayacindan bir kez duser; paketleme tampona bakmaz, hurda fiziksel ayrilir) + kilitli `tests/test_hurda_prizi.py` | tamam (300) |
+| Ray iskeleti | `stations/routes.py` `RAYLAR` + `ortam.py` + bos `routes_giyotin/ikiz/kutu/erpnext.py`; `baslat`/`durdur` bir kez, yarim acilis ve kapanis hatalari guvenli (kilitli `tests/test_stations_raylar.py`) | tamam (305) |
 | D-1 | Denetim duzeltmeleri: demo FERP ornek yolu `logs/demo/` altinda, kurulum Python 3.11, `paho-mqtt>=2.0`, giris belgeleri plana isaret ediyor | tamam |
 | B1.6, B1.7 | Ogrenci ortam provasi, saha kaydi | ogrenciler |
 

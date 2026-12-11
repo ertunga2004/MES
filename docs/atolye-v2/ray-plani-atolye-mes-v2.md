@@ -2,7 +2,7 @@
 
 Tarih: 2026-12-11. Durum: **öğrenci planı; iş bölümü: Öneri B (dikey dilim), Ertunga kararı 2026-12-11. Zehra giyotin rayı, Zeynep kutu + ERPNext rayı** (karar ve gerekçe bölüm 11'de). Önceki plan taslakları bunun yerine geçmez.
 Dayanaklar: [son-urun-atolye-v2.md](son-urun-atolye-v2.md) (onaylı ürün, tek doğruluk kaynağı), Ertunga'nın proje kararları (2026-12-11 dahil; bu belgeye işlendi), [giyotin-erpnext-tasarim.md](giyotin-erpnext-tasarim.md). Ray revizyonu ve Faz 1 raporları Atölye'nin iç belgeleridir, repoda yoktur; sonuçları bu plana ve [README.md](README.md) tablosuna işlendi.
-Kod: GitHub `ertunga2004/MES`, dal `atolye-mes-v2`. Başlangıç: **dalın güncel ucu** (302 test; GitHub'da). Tarihsel taban etiketi `v2-taban` (`6942456`, 292 test; Faz 0-1 sonu). Ondan sonra Atölye B1.8 ekini (`3ee6aac`), belgeleri ve P-hurda prizini ekledi. Bu belgedeki dosya ve fonksiyon adları dalın güncel ucundan alındı.
+Kod: GitHub `ertunga2004/MES`, dal `atolye-mes-v2`. Başlangıç: **dalın güncel ucu** (305 test; GitHub'da). Tarihsel taban etiketi `v2-taban` (`6942456`, 292 test; Faz 0-1 sonu). Ondan sonra Atölye B1.8 ekini (`3ee6aac`), belgeleri ve P-hurda prizini ekledi. Bu belgedeki dosya ve fonksiyon adları dalın güncel ucundan alındı.
 
 **Tren rayı ne demek:** her adım küçüktür, sonu ölçülür (Bitti), tek PR'dır, `git revert` ile geri alınır ve sırası bellidir. Önceki adım bitmeden sonraki başlamaz.
 
@@ -44,7 +44,7 @@ git switch atolye-mes-v2
 git config user.name "Zeynep <Soyad>"
 git config user.email "<kendi e-postan>"
 git describe --tags            # beklenen: v2-taban-<sayı>-g<hash> (v2-taban ile başlamalı)
-py -3 -m venv .venv
+py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
 .venv\Scripts\python.exe -m pip install -r mes_web\requirements.txt
 .venv\Scripts\python.exe -m unittest discover -s tests
@@ -62,8 +62,8 @@ git switch atolye-mes-v2
 git config user.name "Zehra <Soyad>"
 git config user.email "<kendi e-postan>"
 git describe --tags            # beklenen: v2-taban-<sayı>-g<hash> (v2-taban ile başlamalı)
-python3 --version              # 3.11 olmalı (KURULUM.md; 3.11.15 doğrulandı); değilse python.org'dan 3.11 kur
-python3 -m venv .venv
+python3.11 --version           # 3.11 olmalı (KURULUM.md; 3.11.15 doğrulandı); yoksa brew install python@3.11 ya da python.org 3.11
+python3.11 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r mes_web/requirements.txt
 .venv/bin/python -m unittest discover -s tests
@@ -78,7 +78,7 @@ macOS "tanımlanamayan geliştirici" derse: dosyaya sağ tık > Aç. "Çalışt�
 
 | Komut | Beklenen |
 |---|---|
-| test | `Ran 302 tests ... OK` (Atölye test eklediyse daha fazla; az olamaz) |
+| test | `Ran 305 tests ... OK` (Atölye test eklediyse daha fazla; az olamaz) |
 | `check_launchers` | `MISSING = 0` |
 | `kilit_denetimi` (taban varsayılanı `atolye-mes-v2` dalı) | `KILITLI_DEGISIKLIK = 0`. `--taban v2-taban` kullanmayın: Atölye `v2-taban`'dan sonra kilitli dosyalara ekleme yaptı, yanlış ihlal gösterir |
 | Demo | `http://127.0.0.1:8080/istasyon/kesim` ve `/istasyon/bantlama` açılıyor |
@@ -141,7 +141,7 @@ curl -X POST http://127.0.0.1:8080/api/modules/konveyor_main/work-orders/import 
 
 Her denemede yeni `orderId` kullanın (`-02`, `-03`...): bitmiş emir aynı kimlikle yeniden yüklenince `completed` kalır. `logs/demo/` silinmez; eski denemeler orada durur. Ara stok da denemeler arasında birikir: kabullerde ara stoku "açılışa göre fark" olarak okuyun.
 
-**Telefon kabulü:** bütün kipler yalnız `127.0.0.1`'i dinler; telefon ya da başka cihaz bağlanamaz. Dokunmatik kabul tarayıcının mobil görünümüyle yapılır (Chrome/Edge: F12 → cihaz araç çubuğu, ör. iPhone 12, dokunma açık; Safari: Geliştir → Duyarlı Tasarım Kipi).
+**Telefon kabulü (Demo):** `demo`, `izle`, `fiziksel` (ve B4.4'teki `sim`) kipleri yalnız `127.0.0.1`'i dinler; telefon ya da başka cihaz bağlanamaz. (Argümansız günlük kip `0.0.0.0`'ı dinler ama gerçek hatta yayın açıktır; kabul için açılmaz.) Bu yüzden Demo'daki dokunmatik kabul tarayıcının mobil görünümüyle yapılır (Chrome/Edge: F12 → cihaz araç çubuğu, ör. iPhone 12, dokunma açık; Safari: Geliştir → Duyarlı Tasarım Kipi).
 
 ---
 
@@ -158,14 +158,10 @@ Her denemede yeni `orderId` kullanın (`-02`, `-03`...): bitmiş emir aynı kiml
 4. **Yeşil kapı.** Her PR'dan önce ve her akşam:
    - Windows `.venv\Scripts\python.exe -m unittest discover -s tests`
    - macOS `.venv/bin/python -m unittest discover -s tests`
-   - Sonuç `OK` olmalı. Test sayısı bir önceki birleşmeden az olamaz (başlangıç 302).
+   - Sonuç `OK` olmalı. Test sayısı bir önceki birleşmeden az olamaz (başlangıç 305).
    - Kırmızı bırakılmaz: düzeltilir ya da `git revert` ile geri alınır.
    - `mes_web` kullanan her yeni test dosyası ilk satırlarda `import ortam_izolasyonu` taşır. Unutursanız `test_ortam_izolasyonu` kırmızı olur. Bu satır testlerin gerçek `logs/`'a, gerçek brokera ve ERPNext'e gitmesini engeller.
-5. **Kilitli dosyalar** (yalnız Atölye değiştirir; okumak ve kopyalamak serbest). Liste `AGENTS.md`'den, aynen:
-   - Çekirdek: `mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/excel_runtime.py`, `mes_web/runtime.py`, `mes_web/config.py`, `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`
-   - Sözleşme testleri: `tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`
-   - Kapılar: `mes_web/stations/kayit.py`, `mes_web/erpnext/kapi.py`
-   - Denetimler: `tests/ortam_izolasyonu.py`, `tests/test_ortam_izolasyonu.py`, `tests/test_stations_kayit.py`, `tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tools/kilit_denetimi.py`
+5. **Kilitli dosyalar** (yalnız Atölye değiştirir; okumak ve kopyalamak serbest). **Güncel liste `AGENTS.md`'de ("kilitli dosyalar") ve `tools/kilit_denetimi.py`'dedir**; burada kopyası tutulmaz, çünkü Atölye listeyi büyütüyor. Örnekler: çekirdek (`mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/config.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`), kapılar (`mes_web/stations/kayit.py`, `mes_web/erpnext/kapi.py`), ray iskeleti (`mes_web/stations/routes.py`, `mes_web/stations/ortam.py`), denetim testleri (`tests/test_hurda_prizi.py`, `tests/test_stations_raylar.py` gibi). Şüphede `kilit_denetimi` karar verir.
    - B3.1 birleşince Atölye `erpnext/pwd.yml`'i de kilitler (proje adı ve port korunur).
    - `CPP/esp32.cpp` ve `Giyotin_kontrol/src/main.cpp` giyotin yazılımına şablondur: **kopyalanır, kendisi değişmez.**
    - Her PR'dan önce: `git fetch`, sonra `<python> tools/kilit_denetimi.py --taban origin/atolye-mes-v2` → `KILITLI_DEGISIKLIK = 0`. (İlk gün `--taban` vermeden: varsayılan `atolye-mes-v2` dalı. `--taban v2-taban` hiç kullanılmaz: Atölye ondan sonra kilitli dosyalara ekleme yaptı, yanlış alarm verir.)
@@ -311,7 +307,7 @@ Kim: ikisi ayrı ayrı · MASA · Ön koşul: bölüm 2 · ~1,5 sa/kişi
 - Ölç: K4 (ERPNext için RAM ve disk), K5, K17 (bölüm 7).
 - Dokun: yeni `docs/atolye-v2/ortam-<ad>.md` (işletim sistemi, Python sürümü, test çıktısının son 3 satırı, iki sayfanın ekran görüntüsü, `mosquitto_sub` çıktısı).
 - Dokunma: `requirements.txt`, başlatıcılar, `logs/`.
-- Bitti: iki makinede `Ran 302 tests ... OK` (ya da o günkü sayı; az olamaz), `MISSING = 0`, `KILITLI_DEGISIKLIK = 0`; `/istasyon/kesim` ve `/istasyon/bantlama` açık; sahte giyotin 3 kesim. Dal `v2/<ad>/B1.6`, PR birleşti.
+- Bitti: iki makinede `Ran 305 tests ... OK` (ya da o günkü sayı; az olamaz), `MISSING = 0`, `KILITLI_DEGISIKLIK = 0`; `/istasyon/kesim` ve `/istasyon/bantlama` açık; sahte giyotin 3 kesim. Dal `v2/<ad>/B1.6`, PR birleşti.
 - AI'ye ekle: "`requirements.txt`'yi değiştirme önerme. Kurulum hatasını açıkla, düzeltmeyi Atölye'ye bırak."
 - Zorluk 1.
 
@@ -367,7 +363,7 @@ Kim: Zehra (ilk oturum Atölye yanında) · MASA · Ön koşul: B1.6 · ~4 sa
   - `status` satırı `STATE|izin=|busy=|n=|boot=|ust=|alt=|hiz=`: `key=value` olarak ayrıştır; bilinmeyen alanı ve bilinmeyen satırı yok say. `boot` buradan okunur (`evt` satırında yok).
   - `BTN|n` → `kayit.kaydet({"kod": "giyotin_buton", "istasyon": "kesim", "request_id": f"giyotin-{boot}-{n}-BTN", "n": n, "boot": boot})`. `DOWN|n` → aynı biçimde `giyotin_indi`.
   - `UP|n` → `bridge.kesim_kaydi(kayit, request_id=f"giyotin-{boot}-{n}-UP", n=n, boot=boot, kaynak="giyotin")`. Aynı `(boot, n)` iki kez sayılmaz (`request_id`).
-  - Kayıp `UP` (QoS 0, K11): `status` içindeki `n`, son görülen `UP`'tan büyükse aradaki her `n` için `kesim_kaydi(..., kaynak="durum")`. MES açıldıktan sonraki ilk `status` ve her yeni `boot` **taban** kabul edilir; bunlarda eksik sayılmaz. (Sahte giyotin `STATE`'i `UP`'tan hemen sonra bastığı için kayıp `UP` onunla oluşmaz; bu yol yalnız birim testte sınanır.)
+  - Kayıp `UP` (QoS 0, K11): telafi **yalnız tamamlanmış çevrim** için yapılır. `n` kesimin başında artar (sahte giyotinde ve B5.2 Nano'sunda), yani `busy=1` olan `STATE`'teki `n` henüz bitmemiş kesimdir. Kural: `busy=0` olan bir `status` gelince, `n` son sayılan `UP`'tan büyükse aradaki her `n` için `kesim_kaydi(..., kaynak="durum")`. `busy=1` iken telafi yapılmaz; sonraki `busy=0` durumunu bekler. MES açıldıktan sonraki ilk `status` (retained olsa da) ve her yeni `boot` **taban** kabul edilir: o `n` "son sayılan" olur, eksik sayılmaz. (Sahte giyotin `STATE`'i `UP`'tan hemen sonra `busy=0` ile bastığı için kayıp `UP` onunla oluşmaz; bu yol yalnız birim testte sınanır.)
   - `<kök>/log` satırlarından (`OK|`, `ERR|`, `AYAR|`, `BOOT|`) sonuncusunu bellekte tut (B5.4c gösterir).
   - Başlatma: kendi yönlendirici dosyan `mes_web/stations/routes_giyotin.py` (Ek B "Ortak dosyalar"; iskeleti Atölye açar). Dinleyiciyi dosyadaki `baslat(ortam)` işlevinde başlat, `durdur()` işlevinde kapat. `router.on_startup` / `on_shutdown` **kullanma**: FastAPI 0.167'de alt yönlendirici olayları birden çok kez çalışır; bir kez çalışmayı kilitli `routes.py` garanti eder (`tests/test_stations_raylar.py`). `routes.py` ve `app.py` değişmez. `giyotin.py`'ye `ortam.kayit` (Excel'e yazan tek kapı) geçer.
   - Broker'a bağlanamazsa MES açılmaya devam eder (testlerde broker kapalı `127.0.0.1:1`).
@@ -375,7 +371,7 @@ Kim: Zehra (ilk oturum Atölye yanında) · MASA · Ön koşul: B1.6 · ~4 sa
 - Dokun: yeni `mes_web/stations/giyotin.py`, `mes_web/stations/routes_giyotin.py`, yeni `tests/test_stations_giyotin.py` (sahte paho istemcisi; desen `tests/test_mqtt_ingest_routing.py`).
 - Dokunma: `mqtt_runtime.py`, `config.py`, `app.py`, `routes.py` (Atölye bağladı), konveyör kökü, kilitli dosyalar.
 - Bitti:
-  - Testler: `BTN`/`DOWN`/`UP` → Excel'de 42/43/40; aynı `UP` iki kez → 1 kesim; `n` atlaması → eksik sayıldı (`kaynak=durum`); ilk `status` taban, sayım yok; kesim başlamamışken `UP` → kaydedildi, sayılmadı (`durum=izinsiz`); `STATE` ek alanları uçta; bilinmeyen satır hata vermiyor; broker yokken uygulama açılıyor.
+  - Testler: `BTN`/`DOWN`/`UP` → Excel'de 42/43/40; aynı `UP` iki kez → 1 kesim; kayıp `UP` + `busy=0` `STATE` → eksik sayıldı (`kaynak=durum`); `busy=1` `STATE`'te `n` artmış → sayım yok, ardından gelen `UP` ya da `busy=0` `STATE` ile tam 1 kesim; ilk retained `status` taban, sayım yok; yeni `boot` değeri taban, sayım yok (eski `boot`'un `n`'i ile karşılaştırılmaz); kesim başlamamışken `UP` → kaydedildi, sayılmadı (`durum=izinsiz`); `STATE` ek alanları uçta; bilinmeyen satır hata vermiyor; broker yokken uygulama açılıyor.
   - Demo: broker 18883, `MES Web demo`, bölüm 2'deki uçla 3 kutuluk emir, `fake_giyotin.py --bekci 0`, elle `mosquitto_pub -p 18883 -t sau/iot/giyotin/cmd -m "IZIN|1"`. Kiosk'tan vardiya aç, tablette kesim Başla, 7 Enter → `/api/v2/istasyonlar` kesim `adet 7`, `fazla 1`. `/api/v2/giyotin` `bagli true`'yu son Enter'dan sonraki 10 sn içinde oku (sahte giyotin `STATE`'i periyodik basmaz); geç kaldıysan önce `mosquitto_pub ... -m "STATUS"`.
 - AI'ye ekle: "Konveyörün MQTT istemcisini kullanma ve değiştirme; ayrı istemci. Bu adımda `cmd` konusuna yayın yok. Excel'e yalnız `Kayit.kaydet` ve `bridge.kesim_kaydi` ile yaz. Broker hatası MES'i durdurmasın."
 - Zorluk 3. Gerekçe: ağ ve iş parçacığı, ama yalnız dinleme; sayım kuralı hazır (`kesim_kaydi`).
@@ -434,26 +430,30 @@ Kim: Zeynep · MASA · Ön koşul: B2.3; Atölye prizi P-hurda (Ertunga onayıyl
 - Yap: `izleyici.py`'ye ekle.
   - Bağlı öğenin (B2.3: `item_id` + `queued_at`) `completed_at` değeri dolunca `final_color`, iş emrinin `productColor`'ıyla karşılaştırılır. İki tarafı `parsers.normalize_color` ile normalleştir (Mega `KIRMIZI` der, iş emri `red`).
   - Eşitse olay 48 (`box_id`, `item_id`, `renk`), kutuya `karar: "onay"`. Değilse olay 49 (`okunan`, `beklenen`), `karar: "hurda"`. Karar bir kez yazılır (`request_id` = `kalite-<box_id>`).
-  - **Hurda kutu pakete giremez.** Çekirdek, renk uyuşmasa da kutuyu okunan rengin paketleme tamponuna (`componentBuffer.byColor`) ekler (`oee_state.py` `_record_station1_transfer`); uyuşmazlık yalnız emre sayılmayı engeller. Bu yüzden hurda kararından sonra Atölye prizi P-hurda çağrılır: `manager.hurda_tampondan_dus(okunan_renk, adet=1)` → `{"renk", "onceki", "sonraki", "dusen"}` (`oee_state.py`, `edit_stations`'ın hemen altı; kilitli test `tests/test_hurda_prizi.py`). Sayaç 0'ın altına inmez. Prizin kendisi tekrarı bilmez: yalnız kararın ilk yazıldığı turda çağır (karar `kalite-<box_id>` ile bir kez yazılır; `yinelenen` ise çağırma). Sonucu kutu kaydına `tampon_dusen` olarak yaz.
+  - **Hurda kutu ve paketleme tamponu.** Çekirdek, renk uyuşmasa da kutuyu okunan rengin tampon sayacına (`station1.componentBuffer.byColor`) ekler (`oee_state.py` `_record_station1_transfer`); uyuşmazlık yalnız emre sayılmayı engeller. **Paketleme bu tampona bakmaz** (`start_package_cycle`): tampon yalnız göstergedir. Bu yüzden "hurda kutu pakete girmez" kuralı yazılımla değil **fiziksel ayrımla** sağlanır: hurda kararında tablet ve `GET /api/v2/kalite` operatöre "HURDA: <box_id> kutusunu hurda kabına koy, pakete koyma" der. P-hurda göstergeyi doğru tutar.
+  - Hurda sırası (ikisi de tekrar güvenli; yarıda kesilirse aynı istek baştan tekrarlanır):
+    1. Önce priz: `manager.hurda_tampondan_dus(okunan_renk, anahtar=box_id, adet=1)` → `{"renk", "onceki", "sonraki", "dusen", "yinelenen"}`. Aynı `anahtar` ile ikinci çağrı düşürmez (`yinelenen=True`); işlenen anahtarlar `state["stations"]["hurda_tampon"]`'da (son 500). Sayaç 0'ın altına inmez.
+    2. Sonra `ortam.kayit.kaydet(...)` ile olay 49 (`request_id` = `kalite-<box_id>`); aynı `request_id` ikinci kez yazılmaz.
   - `onay + hurda` = kutu adedi olunca konveyör istasyonu `bitti` olur ve olay 47 yazılır (`erp_op="Renk Ayirma"`, `adet=onay`). `bridge.bitir` builtin istasyonu kabul etmez; olayı `Kayit.kaydet` ile kendin yaz, satırı `bridge.station_row(state, oid, "konveyor")` ile güncelle.
   - **Kapanış:**
     - `hurda == 0`: main iş emri kendiliğinden `pending_approval`'a geçer. Operatör mevcut kiosk "onayla" ile kapatır; ERPNext bildirimi oradan gider (`app.py` → `kapi.rapor_ver`). Öğrenci kodu `accept_active_work_order`'ı çağırmaz.
-    - `hurda > 0`: yeni uç `POST /api/v2/is-emri/kapat-eksik` `{request_id, order_id}` → `erpnext.kapi.kapat_kisa(manager, "konveyor_hurda", expected_order_id=order_id, config=AppConfig.from_env(), sink=get_sink())`. Uç yalnız konveyör `bitti` ve hurda > 0 iken çalışır.
+    - `hurda > 0`: yeni uç `POST /api/v2/is-emri/kapat-eksik` `{request_id, order_id}` → `erpnext.kapi.kapat_kisa(manager, "konveyor_hurda", expected_order_id=order_id, config=AppConfig.from_env(), sink=ortam.get_sink())`. `get_sink()` yalnız kilitli `kapat_kisa`'ya geçirilir; öğrenci kodu onunla Excel'e yazmaz. Uç yalnız konveyör `bitti` ve hurda > 0 iken çalışır.
   - Uç `GET /api/v2/kalite` → kutu kararları ve konveyör durumu.
 - Dokun: `mes_web/stations/izleyici.py`, `mes_web/stations/routes_kutu.py`, yeni `tests/test_stations_kalite.py`.
 - Dokunma: `apply_quality_override`, `close_active_work_order_short` (doğrudan), `accept_active_work_order`, `hooks.report`, `componentBuffer`'a doğrudan yazım (yalnız P-hurda prizi), kilitli dosyalar.
 - Bitti: test: mavi emir, 3 kutu, 2 MAVI + 1 KIRMIZI → 48, 48, 49; konveyör `bitti` + 47 `Renk Ayirma` `adet=2`; kapat-eksik → `completed`, sonuçta `order.goodQty == 2`; ikinci çağrı `already_closed`; başka emir aktifken 409 `ACTIVE_ORDER_MISMATCH`.
-  - **Hurda-tampon testi (K10):** hurda kararından önce ve sonra `componentBuffer.byColor` aynı (kırmızı +1 sonra −1; mavi +2). Ardından kırmızı paket emri ve mavi paket emri hurda kutuyu tüketemiyor (kırmızı tamponda hurda kaynaklı kutu yok); aynı karar ikinci kez gelince tampon ikinci kez düşmüyor.
-- AI'ye ekle: "Karar yalnız `stations` bölümünde. Tampondan düşmeyi yalnız Atölye'nin P-hurda prizi ile yap. Kapamayı yalnız `kapi.kapat_kisa` ile yap. `hooks.report`'u çağırma."
+  - **Hurda-tampon testi (K10):** hurda kararından sonra `componentBuffer.byColor` kırmızı sayacı aktarımdan önceki değerine döndü (+1 sonra −1; mavi +2). Aynı kutu için karar turu tekrarlanınca (ör. priz çağrıldı, olay yazılmadan süreç kesildi) priz `yinelenen=True` döner, sayaç ikinci kez düşmez, olay 49 tek. `GET /api/v2/kalite` hurda kutu için fiziksel ayrım talimatını taşıyor. Paketleme ucundan "giremez" ölçülmez: paketleme tampona bakmaz (bölüm 9, bilinen sınır).
+- AI'ye ekle: "Karar yalnız `stations` bölümünde. Hurdada önce `hurda_tampondan_dus(renk, anahtar=box_id)`, sonra `kayit.kaydet`. Tamponu başka yoldan değiştirme. Kapamayı yalnız `kapi.kapat_kisa` ile yap. `hooks.report`'u çağırma. `get_sink()` ile Excel'e yazma."
 - Zorluk 4. Gerekçe: iki çekirdek yolu doğru sırada kullanmak, yarış.
 
 **B2.5 Eksik kapama düğmesi ve Excel kanıtı**
 Kim: Zeynep · MASA · Ön koşul: B2.2 ve B2.8 · ~2 sa
 - Yap:
-  - Bantlama tabletine "İş emrini eksik kapat" düğmesi: yalnız `GET /api/v2/kalite` hurda > 0 ve konveyör `bitti` iken görünür; basınca onay sorar, `POST /api/v2/is-emri/kapat-eksik` gönderir.
+  - Bantlama tabletinde (`istasyon.bantlama.js`) hurda kutu için kırmızı "HURDA: <box_id> kutusunu hurda kabına koy, pakete koyma" uyarısı (`GET /api/v2/kalite`).
+  - Bantlama tabletine (`istasyon.bantlama.js`) "İş emrini eksik kapat" düğmesi: yalnız `GET /api/v2/kalite` hurda > 0 ve konveyör `bitti` iken görünür; basınca onay sorar, `POST /api/v2/is-emri/kapat-eksik` gönderir.
   - Sonra Demo + `fake_giyotin` + `fake_mega`: 1 mavi iş emri (2 kutu; bölüm 2'deki uçla `WO-DEMO-MAVI2-..`), 5 kesim, 2 kutu bantlama, `fake_mega --renkler MAVI,KIRMIZI`, eksik kapat.
   - Demo Excel'inin (`logs/demo/MES_Konveyor_Veritabani_demo.xlsx`) **kopyasını** açıp `1_Olay_Logu`'na bak. Asıl dosyayı açma: açık Excel kaydı bozar (S14).
-- Dokun: `istasyon.js`, `istasyon.html`, yeni `docs/atolye-v2/excel-kaniti.md`.
+- Dokun: `mes_web/static/istasyon.bantlama.js` (düğme bantlama ekranında; Ek B "Ortak dosyalar"), yeni `docs/atolye-v2/excel-kaniti.md`.
 - Bitti: kopyada sırasıyla: 46; 5 × (42, 43, 40); 47 (`Kesim`, `adet=5`, `fazla=1`); 46; 2 × (50, 51, 51, 51, 41); 47 (`Bantlama`); 48, 49; 47 (`Renk Ayirma`, `adet=1`). `notes` içinde `box_id`. Ara stok `blue` açılışa göre +1. B5.4b birleştiyse kesimden önce 44, İşi bitir'den sonra 45 de görünür. Ekran görüntüsü PR'da.
 - AI'ye ekle: "Excel'in kendisini açma, kopyasını aç. Excel'e yazan kod yazma."
 - Zorluk 2.
@@ -474,7 +474,7 @@ Model sadedir: BOM operasyonsuz, ERPNext'e yalnız tek Manufacture gider. Job Ca
 - **ERPNext'in sınırı:** ERPNext'ten yalnız kutu emirleri gelir. Paket emri ERPNext'ten gelmez ve ERPNext'e bildirilmez (B3.5, B3.6).
 
 **B3.1 Atölye'ye ait ERPNext kopyası (port 8081)**
-Kim: Zeynep (yazan); Zehra kendi Mac'inde README ile kurar (B3.1-k) · MASA · Ön koşul: B1.6; **Ertunga'nın Compose girdisi (`pwd.yml`, frappe_docker `d2593e8`) B3.1'den önce teslim edilmiş** · ~4 sa (ikinci makinede ~2 sa)
+Kim: Zeynep (yazan); Zehra kendi Mac'inde README ile kurar (B3.1-k, ayrı kabul) · MASA · Ön koşul: B1.6; **Ertunga'nın Compose girdisi (`pwd.yml`, frappe_docker `d2593e8`) B3.1'den önce teslim edilmiş** · ~4 sa (ikinci makinede ~2 sa)
 - Yap:
   - Önce ölç (K4): RAM ve boş disk (≥ 10 GB önerilir). Windows'ta Docker Desktop (WSL2), macOS'ta Docker Desktop (Apple Silicon ya da Intel sürümü).
   - `erpnext/pwd.yml`: Ertunga'nın verdiği `pwd.yml`'in kopyası. Değişiklikler: dosyanın en üstüne `name: atolye-erpnext` (unutulan `-p` yüzünden Super MES'in volume'larına bağlanmayı engeller); ön yüz portu `127.0.0.1:8081:8080`; imaj etiketi `v16.62.0` aynen.
@@ -483,10 +483,11 @@ Kim: Zeynep (yazan); Zehra kendi Mac'inde README ile kurar (B3.1-k) · MASA · �
   - Başlat: `docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env up -d`. İlk `create-site` ~5 dk sürer.
 - Dokun: yeni `erpnext/pwd.yml`, `erpnext/.env.example`, `.gitignore` (1 satır: `!erpnext/.env.example`), yeni `erpnext/README.md` (aç / kapat / durum komutları, Windows ve macOS; "Ertunga'nın bilgisayarında Super MES ERPNext'ini yalnız Ertunga durdurur ve başlatır" notu).
 - Dokunma: `mes_web/`, `C:\dev\nexterp`, `frappe_docker` projesi.
-- Bitti: ping → `{"message":"pong"}`. Windows: `Invoke-RestMethod http://127.0.0.1:8081/api/method/ping` (çıktı `message : pong`). macOS: `curl http://127.0.0.1:8081/api/method/ping`. Administrator girişi çalışıyor. `docker compose ls` → `atolye-erpnext` ayrı proje. İkinci öğrenci README'yi harfiyen izleyip kendi makinesinde aynı sonucu aldı.
+- Bitti: ping → `{"message":"pong"}`. Windows: `Invoke-RestMethod http://127.0.0.1:8081/api/method/ping` (çıktı `message : pong`). macOS: `curl http://127.0.0.1:8081/api/method/ping`. Administrator girişi çalışıyor. `docker compose ls` → `atolye-erpnext` ayrı proje. B3.1 tek makinede (Zeynep) biter ve birleşir.
 - AI'ye ekle: "`docker compose down -v`, `volume prune`, `system prune` önerme ve çalıştırma. Proje adı yalnız `atolye-erpnext`. Parolayı dosyaya yazma. İmaj etiketini değiştirme."
 - Zorluk 2.
 - Not: kök `erpnext/` klasörü (Docker ve veri betikleri) ile `mes_web/erpnext/` (MES kodu) ayrı şeylerdir.
+- **B3.1-k (ikinci makine kabulü):** Kim: Zehra · Ön koşul: B3.1 birleşti · ~2 sa. Birleşmiş README'yi harfiyen izleyip kendi Mac'inde aynı ping ve giriş sonucunu alır; README'de eksik görürse Zeynep'e küçük düzeltme PR'ı açtırır. Bitti: ekran görüntüsü `docs/atolye-v2/ortam-zehra.md`'ye eklendi.
 
 **B3.2 ERPNext verileri: şirket + operasyonsuz BOM**
 Kim: Zeynep · MASA · Ön koşul: B3.1 · ~5 sa
@@ -531,7 +532,7 @@ Kim: Zeynep · MASA · Ön koşul: B3.2 ve B3.3 · ~5 sa
 - Zorluk 3.
 
 **B3.5 Çekme: `poll` kancasını doldur + `erp` başlatıcı argümanı**
-Kim: Zeynep · MASA · Ön koşul: B3.4 · ~6 sa
+Kim: Zeynep · MASA · Ön koşul: B3.4; başlatıcı satırları B5.4b ve B4.4 birleştikten sonra birleşir (Ek B sırası; Python kısmı beklemez) · ~6 sa
 - Yap:
   - Yeni `mes_web/erpnext/source.py`; `hooks.poll` gövdesi bunu çağırır. İstemci → eşleyici → `manager.import_work_orders(emirler, replace_existing=False)`.
     - **`replace_existing=False` zorunlu.** Varsayılan `True`'dur ve listede olmayan bütün bekleyen emirleri siler: paket emirlerini ve bir önceki turda gelenleri (`oee_state.py` `import_work_orders`).
@@ -539,9 +540,9 @@ Kim: Zeynep · MASA · Ön koşul: B3.4 · ~6 sa
     - **Silme yalnız kesin iptal ya da kapanışta:** ERPNext'te tek tek okunup `docstatus == 2` (iptal) ya da `status` `Closed`/`Stopped`/`Completed` olduğu görülen, MES'te hâlâ `queued` emirler → `manager.drop_queued_orders(ids)`. Listede "görünmemek" silme nedeni değildir (süzgeç, sayfa, yetki ya da ağ hatası olabilir).
   - Önbellek ve durum: `connected` / `degraded` / `offline`. Uç `GET /api/v2/erpnext` durumu gösterir.
   - Başlatıcıya ikinci argüman: `erp` → `MES_WEB_WORK_ORDER_SOURCE=erpnext`. Örnek `cmd /c "Baslaticilar\MES Web.cmd" demo erp`, macOS `"Baslaticilar/MES Web.command" demo erp`. Üç dosya birlikte değişir. (Başlatıcı dışarıdan gelen `MES_WEB_*` değişkenlerini sildiği için ERPNext kaynağı ancak böyle açılır.) Başlatıcı sahibi Zehra'dır; birleştirme sırası Ek B "Ortak dosyalar"da.
-  - **Paket emri kaynağı:** `erp` kipinde MES açılışta dosyadaki emirleri yüklemez (`runtime.py`: dosya yalnız `MES_WEB_WORK_ORDER_SOURCE=file` iken yüklenir). Bu yüzden paket emri yoktur. Yeni `tools/paket_emri_yukle.py`: `mes_web/ferp_import/ferp_work_orders.json`'dan yalnız paket emirlerini (`materials` dolu) okur, çalışan MES'e `POST /api/modules/konveyor_main/work-orders/import` `{"orders": [...], "replace_existing": false}` ile ekler; adres yalnız `127.0.0.1`. (Karar gerekli: Ertunga paket emrini ERPNext'ten istemezse varsayılan budur.)
+  - **Paket emri kaynağı:** `erp` kipinde MES açılışta dosyadaki emirleri yüklemez (`runtime.py`: dosya yalnız `MES_WEB_WORK_ORDER_SOURCE=file` iken yüklenir). Bu yüzden paket emri yoktur. Yeni `tools/paket_emri_yukle.py`: `mes_web/ferp_import/ferp_work_orders.json`'dan yalnız paket emirlerini (`materials` dolu) okur, çalışan MES'e `POST /api/modules/konveyor_main/work-orders/import` `{"orders": [...], "replace_existing": false}` ile ekler; adres yalnız `127.0.0.1`. Karar: paket emri dosyadan yüklenir ve ERPNext'e bildirilmez.
   - **Uyarı:** `erp` kipinde paneldeki iş emri "yeniden yükle" (`work-orders/reload`) `replace_existing=True` ile çalışır ve ERPNext'ten gelen bekleyen emirleri siler. Bu kipte kullanılmaz; `erpnext/README.md` ve B6.1 tablosu bunu yazar.
-- Dokun: yeni `mes_web/erpnext/source.py`, `mes_web/erpnext/hooks.py` (yalnız `poll` gövdesi), `mes_web/stations/routes_erpnext.py` (1 uç), `Baslaticilar/MES Web.cmd`, `Baslaticilar/ps1/Start-MesKip.ps1`, `Baslaticilar/MES Web.command`, yeni `tools/paket_emri_yukle.py`, yeni `tests/test_erpnext_source.py`.
+- Dokun: yeni `mes_web/erpnext/source.py`, `mes_web/erpnext/hooks.py` (yalnız `poll` gövdesi), `mes_web/stations/routes_erpnext.py` (1 uç), `Baslaticilar/MES Web.cmd`, `Baslaticilar/ps1/Start-MesKip.ps1`, `Baslaticilar/MES Web.command`, yeni `tools/paket_emri_yukle.py`, `erpnext/README.md` ("`erp` kipinde iş emri yeniden yükle kullanılmaz" ve `paket_emri_yukle.py` notu), yeni `tests/test_erpnext_source.py`.
 - Dokunma: `hooks.report` (B3.6), `hooks.py` imzaları, `routes.py`, kilitli dosyalar.
 - Bitti:
   - Testler: `replace_existing=False` ile çağrılıyor; önceden yüklü paket emri ve dosya emri turdan sonra duruyor; boş sonuçta `import_work_orders` çağrılmıyor, kuyruk değişmiyor; listede görünmeyen emir silinmiyor; yalnız `docstatus == 2` ya da kapalı okunan emir düşüyor; ERPNext kapalıyken tur atlanıyor.
@@ -577,7 +578,7 @@ Kim: Zeynep · MASA · Ön koşul: B3.6 · ~3 sa
 - Zorluk 3.
 
 **B3.8 Masa başında uçtan uca**
-Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 · ~3 sa/kişi
+Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 (B3.7 bölüm 8'in 6. maddesiyle kesildiyse: B3.6 ve B2.5; o zaman bu kart `MES-TEST` emriyle yapılır ve B3.7'nin "tekrar gönderimde yeni kayıt yok" ölçütünü de taşır) · ~3 sa/kişi
 - Yap: kendi `atolye-erpnext`'inizi (8081) açın, `MES Web demo erp`. ERPNext emri (3 kutu) → kesim (`fake_giyotin`) → bantlama → `fake_mega` (1 yanlış renk) → eksik kapat. Biri Windows'ta, biri macOS'ta.
 - Kesim izni: B5.4b birleştiyse otomatik (`fake_giyotin` bekçi açık, elle `IZIN` yok). Birleşmediyse B5.4a yöntemi: `fake_giyotin --bekci 0` + elle `IZIN|1` yalnız 18883'e.
 - Ertunga'nın bilgisayarında denenecekse önce Ertunga Super MES ERPNext'ini durdurur (B6.3'teki sıra) ve iş bitince yine o başlatır.
@@ -604,16 +605,17 @@ Kim: Zehra · MASA · Ön koşul: B1.6 · ~5 sa
 - Zorluk 2.
 
 **B4.3 Kip rozeti ve olay bağlantısı**
-Kim: Zehra · MASA · Ön koşul: B4.2 · ~3 sa
+Kim: Zehra · MASA · Ön koşul: B4.2; kesim kabulü (a) için B5.4a (izin: B5.4b birleştiyse otomatik, değilse B5.4a yöntemi `--bekci 0` + elle `IZIN|1` yalnız 18883) · ~3 sa
 - Yap: yeni uç `GET /api/v2/kip` → `{"kip": "gercek"|"sim"}` (`AppConfig.from_env().kip`). Rozet kipten: **GERÇEK** (yeşil) / **SİM** (turuncu). İki ayrı panel yok: her süreç yalnız kendi olaylarını taşır. Kip okunamazsa kırmızı "KİP BİLİNMİYOR", sahne boş.
   - **Canlı veri iki kaynaktan, yeni uç uydurmadan:**
-    - Konveyör: mevcut panel akışı. `ikiz-olaylar.js` `ws://<host>/ws/modules/konveyor_main`'e bağlanır; gelen `{"type": "dashboard_snapshot", "data": ...}` iletisinin `data`'sını `digital-twin.js`'in dışa açık `acceptDashboardSnapshot(data)` işlevine verir. Kopunca 1-5 sn aralıkla yeniden bağlanır (desen `app.js` `connectSocket`). Canlı kipi seçmek için sayfa `?twin=live` ile açılır (`digital-twin.js` kaynağı buradan seçer); `/ikiz` bunu kendisi ekler.
+    - Konveyör: mevcut panel akışı. `ikiz-olaylar.js` `ws://<host>/ws/modules/konveyor_main`'e bağlanır; gelen `{"type": "dashboard_snapshot", "data": ...}` iletisinin `data`'sını **eşleyip** `digital-twin.js`'in dışa açık `acceptDashboardSnapshot(data)` işlevine verir.
+    - **Eşleme (arşiv JS eski alan adlarını okur):** arşiv `connection.mega_status.state` ve `counts.total` okur; güncel snapshot `connection.mega_heartbeat.state` (`store.py`) ve `counts.red/yellow/blue` verir (`total` yok). `ikiz-olaylar.js` iletmeden önce kopyada `connection.mega_status = connection.mega_heartbeat` ve `counts.total = red + yellow + blue` kurar. `digital-twin.js`'te yalnız 122. satır değişir. Kopunca 1-5 sn aralıkla yeniden bağlanır (desen `app.js` `connectSocket`). Canlı kipi seçmek için sayfa `?twin=live` ile açılır (`digital-twin.js` kaynağı buradan seçer); `/ikiz` bunu kendisi ekler.
     - Kesim ve bantlama: 1 sn'de bir `/api/v2/olaylar?after=<seq>`. Olay 42 (`giyotin_buton`) gelince giyotin lambası "Çevrim sürüyor", olay 40 (`giyotin_kalkti`) gelince "Kesim yok" (sahte giyotinde `busy` hep 0 olduğu için `/api/v2/giyotin` `busy`'si kullanılmaz).
 - Dokun: `ikiz.html`, yeni `mes_web/static/ikiz-olaylar.js`, `mes_web/stations/routes_ikiz.py` (1 uç), yeni `tests/test_kip_ucu.py`.
 - Bitti: test: `MES_WEB_KIP=sim` ortamında uç `sim` döner. Demo'da `/ikiz` GERÇEK rozetli. Ayrı kabul senaryoları (ekran kaydı):
   - (a) Kesim: tablette Başla + sahte giyotinde 1 Enter → 1 sn içinde ikizde giyotin lambası yanıp söner.
-  - (b) Konveyör: `fake_mega --renkler KIRMIZI` → kutu bantta görünür (ENQ), bırakılınca (`RELEASED`) sayaç +1. Broker kapalıyken "Fiziksel hat bağlantısı bekleniyor" yazar.
-  - (c) Paketleme: arşiv ikizi paketleme olayı taşımaz (`analytics.mjs` `physicalLog`'da paketleme yok). Kabul: bırakılan kutunun ikizdeki son hâli ekran kaydında gösterilir ve paketlemenin canlı gösterilmediği PR'a bilinen sınır olarak yazılır. Paketleme görselini eklemek bu kartın işi değildir.
+  - (b) Konveyör: `fake_mega` yalnız `<kök>/logs` yayımlar; heartbeat ve `status` üretmez. Bu yüzden önce elle `mosquitto_pub -p 18883 -t sau/iot/mega/konveyor/heartbeat -m online` (10 sn geçerli), hemen ardından `fake_mega --renkler KIRMIZI`. Beklenen: ENQ ile kutu bantta görünür ve sayaç +1 (`counts` ENQ'da artar), `RELEASED` ile bırakılır. Heartbeat gönderilmezse kutular yine görünür ama sayaç "—" ve metin "Mega'dan güncel durum bekleniyor" kalır; bu da kabulde bir kez gösterilir. Broker kapalıyken "Fiziksel hat bağlantısı bekleniyor".
+  - (c) Paketleme (kesilebilir alt madde, bölüm 8): arşiv ikizi paketleme olayı taşımaz (`analytics.mjs` `physicalLog`'da yok) ve snapshot'ta `station2` yok. Basit gösterim: `ikiz-olaylar.js` snapshot'ın `work_orders.active_order`'ı paket emriyse (`materials` dolu) ikizin yanına "Paketleme: <emir> <tamamlanan>/<adet>" metni ve `work_orders.inventory` satırlarını yazar. Kabul: Demo'da paket emri başlatılınca metin görünür. Kesilirse son ürünün "ikiz tüm akışı gösterir" maddesinden sapma olarak bölüm 9'a yazılır.
   - SİM rozetinin canlı kontrolü B4.4'te.
 - AI'ye ekle: "Rozeti tahmin etme, yalnız `/api/v2/kip`'ten oku."
 - Zorluk 2.
@@ -632,7 +634,9 @@ Kim: Zehra · MASA · Ön koşul: B4.3 · ~4 sa
 - Dokunma: `config.py`, yeni başlatıcı dosyası açma.
 - Bitti:
   - Test (başlatıcı metinlerini okur, iki işletim sistemi için): `sim` bloğunda port 8090, kökler `sim/`, **yazılabilir bütün yollar** (durum, Excel, FERP pending, FERP examples) `logs/sim/` altında, ERPNext kaynağı `file`; hiçbir yazılabilir yol ve kök Demo ya da gerçekle aynı değil.
-  - Elle: `demo` (8080) ve `sim` (8090) aynı anda açık; `/ikiz` 8080'de GERÇEK, 8090'da SİM. SİM'de vardiya aç, bir emri başlat, **onayla** (FERP çıktısı ancak onayda yazılır). Sonra karşılaştır: `logs/demo/` ve gerçek `logs/` altındaki durum dosyası, Excel ve `ferp_exports/` klasörlerinin değişiklik zamanı SİM'den önceki ile aynı; yeni dosyalar yalnız `logs/sim/` altında.
+  - Elle: `demo` (8080) ve `sim` (8090) aynı anda açık; `/ikiz` 8080'de GERÇEK, 8090'da SİM.
+  - **Onaylı emirle ayrım kabulü:** onay ucu emir `pending_approval` değilse 400 `ACTIVE_WORK_ORDER_NOT_PENDING_APPROVAL` döner (`app.py` kiosk `accept-active`). Bu yüzden: SİM'e bölüm 2'deki uçla (port 8090) 1 kutuluk emir ekle (ör. kırmızı), SİM kiosk'undan vardiya aç ve emri başlat; `fake_mega --kok sim/mega/konveyor --renkler KIRMIZI` ile emri tamamlayan tek kutu → emir `pending_approval` → SİM kiosk'undan **onayla** (FERP çıktısı ancak onayda yazılır).
+  - Karşılaştırma: SİM'den önce ve sonra `logs/demo/` ve gerçek `logs/` altındaki durum dosyası, Excel ve `ferp_exports/` klasörlerinin **dosya listesi ve içerik özeti** (Windows `Get-FileHash`, macOS `shasum -a 256`) aynı. Yeni FERP dosyaları yalnız `logs/sim/ferp_exports/` altında.
   - `check_launchers` → `MISSING = 0`. İki işletim sisteminde denendi.
 - AI'ye ekle: "Gerçek `logs/` dosyalarına yazan hiçbir yol önerme. Broker `broker.emqx.io` olmasın. Yeni başlatıcı dosyası açma."
 - Zorluk 2.
@@ -790,7 +794,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: H2'de birleşmiş ne varsa; H4'te B5.
 - Zorluk 1.
 
 **B6.3 Uçtan uca demo** (HAT, H4, Ertunga'nın bilgisayarında)
-Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 ve B4.5 (5. adım) · ~2 sa
+Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. adım). B5.5/B5.6 yetişmezse ve Ertunga bölüm 8'in 7. maddesine karar verdiyse: 4. adımın kesimi `demo` kipinde `fake_giyotin` ile masa başında gösterilir, gerisi aynı · ~2 sa
 - Yap (sıra önemli):
   1. **Ertunga** Super MES ERPNext'ini durdurur: `C:\dev\nexterp\baslaticilar\ERPNext-Durdur.cmd` (veri kalır). Öğrenci bu adımı yapmaz.
   2. `atolye-erpnext`'i aç (8081), ping'e bak.
@@ -883,10 +887,11 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 3. B2.4 izleme ucu (yalnız `id-zinciri.md` belgesi kalır, −3 sa).
 4. B4.5'in ikinci yarısı: tablet ve giyotin olaylarını oynatma (−2 sa). SİM yalnız konveyörü oynatır.
 5. B2.6 5. istasyon provası (−1 sa).
+5a. B4.3 (c) paketleme gösterimi (süre B4.3 içinde; kesilirse son üründen sapma olarak bölüm 9'a yazılır).
 6. B3.7 ayrı yapılmaz, B3.8 `MES-TEST` emriyle yapılır (−3 sa).
 7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demonun kesim kısmı `demo` kipinde `fake_giyotin` ile masa başında gösterilir; fiziksel hat B6.2 ile ayrıca gösterilir. B5.2-B5.4c yine teslim edilir.
 
-**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4, B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O5.
+**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O5.
 
 ---
 
@@ -907,6 +912,7 @@ Bunlar bilerek bırakıldı. Düzeltmeye kalkmayın; yapay zeka önerirse redded
 | ERPNext outbox yazılamazsa | Emir MES'te kapanır, `report` `error` döner; `goodQty` dosyada kalıcı olmadığı için rapor yeniden üretilemez | Hata `GET /api/v2/erpnext`'te görünür; Manufacture elle girilir (B3.6) |
 | `erp` kipinde iş emri yeniden yükleme | Panel "yeniden yükle" `replace_existing=True` ile ERPNext'ten gelen bekleyen emirleri siler | `erp` kipinde kullanılmaz (B3.5, B6.1 tablosu) |
 | Sahte giyotin zamanlamayı taklit etmez | Periyodik `STATE` yok, bekçi yalnız Enter'da, `busy` hep 0 | Zamanlama kabulleri gerçek kartta (B5.5); bölüm 2 |
+| Paketleme tampona bakmaz | `start_package_cycle` `componentBuffer`'ı denetlemez; hurda kutunun pakete girmesini yazılım engelleyemez | Fiziksel ayrım: tablet hurda kutu için "hurda kabına koy" der (B2.8, B2.5). P-hurda yalnız tampon göstergesini doğru tutar |
 | Ertunga'nın bilgisayarında 8080 çakışması | Super MES ERPNext'i ve atölye MES ikisi de 8080 | Demo günü önce Super MES ERPNext'i durdurulur, sonra geri başlatılır (B6.3) |
 | Excel en fazla bir kez | Süreç, durum yazıldıktan sonra ve Excel satırı gitmeden çökerse o satır kaybolur. Aynı `request_id` ile yeniden deneme yinelenen sayılır | Durum dosyası doğru kalır. Kabul edilen sınır |
 | `receipts` 500 | 500'den eski bir `request_id` yeniden gelirse ikinci kez sayılır | Giyotin kimliği `(boot, n)` taşıdığı için pratikte olmaz |
@@ -953,18 +959,18 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B2.3 | Konveyöre devir | MASA | B5.4a, Ek B | 6 | Py | evet | zor (4) |
 | B2.8 | Onay / hurda | MASA | B2.3, P-hurda (hazır) | 5 | Py | B2.3 ile aynı kişi | zor (4) |
 | B2.5 | Eksik kapama düğmesi + Excel kanıtı | MASA | B2.2, B2.8 | 2 | Ekran, Belge | hayır (iki rayı birleştirir) | |
-| B3.1 | ERPNext kurulumu (yazan) | MASA | B1.6, Ertunga'nın `pwd.yml`'i | 4 | ERP | evet | |
-| B3.1-k | ERPNext kurulumu (ikinci makine, README ile) | MASA | B3.1 | 2 | ERP | evet | diğer öğrenci |
+| B3.1 | ERPNext kurulumu (yazan; tek makinede biter) | MASA | B1.6, Ertunga'nın `pwd.yml`'i | 4 | ERP | evet | |
+| B3.1-k | ERPNext kurulumu (ikinci makine kabulü, README ile) | MASA | B3.1 birleşti | 2 | ERP | evet | diğer öğrenci |
 | B3.2 | ERPNext verileri + K6 | MASA | B3.1 | 5 | ERP, Py | evet | |
 | B3.3 | ERPNext okuma istemcisi | MASA | B1.6 (sahte sunucu) | 6 | Py | evet | |
 | B3.4 | Eşleyici | MASA | B3.2, B3.3 | 5 | Py, ERP | hayır | |
-| B3.5 | Çekme + `erp` argümanı + paket emri yükleyici | MASA | B3.4 | 6 | Py, başlatıcı | hayır | |
+| B3.5 | Çekme + `erp` argümanı + paket emri yükleyici | MASA | B3.4 (başlatıcı satırları B5.4b, B4.4'ten sonra birleşir) | 6 | Py, başlatıcı | hayır | |
 | B3.6 | Geri yazım | MASA | B3.5, B2.8 | 6 | Py, ERP | hayır | |
 | B3.7 | Canlı deneme | MASA | B3.6 | 3 | Py, ERP | hayır | kesilebilir (6.) |
-| B3.8 | Masa başında uçtan uca | MASA | B3.7, B2.5 | 3 × 2 | hepsi | ortak | ortak |
+| B3.8 | Masa başında uçtan uca | MASA | B3.7, B2.5 (B3.7 kesildiyse B3.6, B2.5) | 3 × 2 | hepsi | ortak | ortak |
 | B4.2 | İkiz sayfası | MASA | B1.6 | 5 | Ekran | evet | |
-| B4.3 | Kip rozeti | MASA | B4.2 | 3 | Ekran, Py | evet | |
-| B4.4 | SİM kipi (8090) | MASA | B4.3 | 4 | başlatıcı, Py | evet | iki OS'ta denenir |
+| B4.3 | Kip rozeti | MASA | B4.2; kesim kabulü için B5.4a | 3 | Ekran, Py | evet | |
+| B4.4 | SİM kipi (8090) | MASA | B4.3 (başlatıcı: B5.4b'den sonra birleşir) | 4 | başlatıcı, Py | evet | iki OS'ta denenir |
 | B4.5 | Geçmiş kaydı oynatma | MASA | B4.4 | 6 | Py | evet | ikinci yarısı kesilebilir |
 | B5.2 | Nano izin + ayar | MASA | B5.1 | 6 | FW | evet | |
 | B5.3 | ESP32 köprüsü | MASA | B5.2, Atölye ESP32 girdisi | 6 | FW | B5.2 ile aynı kişi | |
@@ -973,8 +979,8 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c, O5 | 2,5 | Hat, FW | hayır | + Ertunga |
 | B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8 | 1,5 × 2 | Hat | ortak | ortak |
 | B6.1 | Başlatıcı kipleri + demo bilgisayarı provası | MASA | B3.5, B4.4, B5.4b | 3,5 | başlatıcı, ERP | hayır | |
-| B6.2 | Konveyör regresyonu (H2 + H4) | HAT | - | 2 × 2 | Hat, Belge | ortak | ortak |
-| B6.3 | Uçtan uca demo | HAT H4 | B6.1, B6.2, B4.5 | 2 × 2 | hepsi | ortak | ortak |
+| B6.2 | Konveyör regresyonu (H2 + H4) | HAT | H2: o güne kadar birleşenler; H4: B5.6, B3.8 | 2 × 2 | Hat, Belge | ortak | ortak |
+| B6.3 | Uçtan uca demo | HAT H4 | B6.1, B6.2 (H4), B4.5; B5.5 yetişmezse bölüm 8/7 | 2 × 2 | hepsi | ortak | ortak |
 | B6.4 | Belgeler | MASA | B6.3 | 5 + 1 | Belge | evet | |
 | B2.6 | 5. istasyon provası | MASA | B2.2 | 1 | Py | evet | kesilebilir |
 | B2.4 | Kutu izleme ucu | MASA | B2.8 | 4 | Py, Belge | evet | kesilebilir |
@@ -987,23 +993,24 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | | Saat |
 |---|---|
 | Ortak kartlar (ikisi birlikte; kişi başı 11,5): B1.6, B1.7, B3.8, B5.6, B6.2, B6.3 | 23 |
-| Tek kişilik kesilmez kartlar (B3.1-k ve B3.7 dahil) | 119 |
-| **Kesilmez toplam** | **≈ 142 sa** (kişi başı ≈ 71) |
+| Tek kişilik temel kartlar (B3.1-k, B3.7 ve B4.5'in tamamı dahil) | 119 |
+| **Tam temel senaryo** | **≈ 142 sa** (kişi başı ≈ 71; B1 68,5, B2 73,5) |
+| Bölüm 8'in 4. ve 6. maddeleri uygulanırsa (B4.5 ikinci yarısı −2, B3.7 −3) | **≈ 137 sa** (B1 66,5, B2 70,5) |
 | Kesilebilir kartlar: B2.6, B2.4, B4.1, B4.6, B4.7 | 17,5 |
 | **Hepsi** | **≈ 159,5 sa** |
 
-İki haftalık kapasite K5'le ölçülür. Kesilmez toplam bile yüklüdür; kesme sırası bölüm 8'de.
+İki haftalık kapasite K5'le ölçülür. Tam temel senaryo bile yüklüdür; kesme sırası bölüm 8'de. 7. madde (son çare) süre düşürmez, B5.5'in hat riskini taşır.
 
 ### Atölye işleri (öğrenci kartı değil; Ertunga ve Claude)
 
 | İş | Ne zaman | Durum |
 |---|---|---|
 | B1.8 eki: sahte giyotin ayar komutları (`3ee6aac`) | B5.2'den önce | tamam |
-| **P-hurda prizi**: `OeeRuntimeStateManager.hurda_tampondan_dus(color, *, adet=1)` → `{renk, onceki, sonraki, dusen}`; kilitli test `tests/test_hurda_prizi.py` (Ertunga onayı 2026-12-11) | B2.8'den önce | tamam |
+| **P-hurda prizi**: `OeeRuntimeStateManager.hurda_tampondan_dus(color, *, anahtar, adet=1)` → `{renk, onceki, sonraki, dusen, yinelenen}`; anahtar tekrarında düşmez; kilitli test `tests/test_hurda_prizi.py` (Ertunga onayı 2026-12-11). Paketleme tampona bakmaz: hurda ayrımı fizikseldir | B2.8'den önce | tamam |
 | Demo başlatıcısında FERP örnek yolu `logs/demo/ferp_exports/examples/ferp_xls_seeded` | B4.4'ten önce | tamam |
 | `izle`de Arıza Bildir istisnası `docs/BILINEN-SORUNLAR.md` S22 | - | tamam (kod değişmez) |
 | Ortak yönlendirici iskeleti: `routes.py` (`RAYLAR`), `ortam.py` (`RayOrtami`), boş `routes_giyotin.py`, `routes_ikiz.py`, `routes_kutu.py`, `routes_erpnext.py`, kilitli `tests/test_stations_raylar.py` (Ek B "Ortak dosyalar") | B5.4a ve B2.7'den önce | tamam |
-| `AGENTS.md` çalışma alanına kartların dokunduğu yeni yollar (Ek B "Ortak dosyalar") | ilk gün | yapılacak |
+| `AGENTS.md` çalışma alanına kartların dokunduğu yeni yollar ve başlatıcı birleşme kuralı (Ek B "Ortak dosyalar") | ilk gün | tamam (kök `README.md` izni B6.4 için eklenecek) |
 | Ertunga'nın Compose girdisi (`pwd.yml`, frappe_docker `d2593e8`) öğrenciye teslim | B3.1'den önce | yapılacak |
 | ESP32 PlatformIO girdisi (kart adı, `PubSubClient` sürümü; `CPP/` altında `platformio.ini` yok) | B5.3'ten önce | yapılacak |
 | B3.1 birleşince `erpnext/pwd.yml`'i kilit listesine ekle | B3.1 sonrası | yapılacak |
@@ -1068,7 +1075,7 @@ Kanıt paketi: panelin ekran görüntüsü, ilk 5 `MEGA|STATUS` satırı, günl�
 
 ### Ortak dosyalar: sahip ve birleştirme sırası
 
-`app.py` yalnız `routes.build_station_router`'ı bağlar (tek `include_router`). Çakışmayı azaltmak için her ray kendi yönlendirici dosyasına yazar; `routes.py`'ye öğrenci dokunmaz. Atölye iskeleti kurdu: `routes.py` `RAYLAR` listesindeki her ray dosyasından `build_router(ortam)` alır ve bağlar; sunucu açılışında her rayın `baslat(ortam)`'ını, kapanışta `durdur()`'unu **bir kez** çağırır. `ortam` (`RayOrtami`): `get_manager`, `get_sink`, `now_text`, `static_dir`, `kayit`. Ray dosyasında `router.on_startup` kullanılmaz (FastAPI 0.167'de iki kez çalışır). `routes.py`, `ortam.py` ve `tests/test_stations_raylar.py` kilitlidir.
+`app.py` yalnız `routes.build_station_router`'ı bağlar (tek `include_router`). Çakışmayı azaltmak için her ray kendi yönlendirici dosyasına yazar; `routes.py`'ye öğrenci dokunmaz. Atölye iskeleti kurdu: `routes.py` `RAYLAR` listesindeki her ray dosyasından `build_router(ortam)` alır ve bağlar; sunucu açılışında her rayın `baslat(ortam)`'ını, kapanışta `durdur()`'unu **bir kez** çağırır. `ortam` (`RayOrtami`): `get_manager`, `get_sink`, `now_text`, `static_dir`, `kayit`. Excel'e yalnız `ortam.kayit.kaydet` yazar; `get_sink` doğrudan Excel yazımı için **kullanılmaz** (tek izin: kilitli `kapi.kapat_kisa`'ya `sink=` olarak geçirmek). Ray dosyasında `router.on_startup` ve `router.on_shutdown` kullanılmaz (FastAPI 0.167'de birden çok kez çalışır). Hata davranışı (`routes.py`): açılışta bir rayın `baslat`'ı hata verirse o ana kadar başlamış raylar ters sırada durdurulur ve hata yukarı çıkar (MES açılmaz); kapanışta bir rayın `durdur` hatası yazdırılır, diğerlerinin kapanmasını engellemez. `routes.py`, `ortam.py` ve `tests/test_stations_raylar.py` kilitlidir.
 
 | Dosya | Sahip | Kim, hangi kartta | Kural |
 |---|---|---|---|
@@ -1079,17 +1086,17 @@ Kanıt paketi: panelin ekran görüntüsü, ilk 5 `MEGA|STATUS` satırı, günl�
 | `mes_web/stations/routes_erpnext.py` | Zeynep | B3.5 | `GET /api/v2/erpnext` |
 | `mes_web/static/istasyon.html`, `istasyon.js`, `istasyon.css` | Zehra | B2.1 | Zeynep `istasyon.html`'e yalnız script satırı ve bantlama kabını ekler; `istasyon.css`'e yalnız `.bantlama-` önekli kural |
 | `mes_web/static/istasyon.bantlama.js` | Zeynep | B2.2, B2.5 | Zehra dokunmaz |
-| `Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1` | Zehra | B5.4b, B4.4, B6.1 (Zehra); B3.5 (Zeynep) | Önerilen birleşme sırası B5.4b → B4.4 → B3.5 → B6.1. Sonra birleşen önce `git merge origin/atolye-mes-v2` yapar, `check_launchers` ve `test_sim_ayrim`'i yeniden koşar. Her başlatıcı PR'ını diğer öğrenci kendi işletim sisteminde dener (kural 10) |
+| `Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1` | Zehra | B5.4b, B4.4, B6.1 (Zehra); B3.5 (Zeynep) | Birleşme sırası B5.4b → B4.4 → B3.5 → B6.1. Sonra gelen PR kendi dalını `git fetch` + `git merge origin/atolye-mes-v2` ile günceller (kural 2; rebase ve zorla push yok), çakışmayı çözer, `check_launchers` ve `test_sim_ayrim`'i yeniden koşar. Her başlatıcı PR'ını diğer öğrenci kendi işletim sisteminde dener (kural 10) |
 | `mes_web/stations/table.py` | ortak | B5.4c (olay 52, isteğe bağlı), B2.6 (geçici dal) | Olay 52 Zehra'nın; Zeynep yeni olay gerekirse 53'ten alır |
 | `mes_web/static/app.js` | Zehra | B5.4c | Yalnız serbest komut dalı |
 
-**`AGENTS.md` çalışma alanı dışında kalan, kartların dokunduğu yollar** (Atölye `AGENTS.md`'ye ekler):
+**Kartların `mes_web/stations/` ve `mes_web/erpnext/` dışında dokunduğu yollar.** `AGENTS.md` bunlara izin veriyor ("Kartların ayrıca izin verdiği dosyalar"; yalnız o kartta, "Dokun" satırı kadar). Durum: tamam; yalnız kök `README.md` (B6.4) izni bekliyor:
 - `Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1` (B3.5, B4.4, B5.4b, B6.1)
 - `mes_web/static/app.js` (B5.4c, yalnız serbest komut dalı)
 - `mes_web/static/ikiz.html`, `mes_web/static/ikiz-olaylar.js`, `mes_web/static/digital-twin.js`, `mes_web/static/digital-twin.css`, `mes_web/static/digital-twin/` (B4.2, B4.3), `mes_web/digital_twin/` (B4.2, yalnız taşınır)
 - `Giyotin_kontrol/izin/` (B5.2; `Giyotin_kontrol/src/main.cpp` ve `Giyotin_kontrol/platformio.ini` dışarıda kalır), `giyotin_esp/` (B5.3)
 - kök `erpnext/` (B3.1, B3.2), `.gitignore` (B3.1, yalnız `!erpnext/.env.example`)
-- `docs/atolye-v2/` (birçok kart), `README.md` ("atolye-mes-v2" bölümü, B6.4)
+- `docs/atolye-v2/` (birçok kart); kök `README.md` ("atolye-mes-v2" bölümü, B6.4; AGENTS.md iznini Atölye ekleyecek)
 - Kesilebilir: `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets` (B4.1)
 
 ### Uçlar

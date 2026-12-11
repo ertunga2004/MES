@@ -68,10 +68,15 @@ Ayrinti: [docs/mqtt-topics.md](docs/mqtt-topics.md) (dokunulmaz sozlesme bolumu;
 - MQTT istemci kimlikleri (`ESP32_<mac>`, `mes-web-live-<host>-<pid>`) bicimi korunur.
 
 ## GERCEK ve SIM kip
-- GERCEK ve SIM ayri sureclerdir, birbirine karismaz. Kip `MES_WEB_KIP=gercek|sim` (varsayilan `gercek`, bilinmeyen deger hata verir; `mes_web/config.py`). `sim` iken `erpnext/hooks.report` hic cagrilmaz. SIM baslaticisi henuz yok (B4.4).
-- SIM yalniz `MES_WEB_KIP=sim` ile ve ayri portta (8090) acilir. MQTT koku `sim/...`, Excel ve durum dosyasi `logs/sim/` altindadir.
-- SIM ERPNext'e yazmaz. GERCEK surec `sim/...`'e abone olmaz; SIM araclari `sau/iot/...`'e yayin yapamaz.
-- Bir dosyayi iki kip birden yazmaz. Sim verisi gercek Excel'e, gercek is emrine ve ERPNext'e asla girmez.
+- Hedef: GERCEK ve SIM ayri sureclerdir, birbirine karismaz. Sim verisi gercek Excel'e, gercek is emrine ve ERPNext'e asla girmez.
+- **Bugun olan (Faz 1):** `MES_WEB_KIP=gercek|sim` (varsayilan `gercek`, bilinmeyen deger hata verir; `mes_web/config.py`).
+  `sim` YALNIZ ERPNext'i ayirir: `erpnext/kapi.py` `hooks.report`'u cagirmaz, `runtime` ERPNext yoklamasini (`hooks.poll`) baslatmaz.
+  `hooks.report`'u yalniz `erpnext/kapi.py` cagirir (`tests/test_kapi_denetimi.py` denetler).
+- **Bugun OLMAYAN:** `MES_WEB_KIP=sim` durum dosyasini, Excel'i, MQTT kokunu ve portu DEGISTIRMEZ. Yalniz bu degiskenle acilan
+  surec gercek `logs/`'a ve `sau/iot/...` konularina baglanir. SIM icin bu ayarlari tek tek vermeden SIM acma.
+- **Plan (B4.4, SIM baslaticisi):** port 8090, MQTT koku `sim/...`, Excel ve durum dosyasi `logs/sim/`; GERCEK surec `sim/...`'e
+  abone olmaz; SIM araclari `sau/iot/...`'e yayin yapmaz. Sahte araclar (`tools/fake_*.py`) SIM araci degil, Demo gelistirme
+  aracidir: varsayilan kok `sau/iot/...`, yalniz 127.0.0.1:18883 (Demo brokeri); SIM icin `--kok sim/...`.
 
 ## Istasyon eklemek
 Yeni istasyon = `mes_web/stations/table.py` `STATIONS`'a bir satir; yeni olay = `OLAYLAR`'a bir satir (numara 40 ve

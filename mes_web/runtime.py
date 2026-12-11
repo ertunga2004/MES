@@ -120,7 +120,7 @@ class RuntimeService:
         self.excel_sink.record_work_order_state(current_state, utc_now_text())
         self.mqtt_client.start()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop())
-        if self.config.work_order_source == "erpnext":
+        if self.config.work_order_source == "erpnext" and self.config.kip != "sim":  # SIM ERPNext'i yoklamaz
             self._erpnext_task = asyncio.create_task(self._erpnext_loop())
 
     async def stop(self) -> None:

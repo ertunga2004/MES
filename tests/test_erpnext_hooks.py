@@ -68,14 +68,14 @@ class ConfigTests(unittest.TestCase):
 
 
 class RuntimeSourceTests(unittest.TestCase):
-    def _run_service(self, d: str, source: str, state: dict | None = None, poll=None) -> tuple[RuntimeService, list[int]]:
+    def _run_service(self, d: str, source: str, state: dict | None = None, poll=None, kip: str = "gercek") -> tuple[RuntimeService, list[int]]:
         state_path = Path(d) / "oee_runtime_state.json"
         state_path.write_text(json.dumps(state) if state else "{}", encoding="utf-8")
         orders_dir = Path(d) / "work_orders"
         orders_dir.mkdir(exist_ok=True)
         (orders_dir / "orders.json").write_text(json.dumps({"orders": [{**ORDER, "orderId": "WO-FILE"}]}), encoding="utf-8")
         env = {"MES_WEB_OEE_RUNTIME_STATE_PATH": str(state_path), "MES_WEB_WORK_ORDERS_DIR": str(orders_dir),
-               "MES_WEB_WORK_ORDER_SOURCE": source, "MES_WEB_ERPNEXT_POLL_SEC": "1"}
+               "MES_WEB_WORK_ORDER_SOURCE": source, "MES_WEB_ERPNEXT_POLL_SEC": "1", "MES_WEB_KIP": kip}
         polls: list[int] = []
 
         def fake_poll(manager, config):
@@ -119,6 +119,13 @@ class RuntimeSourceTests(unittest.TestCase):
             self.assertEqual(polls, [1])
             self.assertEqual(sorted(orders), ["WO-RED"])
             self.assertEqual(orders["WO-RED"]["status"], "queued")
+
+
+    def test_sim_never_polls_erpnext(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            service, polls = self._run_service(d, "erpnext", state=_manager(d).read_state(), kip="sim")
+            self.assertEqual(polls, [])
+            self.assertIsNone(service._erpnext_task)
 
 
 class ShortCloseTests(unittest.TestCase):

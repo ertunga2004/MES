@@ -14,7 +14,7 @@ Kullanicinin acik talimati bu dosyadan once gelir; celiski varsa dur ve sor.
 ## Tek baslatici kurali
 MES her zaman tek dosyadan acilir: `Baslaticilar/MES Web.cmd` (Windows), `Baslaticilar/MES Web.command` (macOS).
 Ajanlar test ederken de bunu kullanir; `python -m mes_web`'i elle, arka planda veya baska portta baslatma.
-Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 8080.
+Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Gercek kipler (bos, demo, izle, fiziksel) 8080'de; SIM kipi (B4.4'te gelecek) 8090'da acilir, boylece ikisi ayni anda calisabilir.
 
 | Kip | Windows | macOS | Ne yapar |
 |---|---|---|---|

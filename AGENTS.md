@@ -3,6 +3,16 @@
 Bu dosya bu reponun kurallaridir. Claude, Codex ve benzeri ajanlar ise baslamadan once okur.
 Kullanicinin acik talimati bu dosyadan once gelir; celiski varsa dur ve sor.
 
+## Bu dal ve ogrenci isi (once bunu oku)
+Bu dal (`atolye-mes-v2`) Atolye v2 projesidir: Zeynep ve Zehra burada calisir. `main` Ertunga'nin tez hattidir; ogrenci isi orada yapilmaz.
+Yapilacak is ve sirasi su belgelerdedir (yapay zeka araci isten once bunlari okur):
+1. [docs/atolye-v2/README.md](docs/atolye-v2/README.md): durum tablosu (biten adimlar, test sayisi) ve belge listesi.
+2. [docs/atolye-v2/ray-plani-atolye-mes-v2.md](docs/atolye-v2/ray-plani-atolye-mes-v2.md): adim adim plan. Her kartin "Kim, On kosul, Yap, Dokun, Dokunma, Bitti, AI'ye ekle" alanlari vardir. Ilk ogrenci karti **B1.6** (ortam provasi). Is bolumu: Zehra giyotin rayi, Zeynep kutu + ERPNext rayi (plan bolum 11).
+3. [docs/atolye-v2/son-urun-atolye-v2.md](docs/atolye-v2/son-urun-atolye-v2.md): onayli son urun (tek dogruluk kaynagi).
+4. [docs/atolye-v2/giyotin-erpnext-tasarim.md](docs/atolye-v2/giyotin-erpnext-tasarim.md): giyotin izni/kalibrasyonu ve ayri ERPNext tasarimi.
+Bir kartla is yaparken: o kartin "Dokun" listesi disina cikma, "AI'ye ekle" satirini asagidaki cerceveye ekle, "Bitti" olcutunu PR'da kanitla.
+Sahte cihazlar (`tools/fake_giyotin.py`, `tools/fake_mega.py`) yalniz masa denemesi icindir; hicbir kart sahteyle "bitti" sayilmaz, kabul fiziksel hatta yapilir.
+
 ## Proje
 - Mini konveyor hatti icin MES: kontrol, izleme, OEE, operator kiosk, teknisyen ekrani, Excel kaydi.
 - `mes_web/`: FastAPI + WebSocket + Excel runtime (ana uygulama). `python -m mes_web` ile repo kokunden calisir.
@@ -20,7 +30,7 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Gercek kipler (bo
 |---|---|---|---|
 | (bos) | `MES Web.cmd` (cift tik) | `MES Web.command` (cift tik) | Gunluk kullanim, tarayiciyi acar. Herkese acik broker, `full_live`, yayin acik: canli hatta komut gonderebilir. Ajan bu kipi acmaz |
 | demo | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | Yerel broker, `read_only`, yayin kapali. Durum, Excel ve FERP ciktisi `logs/demo/` altinda. Ajan testleri icin bunu kullan |
-| izle | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | Gercek hatti dinler, komut gondermez. Gercek `logs/` verisine yazar |
+| izle | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | Gercek hatti dinler, komut gondermez (istisna: kiosk "Ariza Bildir" konveyore `stop` gonderir, [S22](docs/BILINEN-SORUNLAR.md)). Gercek `logs/` verisine yazar |
 | fiziksel | `cmd /c "Baslaticilar\MES Web.cmd" fiziksel` | `"Baslaticilar/MES Web.command" fiziksel` | Komutlar donanimi hareket ettirir. Ajan bu kipi kendisi acmaz |
 
 8080 doluysa ikinci sunucu acma; kullaniciya sor. Isin bitince yalniz kendi actigin sureci kapat.
@@ -39,16 +49,30 @@ Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`,
 `tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`,
 kapilar: `mes_web/stations/kayit.py` (Excel'e yazan tek kapi), `mes_web/erpnext/kapi.py` (SIM kapisi, eksik uretimle kapama),
+ray iskeleti: `mes_web/stations/routes.py`, `mes_web/stations/ortam.py`,
 denetimler: `tests/ortam_izolasyonu.py`, `tests/test_ortam_izolasyonu.py`, `tests/test_stations_kayit.py`,
-`tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tools/kilit_denetimi.py`.
+`tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tests/test_hurda_prizi.py`, `tests/test_stations_raylar.py`, `tools/kilit_denetimi.py`.
 Kilitli dosyalar okunabilir, degistirilemez. Denetim testi kirmiziysa testi degil kodu duzelt.
 `mes_web/stations/table.py` aciktir (yeni istasyon/olay = bir satir), degismezlerini kilitli `tests/test_stations_table.py` denetler
 (benzersiz id, `station1`/`station2` adi yok, olay no >= 40, 40-51 donmus, zorunlu alanlar dolu).
 
-Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari) ve `mes_web/erpnext/` (ERPNext
-kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
+Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari; kilitli `routes.py`, `ortam.py`, `kayit.py` haric) ve
+`mes_web/erpnext/` (ERPNext kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
+Ray yonlendiricileri (her ray kendi dosyasina yazar; sahibi disinda kimse degistirmez): `mes_web/stations/routes_giyotin.py` ve
+`routes_ikiz.py` Zehra'nin, `routes_kutu.py` ve `routes_erpnext.py` Zeynep'in. Her biri `build_router(ortam)`, `baslat(ortam)`, `durdur()`
+sunar; arka plan isi `baslat`'ta baslar. `router.on_startup` / `on_shutdown` kullanilmaz (FastAPI 0.167'de birden cok kez calisir).
+Kartlarin ayrica izin verdigi dosyalar (yalniz o kartta, kartin "Dokun" satirindaki kadar):
+- Baslaticilar (`Baslaticilar/MES Web.cmd`, `Baslaticilar/MES Web.command`, `Baslaticilar/ps1/Start-MesKip.ps1`): sahibi Zehra;
+  birlesme sirasi B5.4b -> B4.4 -> B3.5 -> B6.1 (Zeynep'in B3.5/B6.1 satirlari Zehra'nin degisikliginin ustune rebase edilir).
+- `mes_web/static/app.js`: yalniz B5.4c, yalniz serbest komut gonderim dali.
+- Ikiz: `mes_web/static/ikiz.html`, `ikiz-olaylar.js`, `digital-twin.js`, `digital-twin.css`, `mes_web/static/digital-twin/`, `mes_web/digital_twin/` (B4.x).
+- Giyotin firmware: yeni `Giyotin_kontrol/izin/` (kopya PlatformIO projesi, B5.2) ve yeni `giyotin_esp/` (B5.3). `Giyotin_kontrol/src/main.cpp` ve `CPP/*` kilitli.
+- ERPNext kurulumu: kok `erpnext/` (B3.1-B3.2), `.gitignore` (yalniz `!erpnext/.env.example` satiri). B3.1 birlesince Atolye `erpnext/pwd.yml`'i kilitler.
+- `docs/atolye-v2/` (kartin istedigi belge), AnyLogic kartlari icin `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets`.
+Olay numaralari: 40-51 donmus; 52 Zehra'nin, 53 ve sonrasi Zeynep'in.
 Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
-`runtime._erpnext_loop`, `oee_state.edit_stations`, `drop_queued_orders`, `erpnext/kapi.py`.
+`runtime._erpnext_loop`, `stations/routes.py` ray iskeleti (`RAYLAR`), `oee_state.edit_stations`, `drop_queued_orders`, `hurda_tampondan_dus` (P-hurda: hurdaya ayrilan kutu
+paketleme tamponundan duser; B2.8 cagirir, tampon baska yoldan degistirilmez), `erpnext/kapi.py`.
 Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, expected_order_id=, config=)` ile yapilir (`close_active_work_order_short`'i
 dogrudan cagirma: ERPNext bildirimi ve SIM kapisi atlanir).
 Kurallar: `mes_web/stations/`, `mes_web/erpnext/` ve `tools/` icinden Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar

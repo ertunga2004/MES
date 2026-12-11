@@ -30,6 +30,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S19 | Ana veri gunluk dosyadan okunur, sablon degisikligi o gun yansimaz | Dusuk |
 | S20 | Windows'ta test paketi aralikli kirmizi (gecici klasor silinemiyor, ayni milisaniye) | Dusuk (testlerde duzeltildi) |
 | S21 | Teknisyen ekrani: ayni milisaniyede onay + cozum istegi "onaylandi" gosteriyordu | Dusuk (`atolye-mes-v2`'de duzeltildi; `main`'de de var) |
+| S22 | `izle` kipinde kiosk "Ariza Bildir" hatta `stop` gonderir | Bilgi (bilerek korunur) |
+| S23 | `demo` kipi FERP ornek dosyalarini gercek `logs/` altina yaziyordu | Duzeltildi (2026-12-11) |
 
 ## Ayrinti
 
@@ -143,3 +145,12 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 - Duzeltme (2026-12-11, `atolye-mes-v2`, K-d): karsilastirma `>` oldu; esitlikte ilk gorulen (guncel satir, sonra en yeni gecmis) kazanir. Tek satir.
 - Regresyon testi: `tests/test_mes_web_kiosk_app.py` `test_technician_ack_and_resolve_in_same_millisecond_shows_resolved` saati dondurur (ack ve resolve ayni zaman damgasi). Duzeltmeden once 3/3 kirmizi, sonra yesil.
 - `main`: ayni kod `main`'de duruyor (`v1-temiz-taban` `app.py` ayni satir); orada duzeltilmedi.
+
+### S22. `izle` kipinde "Ariza Bildir" hatta `stop` gonderir (bilerek korunur)
+- Kanit: `mes_web/app.py` `kiosk_start_fault` (`/api/modules/{module_id}/kiosk/fault/start`) `publish_command("stop")` cagirir ve `publish_enabled` iznine bakmaz. Kiosk "Baslat" ve panel komutlari ise yayin kapaliyken `409 COMMAND_PUBLISH_DISABLED` doner.
+- Etki: `izle` kipi gercek brokera bagli oldugu icin kiosktan ariza bildirmek hattaki konveyoru durdurur. Diger butun komutlar `izle`'de gitmez.
+- Karar (Ertunga, 2026-12-11): davranis kalir; durdurma guvenli yondedir. Kod degismez, belgelenir. `izle` "komut gondermez" denen her yerde bu istisna gecerlidir. Hareket isteyen saha denemeleri `izle`'de degil, `fiziksel` kipte ve Atolye gozetiminde yapilir.
+
+### S23. `demo` kipi FERP ornek dosyalarini gercek `logs/` altina yaziyordu (duzeltildi)
+- Kanit: baslaticilar `MES_WEB_FERP_EXPORT_EXAMPLES_DIR`'i her kipte `logs/ferp_exports/examples/ferp_xls_seeded` yapiyordu; `demo` yalniz `pending` yolunu `logs/demo/` altina tasiyordu. Is emri onayi (`app.py` `_ferp_export_acceptance_result`) ornek dosyalari bu yola yazar.
+- Duzeltme (2026-12-11): `Baslaticilar/ps1/Start-MesKip.ps1` ve `Baslaticilar/MES Web.command` demo blogunda ornek yolu da `logs/demo/ferp_exports/examples/ferp_xls_seeded` oldu. Yazilan dosyalar sablondan uretilen ornekler, uretim verisi degil; yine de demo artik gercek `logs/` agacina hic yazmaz.

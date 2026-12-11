@@ -2,6 +2,10 @@
 
 Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex, Claude veya benzeri araclara daha dogru baglam vermesini saglar. Amac, AI'nin eski CSV merkezli varsayimlara kaymasini engellemektir. Ajanlarin uymasi gereken kurallar (tek baslatici, kilitli dosyalar, test komutu) repo kokundeki [AGENTS.md](../AGENTS.md) dosyasindadir.
 
+## Atolye v2 (bu dal)
+
+Ogrenci isinin plani ve sirasi `docs/atolye-v2/` altindadir; kurallar kokteki `AGENTS.md`'de. Yapay zeka araci bir karta baslamadan once ilgili karti okur, yalniz kartin "Dokun" listesine dokunur ve kartin "AI'ye ekle" satirina uyar. Atolye v2'de renk uyusmazligi artik hurda karari uretir (B2.8); asagidaki "tamamlanan urun good" maddesi cekirdegin bugunku davranisidir.
+
 ## Repo Icin Kisa Baglam
 
 - ana uygulama katmani `mes_web/` altindadir

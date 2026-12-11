@@ -20,10 +20,12 @@ Son guncelleme: 2026-12-10 (`faz0-temizlik` dali, B0.7).
 | Donanim parcalari | [hardware.md](hardware.md) |
 | Fiziksel hatta saha testi nasil yapilir? | [field-test-plan.md](field-test-plan.md) |
 | FERP dosya aktarimi | [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md) |
+| Atolye v2 plani, sira bende hangi adim? | [atolye-v2/README.md](atolye-v2/README.md), [atolye-v2/ray-plani-atolye-mes-v2.md](atolye-v2/ray-plani-atolye-mes-v2.md), [atolye-v2/son-urun-atolye-v2.md](atolye-v2/son-urun-atolye-v2.md) |
 | Yapay zeka asistanina ne soylemeliyim? | [../AGENTS.md](../AGENTS.md), [AI_GUIDE.md](AI_GUIDE.md) |
 | MES Web uygulamasinin ayarlari (ortam degiskenleri) | [../mes_web/README.md](../mes_web/README.md) |
 | Raspberry kamera (kullanilmiyor) | [../raspberry/README.md](../raspberry/README.md) |
 
+Ogrenci icin okuma sirasi: `../AGENTS.md` -> `atolye-v2/README.md` -> `atolye-v2/ray-plani-atolye-mes-v2.md` -> `KURULUM.md` -> `architecture.md`.
 Yeni gelen biri icin okuma sirasi: `KURULUM.md` -> `architecture.md` -> `MODUL-HARITASI.md` -> `BILINEN-SORUNLAR.md` -> `KARARLAR.md`.
 
 ## Tarihi belgeler

@@ -13,9 +13,13 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from ..oee_state import WorkOrderTransitionReasonRequired
-from . import bridge
+from . import bridge, routes_erpnext, routes_giyotin, routes_ikiz, routes_kutu
 from .kayit import Kayit
+from .ortam import RayOrtami
 from .table import STATIONS, Station, manual_stations, station_by_id
+
+# Ogrenci raylari: her biri build_router / baslat / durdur sunar (Ek B "Ortak dosyalar"). Sira sabit.
+RAYLAR = (routes_giyotin, routes_ikiz, routes_kutu, routes_erpnext)
 
 
 def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], Any], now_text: Callable[[], str],
@@ -80,4 +84,27 @@ def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], 
         rows = [e for e in raw.get("events") or [] if int(e.get("seq", 0)) > after]
         return {"events": rows}
 
+    ortam = RayOrtami(get_manager=get_manager, get_sink=get_sink, now_text=now_text, static_dir=static_dir, kayit=kayit)
+    for ray in RAYLAR:
+        router.include_router(ray.build_router(ortam))
+
+    # FastAPI 0.167 yonlendirici olaylarini birden cok kez calistirir; raylar yine de bir kez baslar/durur.
+    yasam = {"basladi": False}
+
+    def _raylari_baslat() -> None:
+        if yasam["basladi"]:
+            return
+        yasam["basladi"] = True
+        for ray in RAYLAR:
+            ray.baslat(ortam)
+
+    def _raylari_durdur() -> None:
+        if not yasam["basladi"]:
+            return
+        yasam["basladi"] = False
+        for ray in reversed(RAYLAR):
+            ray.durdur()
+
+    router.on_startup.append(_raylari_baslat)
+    router.on_shutdown.append(_raylari_durdur)
     return router

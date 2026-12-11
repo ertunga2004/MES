@@ -13,7 +13,7 @@ Buyuk resim icin once [architecture.md](architecture.md) okuyun.
 | `Giyotin_kontrol/` | Giyotin Nano firmware'i (`src/main.cpp`) + PC araci (`pc_app/`) | `Baslaticilar/Giyotin Kontrol.cmd` |
 | `raspberry/` | Kamera gozlemcisi. Kullanilmiyor, dokunulmaz | `Baslaticilar/Raspberry *.cmd` |
 | `Baslaticilar/` | Tikla-calistir dosyalari | Kullanici |
-| `tests/` | `unittest` testleri (B0.7: 15 dosya, 200 test; atolye-v2 2026-12-11: 26 dosya, 292 test) | `python -m unittest discover -s tests` |
+| `tests/` | `unittest` testleri (B0.7: 15 dosya, 200 test; atolye-v2 2026-12-11: 28 dosya, 302 test; guncel sayi icin testi calistirin, N hic azalmaz) | `python -m unittest discover -s tests` |
 | `tools/check_launchers.py` | Baslatici zincirini calistirmadan kontrol eder | `python tools/check_launchers.py` -> `MISSING = 0` |
 | `docs/` | Belgeler; `docs/FERP_XLS/` kodun okudugu sablonlar | Insan + kod |
 | `MES_Konveyor_Veritabani_Sablonu.xlsx` | Gunluk Excel'in sablonu; `0_Tanimlamalar` ana veri sayfasini tasir | `mes_web/config.py:101-106`, `mes_web/masterdata.py:341-348` |
@@ -212,7 +212,7 @@ B0.7 tabaninda 200 test (`def test_` sayimi); asagidaki tablo o tabandir, atolye
 | `test_mes_web_main.py` | 3 | Windows olay dongusu ayari |
 | `test_mes_web_runtime.py` | 1 | Baslangicta is emri durumunun Excel'e gitmesi |
 
-atolye-v2 Faz 1 test dosyalari: `test_contract_topics.py`, `test_mqtt_ingest_routing.py`, `test_mega_seal.py` (B1.2), `test_golden_replay.py` (B1.3), `test_ortam_izolasyonu.py` (T0), `test_stations.py` (18) ve `test_stations_kayit.py` (4) (B1.4, F1.4, F1.5), `test_erpnext_hooks.py` (B1.5, F1.1, F1.2, F1.9; 16), `test_fake_cihazlar.py` (B1.8, 7), kilitli denetimler `test_kapi_denetimi.py` (4) ve `test_stations_table.py` (4) (F1.2, F1.3). `test_mes_web_kiosk_app.py` 16 (S21 regresyonu). Toplam 2026-12-11: 292 test.
+atolye-v2 Faz 1 test dosyalari: `test_contract_topics.py`, `test_mqtt_ingest_routing.py`, `test_mega_seal.py` (B1.2), `test_golden_replay.py` (B1.3), `test_ortam_izolasyonu.py` (T0), `test_stations.py` (18) ve `test_stations_kayit.py` (4) (B1.4, F1.4, F1.5), `test_erpnext_hooks.py` (B1.5, F1.1, F1.2, F1.9; 16), `test_fake_cihazlar.py` (B1.8 ve eki, 11), kilitli `test_hurda_prizi.py` (P-hurda, 4) ve `test_stations_raylar.py` (ray iskeleti, 2), kilitli denetimler `test_kapi_denetimi.py` (4) ve `test_stations_table.py` (4) (F1.2, F1.3). `test_mes_web_kiosk_app.py` 16 (S21 regresyonu). Toplam: `v2-taban` 292, B1.8 eki sonrasi 296, P-hurda sonrasi 300, ray iskeleti sonrasi 302 test.
 
 Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`, Excel worker'in gercek dosya kilidi davranisi. `atolye-mes-v2`'de testler gercek `logs/`'a yazmaz ve aga cikmaz (`tests/ortam_izolasyonu.py`, [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S1); `main`'de S1 suruyor.
 

@@ -92,7 +92,7 @@ Ozellikle:
 
 ## Notlar
 
-- `Giyotin Kontrol.cmd` interaktif konsol uygulamasidir
+- `Giyotin Kontrol.cmd` interaktif konsol uygulamasidir. **Arsiv:** okudugu `data/isler.csv` temiz klonda yok; atolye-v2 giyotini MES'ten (`giyotin ` komutlari) yonetilir, bu baslaticiyi kullanmayin
 - `Raspberry Observer GUI.cmd`, `Raspberry Observer Headless.cmd` ve `Raspberry HSV Kalibrasyon.cmd` uygulamayi acmadan once observer + Pi saat senkronu gonderir
 - sadece saati guncellemek icin `Raspberry Saat Senkronize.cmd` kullanilabilir
 - masaustune kisayol birakmak icin `Install Desktop Shortcuts.cmd` kullanilabilir

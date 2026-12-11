@@ -7,7 +7,8 @@ Etiketler:
 - **[Ö]** Claude'un önerisi, Ertunga onayladı.
 
 ## 1. Başlangıç noktası
-- [E] Temiz `main` (Faz 0 sonrası `v1-temiz-taban`) + `at-zeze` dalındaki Giyotin yazılımı (ESP32 köprüsü ve Nano).
+- [E] Temiz `main` (Faz 0 sonrası `v1-temiz-taban`) + giyotin yazılımı.
+  - Düzeltme (2026-12-11, Ertunga kararı): giyotinin tabanı `at-zeze`'deki büyük yazılım (protokol 4) değil, `main`'deki küçük Nano kodu (`Giyotin_kontrol/src/main.cpp`, 94 satır) + izin mandalı (`IZIN 1` / `IZIN 0`) ve konveyörün düz metin ESP32 köprüsünden (`CPP/esp32.cpp`) kopyalanan köprüdür. `at-zeze` dondurulmuştur (`arsiv/at-zeze-a3843f7`), yalnız okunur. Ayrıntı: [ray-plani-atolye-mes-v2.md](ray-plani-atolye-mes-v2.md) Durak 5.
 - [E] Raspberry kamera kullanılmaz. Kodu ve yeri olduğu gibi durur, kimse dokunmaz.
 
 ## 2. Akış

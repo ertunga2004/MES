@@ -1,5 +1,7 @@
 # MES
 
+> **Atolye v2 (bu dal):** ogrenci plani ve durum [docs/atolye-v2/](docs/atolye-v2/README.md) altinda; ilk is [ray plani](docs/atolye-v2/ray-plani-atolye-mes-v2.md) B1.6. Kurallar: [AGENTS.md](AGENTS.md).
+
 Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk ve workbook tabanli audit akisini ayni kod tabaninda toplar. Aktif uygulama omurgasi `mes_web/` altindaki FastAPI + WebSocket + Excel runtime katmanidir.
 
 ## Bugunku Sistem Ozeti

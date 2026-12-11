@@ -81,7 +81,8 @@ class FakeGiyotinTests(unittest.TestCase):
         self.assertTrue(self.cihaz.kes())
         self.assertTrue(self.cihaz.kes())
         self.assertEqual(self._olaylar(), ["BTN|1", "DOWN|1", "UP|1", "BTN|2", "DOWN|2", "UP|2"])
-        self.assertIn(("sim/giyotin/status", f"STATE|izin=1|busy=0|n=2|boot={self.cihaz.boot}", True), self.yayinlar)
+        self.assertIn(("sim/giyotin/status", f"STATE|izin=1|busy=0|n=2|boot={self.cihaz.boot}|ust=150|alt=0|hiz=250", True),
+                      self.yayinlar)
         self.cihaz.komut("IZIN|0")
         self.assertFalse(self.cihaz.kes())
         self.assertEqual(len(self._olaylar()), 6)
@@ -102,6 +103,51 @@ class FakeGiyotinTests(unittest.TestCase):
         self.assertFalse(self.cihaz.izin)
         with self.assertRaises(SystemExit):
             fake_giyotin.main(["--host", "broker.emqx.io"])
+
+
+class FakeGiyotinAyarTests(unittest.TestCase):
+    """B1.8 eki: ayar komutlari (giyotin-erpnext-tasarim.md 2.2)."""
+
+    def setUp(self) -> None:
+        self.yayinlar: list[tuple[str, str, bool]] = []
+        self.cihaz = fake_giyotin.SahteGiyotin("sau/iot/giyotin", lambda k, y, r: self.yayinlar.append((k, y, r)),
+                                               bekci_sn=0)
+
+    def _log(self) -> list[str]:
+        return [y for k, y, _ in self.yayinlar if k == "sau/iot/giyotin/log"]
+
+    def test_space_separator_and_aliases(self) -> None:
+        self.cihaz.komut("izin 1")
+        self.assertTrue(self.cihaz.izin)
+        self.cihaz.komut("DISARM")
+        self.assertFalse(self.cihaz.izin)
+        self.cihaz.komut("ARM")
+        self.assertTrue(self.cihaz.kes())
+
+    def test_settings_saved_and_reported(self) -> None:
+        for k in ("UST 140", "ALT|5", "HIZ 200", "KAYDET", "AYAR?"):
+            self.cihaz.komut(k)
+        self.assertEqual(self._log(), ["OK|UST=140", "OK|ALT=5", "OK|HIZ=200", "OK|KAYDET",
+                                       "AYAR|ust=140|alt=5|hiz=200|kayitli=1|kaynak=eeprom"])
+        self.cihaz.komut("VARSAYILAN")
+        self.cihaz.komut("AYAR?")
+        self.assertEqual(self._log()[-1], "AYAR|ust=150|alt=0|hiz=250|kayitli=1|kaynak=ram")
+
+    def test_settings_rejected_while_permitted_or_out_of_range(self) -> None:
+        self.cihaz.komut("UST 181")
+        self.cihaz.komut("HIZ 59")
+        self.cihaz.komut("ALT 145")  # |150-145| < 10
+        self.cihaz.komut("IZIN 1")
+        self.cihaz.komut("UST 120")
+        self.cihaz.komut("KAYDET")
+        self.cihaz.komut("CUT 5")
+        self.assertEqual(self._log(), ["ERR|ARALIK", "ERR|ARALIK", "ERR|ARALIK", "ERR|IZIN_ACIK", "ERR|IZIN_ACIK", "ERR|KOMUT"])
+        self.assertEqual(self.cihaz.ayar, fake_giyotin.VARSAYILAN_AYAR)
+
+    def test_setting_never_moves_or_counts(self) -> None:
+        self.cihaz.komut("UST 120")
+        self.assertEqual(self.cihaz.n, 0)
+        self.assertFalse([y for k, y, _ in self.yayinlar if k.endswith("/evt")])
 
 
 if __name__ == "__main__":

@@ -1,10 +1,15 @@
 """B1.8: sahte giyotin (Nano + ESP32 koprusu yerine), yalniz 127.0.0.1 broker.
 
-`<kok>/cmd`'deki `IZIN|1` (or. `IZIN|1|wo=WO-1`) ve `IZIN|0`'a uyar. Izin `--bekci` saniye
+`<kok>/cmd`'deki `IZIN|1` (or. `IZIN|1|wo=WO-1`, `IZIN 1`) ve `IZIN|0`'a uyar. Ayirici bosluk ya da `|`. Izin `--bekci` saniye
 tazelenmezse kendiliginden kapanir (Nano'daki 5 sn bekci). Izin acikken her Enter bir
 kesimdir: `<kok>/evt`'e `BTN|n`, `DOWN|n`, `UP|n`. Izin kapaliyken Enter hareket uretmez.
-`<kok>/status` (retained) `STATE|izin=|busy=|n=|boot=`, `<kok>/heartbeat` (retained,
+`<kok>/status` (retained) `STATE|izin=|busy=|n=|boot=|ust=|alt=|hiz=`, `<kok>/heartbeat` (retained,
 LWT `offline`) `online`.
+
+Ayar komutlari (giyotin-erpnext-tasarim.md 2.2; yanitlar `<kok>/log`'a): `UST <0-180>`, `ALT <0-180>`,
+`HIZ <60-600>`, `KAYDET` (sahte EEPROM), `AYAR?`, `VARSAYILAN` (150/0/250, kaydetmez), `STATUS`.
+Ayar yalniz izin kapaliyken: aksi `ERR|IZIN_ACIK`. Sinir disi ya da |UST-ALT| < 10: `ERR|ARALIK`.
+Bilinmeyen komut: `ERR|KOMUT`. `ARM`/`DISARM` = `IZIN 1`/`IZIN 0`.
 
 Kullanim: python tools/fake_giyotin.py [--kok sim/giyotin] [--port 18883]   (q + Enter: cikis)
 Port varsayilani 18883: Demo kipinin brokeri.
@@ -18,6 +23,7 @@ import time
 from typing import Callable
 
 YEREL_HOSTLAR = {"127.0.0.1", "localhost", "::1"}
+VARSAYILAN_AYAR = {"ust": 150, "alt": 0, "hiz": 250}
 
 
 class SahteGiyotin:
@@ -25,15 +31,62 @@ class SahteGiyotin:
                  saat: Callable[[], float] = time.monotonic) -> None:
         self.kok, self.yayinla, self.bekci_sn, self.saat = kok.rstrip("/"), yayinla, bekci_sn, saat
         self.boot, self.n, self.izin, self.son_izin = secrets.token_hex(2).upper(), 0, False, 0.0
+        self.ayar, self.kayitli = dict(VARSAYILAN_AYAR), None  # kayitli: sahte EEPROM (None = bos)
 
     def durum(self) -> None:
-        self.yayinla(f"{self.kok}/status", f"STATE|izin={int(self.izin)}|busy=0|n={self.n}|boot={self.boot}", True)
+        a = self.ayar
+        self.yayinla(f"{self.kok}/status", f"STATE|izin={int(self.izin)}|busy=0|n={self.n}|boot={self.boot}"
+                     f"|ust={a['ust']}|alt={a['alt']}|hiz={a['hiz']}", True)
+
+    def yanit(self, metin: str) -> None:
+        self.yayinla(f"{self.kok}/log", metin, False)
 
     def komut(self, payload: str) -> None:
-        parca = payload.strip().split("|")
-        if parca[0] == "IZIN" and len(parca) > 1 and parca[1] in ("0", "1"):
-            self.izin, self.son_izin = parca[1] == "1", self.saat()
+        parca = [p for p in payload.strip().upper().replace("|", " ").split() if p]
+        if not parca:
+            return
+        ad, arg = parca[0], parca[1:]
+        if parca[0] in ("ARM", "DISARM"):
+            ad, arg = "IZIN", ["1" if parca[0] == "ARM" else "0"]
+        if ad == "IZIN":
+            if arg and arg[0] in ("0", "1"):
+                self.izin, self.son_izin = arg[0] == "1", self.saat()
+                self.durum()
+            else:
+                self.yanit("ERR|KOMUT")
+        elif ad in ("UST", "ALT", "HIZ"):
+            self._ayarla(ad.lower(), arg)
+        elif ad == "KAYDET":
+            if self.izin:
+                return self.yanit("ERR|IZIN_ACIK")
+            self.kayitli = dict(self.ayar)
+            self.yanit("OK|KAYDET")
+        elif ad == "AYAR?":
+            a = self.ayar
+            kaynak = "eeprom" if self.kayitli == a else "varsayilan" if self.kayitli is None and a == VARSAYILAN_AYAR else "ram"
+            self.yanit(f"AYAR|ust={a['ust']}|alt={a['alt']}|hiz={a['hiz']}|kayitli={int(self.kayitli is not None)}|kaynak={kaynak}")
+        elif ad == "VARSAYILAN":
+            if self.izin:
+                return self.yanit("ERR|IZIN_ACIK")
+            self.ayar = dict(VARSAYILAN_AYAR)
+            self.yanit("OK|VARSAYILAN")
+        elif ad == "STATUS":
             self.durum()
+        else:
+            self.yanit("ERR|KOMUT")
+
+    def _ayarla(self, alan: str, arg: list[str]) -> None:
+        if self.izin:
+            return self.yanit("ERR|IZIN_ACIK")
+        if not arg or not arg[0].isdigit():
+            return self.yanit("ERR|ARALIK")
+        deger = int(arg[0])
+        yeni = dict(self.ayar, **{alan: deger})
+        aralik_ok = (60 <= deger <= 600) if alan == "hiz" else (0 <= deger <= 180)
+        if not aralik_ok or abs(yeni["ust"] - yeni["alt"]) < 10:
+            return self.yanit("ERR|ARALIK")
+        self.ayar = yeni
+        self.yanit(f"OK|{alan.upper()}={deger}")
 
     def bekci(self) -> None:
         if self.izin and self.bekci_sn > 0 and self.saat() - self.son_izin > self.bekci_sn:

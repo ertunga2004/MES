@@ -86,6 +86,15 @@ class StationStateTests(unittest.TestCase):
             self.assertEqual(manager.edit_stations(degistir), ("ok", False))
             self.assertNotIn("x", manager.read_state()["stations"])
 
+    def test_station_orders_are_bounded(self) -> None:
+        state = default_runtime_state()
+        for i in range(bridge.MAX_ORDERS + 5):
+            bridge.station_row(state, f"WO-{i}", "kesim")
+        orders = state["stations"]["orders"]
+        self.assertEqual(len(orders), bridge.MAX_ORDERS)
+        self.assertNotIn("WO-0", orders)
+        self.assertIn(f"WO-{bridge.MAX_ORDERS + 4}", orders)
+
     def test_old_state_file_without_stations_still_loads(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             path = Path(d) / "s.json"

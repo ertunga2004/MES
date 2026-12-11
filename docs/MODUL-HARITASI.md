@@ -13,7 +13,7 @@ Buyuk resim icin once [architecture.md](architecture.md) okuyun.
 | `Giyotin_kontrol/` | Giyotin Nano firmware'i (`src/main.cpp`) + PC araci (`pc_app/`) | `Baslaticilar/Giyotin Kontrol.cmd` |
 | `raspberry/` | Kamera gozlemcisi. Kullanilmiyor, dokunulmaz | `Baslaticilar/Raspberry *.cmd` |
 | `Baslaticilar/` | Tikla-calistir dosyalari | Kullanici |
-| `tests/` | `unittest` testleri (15 dosya, 200 test) | `python -m unittest discover -s tests` |
+| `tests/` | `unittest` testleri (B0.7: 15 dosya, 200 test; atolye-v2 2026-12-11: 26 dosya, 292 test) | `python -m unittest discover -s tests` |
 | `tools/check_launchers.py` | Baslatici zincirini calistirmadan kontrol eder | `python tools/check_launchers.py` -> `MISSING = 0` |
 | `docs/` | Belgeler; `docs/FERP_XLS/` kodun okudugu sablonlar | Insan + kod |
 | `MES_Konveyor_Veritabani_Sablonu.xlsx` | Gunluk Excel'in sablonu; `0_Tanimlamalar` ana veri sayfasini tasir | `mes_web/config.py:101-106`, `mes_web/masterdata.py:341-348` |
@@ -47,11 +47,11 @@ Cagri zinciri: `__main__` -> `app` -> (`config`, `store`, `runtime`, `oee_state`
 | `ferp_import/ferp_work_orders.json` | - | Saha testi is emirleri (FERP etiketli). Varsayilan is emri klasoru budur | - | `config.py:115-123`, `runtime.py:107` | - |
 | `work_orders/sample_work_orders.json` | - | Ornek is emri havuzu; `ferp_import/` yoksa kullanilir | - | Test `tests/test_mes_web_oee_state.py` | - |
 | `stations/table.py` | 104 | atolye-v2: istasyon tablosu (`kesim`, `bantlama` + builtin `konveyor`, `paketleme`) ve olay tablosu 40-51 (`OLAYLAR`) | `STATIONS`, `OLAYLAR`, `station_event_type_ids`, `validate_table` | `excel_runtime` (`EVENT_TYPE_IDS`'e ekler), `stations/*` | - |
-| `stations/kayit.py` | 103 | atolye-v2 kayit kapisi: Excel'e yazan TEK yer | `Kayit.kaydet(olay, uygula=None)`: kilit altinda `stations.events` (son 200) + Excel `1_Olay_Logu` tek satir; `request_id` tekligi | `stations/bridge.py` | `state["stations"]`, Excel kuyrugu |
-| `stations/bridge.py` | 211 | atolye-v2 istasyon is emri yasam dongusu | `basla`, `kesim_say`, `bitir`, `progress`; eylemler `basla_kaydi`, `bitir_kaydi`, `kesim_kaydi` | `stations/routes.py`; B5.4 `stations/giyotin.py` (`kesim_kaydi`) | Kesim "Basla" main `start_work_order` cagirir |
+| `stations/kayit.py` | 103 | atolye-v2 kayit kapisi (kilitli): Excel'e yazan TEK yer | `Kayit.kaydet(olay, uygula=None)`: kilit altinda `stations.events` (son 200) + Excel `1_Olay_Logu` tek satir; `request_id` tekligi | `stations/bridge.py` | `state["stations"]`, Excel kuyrugu |
+| `stations/bridge.py` | 255 | atolye-v2 istasyon is emri yasam dongusu | `basla`, `kesim_say`, `kutu_say`, `bitir`, `progress`; eylemler `basla_kaydi`, `bitir_kaydi`, `kesim_kaydi` (izinsiz UP kaydedilir, sayilmaz), `kutu_bitti_kaydi`; `MAX_ORDERS=50` | `stations/routes.py`; B5.4 `stations/giyotin.py` (`kesim_kaydi`) | Kesim "Basla" main `start_work_order` cagirir |
 | `stations/routes.py` | 83 | atolye-v2 tablet sayfasi ve uclari | `build_station_router` | `app.py` (`include_router`, tek satir) | - |
-| `erpnext/kapi.py` | 36 | atolye-v2 Atolye prizi (kilitli): SIM kapisi + eksik uretimle kapama | `rapor_ver(result, config)`, `kapat_kisa(manager, reason, expected_order_id=, config=, sink=)` (yaris korumali, idempotent) | `app._erpnext_report`; B2.8 ve ogrenci kodu (`kapat_kisa`) | `close_active_work_order_short`, `hooks.report` |
-| `erpnext/hooks.py` | 32 | atolye-v2 ERPNext kancalari; bos uygulama (ogrenci B3.x doldurur) | `poll(manager, config)`, `report(result, config)` | `runtime._erpnext_loop` (`asyncio.to_thread`), `app._erpnext_report` (kip `sim` iken cagrilmaz) | - |
+| `erpnext/kapi.py` | 44 | atolye-v2 Atolye prizi (kilitli): SIM kapisi + eksik uretimle kapama | `rapor_ver(result, config)`, `kapat_kisa(manager, reason, expected_order_id=, config=, sink=)` (yaris korumali, idempotent) | `app._erpnext_report`; B2.8 ve ogrenci kodu (`kapat_kisa`) | `close_active_work_order_short`, `hooks.report` |
+| `erpnext/hooks.py` | 35 | atolye-v2 ERPNext kancalari; bos uygulama (ogrenci B3.x doldurur) | `poll(manager, config)`, `report(result, config)` | `runtime._erpnext_loop` (`asyncio.to_thread`; kip `sim` iken baslamaz), yalniz `kapi.rapor_ver` (`asyncio.to_thread` icinde; kip `sim` iken cagrilmaz) | - |
 
 Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yalniz `.pyc` dosyalari olarak durabilir (SQL denemesinden kalan). Git'te yoktur, kod bunlari kullanmaz.
 
@@ -62,7 +62,7 @@ Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yal
 | `index.html`, `app.js`, `styles.css` | 327 / 2158 / 1359 | `/` | Yonetim paneli: Operasyon, Is Emirleri, OEE sekmeleri; komut paneli |
 | `kiosk.html`, `kiosk.js`, `kiosk.css` | 158 / 1052 / 679 | `/kiosk/{device_id}` | Operator ekrani (tablet/telefon) |
 | `technician.html`, `technician.js`, `technician.css` | 83 / 437 / 367 | `/technician/{device_id}` | Teknisyen cagri ekrani |
-| `istasyon.html`, `istasyon.js` | 26 / 49 | `/istasyon/{kesim,bantlama}` | atolye-v2 istasyon tableti iskeleti (Basla / Isi bitir); tasarim B2.1-B2.2 |
+| `istasyon.html`, `istasyon.js` | 26 / 61 | `/istasyon/{kesim,bantlama}` | atolye-v2 istasyon tableti iskeleti (Basla / Isi bitir); tasarim B2.1-B2.2 |
 
 ### 2.2 REST ve WebSocket uclari
 
@@ -193,7 +193,7 @@ Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_k
 
 ## 6. `tests/` neyi kapsar
 
-Toplam 200 test (`def test_` sayimi). Komut: `python -m unittest discover -s tests` (desen vermeyin).
+B0.7 tabaninda 200 test (`def test_` sayimi); asagidaki tablo o tabandir, atolye-v2 eklemeleri tablonun altinda. Komut: `python -m unittest discover -s tests` (desen vermeyin).
 
 | Dosya | Test | Kapsar |
 |---|---|---|
@@ -212,9 +212,9 @@ Toplam 200 test (`def test_` sayimi). Komut: `python -m unittest discover -s tes
 | `test_mes_web_main.py` | 3 | Windows olay dongusu ayari |
 | `test_mes_web_runtime.py` | 1 | Baslangicta is emri durumunun Excel'e gitmesi |
 
-atolye-v2 Faz 1 test dosyalari: `test_contract_topics.py`, `test_mqtt_ingest_routing.py`, `test_mega_seal.py` (B1.2), `test_golden_replay.py` (B1.3), `test_ortam_izolasyonu.py` (T0), `test_stations.py` ve `test_stations_kayit.py` (B1.4, 19), `test_erpnext_hooks.py` (B1.5, 10), `test_fake_cihazlar.py` (B1.8, 7). Toplam 2026-12-11: 273 test.
+atolye-v2 Faz 1 test dosyalari: `test_contract_topics.py`, `test_mqtt_ingest_routing.py`, `test_mega_seal.py` (B1.2), `test_golden_replay.py` (B1.3), `test_ortam_izolasyonu.py` (T0), `test_stations.py` (18) ve `test_stations_kayit.py` (4) (B1.4, F1.4, F1.5), `test_erpnext_hooks.py` (B1.5, F1.1, F1.2, F1.9; 16), `test_fake_cihazlar.py` (B1.8, 7), kilitli denetimler `test_kapi_denetimi.py` (4) ve `test_stations_table.py` (4) (F1.2, F1.3). `test_mes_web_kiosk_app.py` 16 (S21 regresyonu). Toplam 2026-12-11: 292 test.
 
-Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`, Excel worker'in gercek dosya kilidi davranisi. Dikkat: test paketi gercek `logs/oee_runtime_state.json` dosyasini yeniden yaziyor ([BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S1).
+Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`, Excel worker'in gercek dosya kilidi davranisi. `atolye-mes-v2`'de testler gercek `logs/`'a yazmaz ve aga cikmaz (`tests/ortam_izolasyonu.py`, [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S1); `main`'de S1 suruyor.
 
 ## 7. `Baslaticilar/` ve `tools/`
 

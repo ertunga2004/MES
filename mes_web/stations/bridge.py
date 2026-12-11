@@ -55,8 +55,16 @@ def minimum(order: dict[str, Any], station: Station) -> int:
     return max(0, int(order.get("quantity") or 0)) * station.per_box
 
 
+MAX_ORDERS = 50  # stations.orders sinirsiz buyumesin: en eski emirlerin istasyon satirlari atilir
+
+
 def station_row(state: dict[str, Any], order_id: str, station_id: str) -> dict[str, Any]:
-    rows = section(state)["orders"].setdefault(order_id, {})
+    orders = section(state)["orders"]
+    if order_id not in orders:
+        orders[order_id] = {}
+        while len(orders) > MAX_ORDERS:
+            orders.pop(next(iter(orders)))
+    rows = orders[order_id]
     return rows.setdefault(station_id, {"durum": BEKLIYOR, "adet": 0, "basladi_at": "", "bitti_at": ""})
 
 

@@ -1,6 +1,6 @@
 # `atolye-mes-v2` dali
 
-Son guncelleme: 2026-12-11 (Faz 1, B1.1).
+Son guncelleme: 2026-12-11 (Faz 1: B1.1-B1.5, B1.8, T1, F1 inceleme duzeltmeleri).
 
 ## Amac
 Bu dal temiz tabandan (`v1-temiz-taban` = `a3954c5`) acildi. Atolye (ogretmen) once konveyor sozlesmesini
@@ -28,6 +28,11 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 | T0 | Test izolasyonu: testler gercek `logs/`'a yazmaz ([../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S1), `tests/ortam_izolasyonu.py` | tamam (203) |
 | B1.2 | Sozlesme dondurma testleri: `test_contract_topics`, `test_mqtt_ingest_routing`, `test_mega_seal` | tamam (233) |
 | B1.3 | Altin tekrar oynatma: `test_golden_replay` + `tests/fixtures/` (uretim: `tools/golden_fixture_olustur.py`) | tamam (237) |
-| B1.4-B1.8 | Istasyon cekirdegi, ERPNext kancalari, ogrenci provasi, saha kaydi, sahte cihazlar | sonraki yari |
+| T1 | Aralikli Windows kirmizilari (S20), teknisyen esitlik hatasi (S21) | tamam |
+| B1.4 | Istasyon cekirdegi, kayit kapisi, istasyon is emri yasam dongusu (`mes_web/stations/`) | tamam (256) |
+| B1.5 | ERPNext kancalari (`mes_web/erpnext/`), `MES_WEB_KIP`, eksik uretimle kapama (`erpnext/kapi.py`) | tamam (266) |
+| B1.8 | Sahte cihazlar `tools/fake_mega.py`, `tools/fake_giyotin.py` | tamam (273) |
+| F1.1-F1.10 | Bagimsiz inceleme duzeltmeleri (kisa kapama yaris korumasi, SIM kapisi, kilitler, bantlama adedi, ag yalitimi) | tamam (292) |
+| B1.6, B1.7 | Ogrenci ortam provasi, saha kaydi | ogrenciler |
 
 Not: Windows'ta test paketi aralikli kirmizi gorebilir (gecici klasor silinemiyor); tabanda da var. Bkz. [../BILINEN-SORUNLAR.md](../BILINEN-SORUNLAR.md) S20.

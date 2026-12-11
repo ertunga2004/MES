@@ -146,8 +146,27 @@ class StationLifecycleTests(unittest.TestCase):
             state = manager.read_state()
             self.assertEqual(state["stations"]["ara_stok"], {"red": 3})
             self.assertEqual(state["stations"]["orders"]["WO-1"]["kesim"]["durum"], "bitti")
-            with self.assertRaisesRegex(ValueError, "KESIM_BASLAMADI"):
-                bridge.kesim_kaydi(kayit, request_id="up-late", n=99, boot="B1")
+            gec = bridge.kesim_kaydi(kayit, request_id="up-late", n=99, boot="B1")["olay"]  # bitti sonrasi UP
+            self.assertEqual((gec["durum"], gec["sayildi"], gec["neden"]), ("izinsiz", False, "KESIM_BASLAMADI"))
+            self.assertEqual(manager.read_state()["stations"]["orders"]["WO-1"]["kesim"]["adet"], 7)
+
+    def test_unpermitted_cut_is_recorded_but_not_counted(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            manager = _manager(d)
+            sink = _Sink()
+            kayit = _kayit(manager, sink)
+            sonuc = bridge.kesim_kaydi(kayit, request_id="up-erken", n=1, boot="B9")  # Basla'dan once
+            self.assertFalse(sonuc["yinelenen"])
+            state = manager.read_state()
+            self.assertEqual([(e["kod"], e["durum"], e["sayildi"]) for e in state["stations"]["events"]],
+                             [("giyotin_kalkti", "izinsiz", False)])
+            self.assertNotIn("WO-1", state["stations"]["orders"])
+            self.assertEqual(sink.events[0][0], "giyotin_kalkti")
+            self.assertIn("durum=izinsiz", sink.events[0][1]["note"])
+            self.assertIn("neden=KESIM_BASLAMADI", sink.events[0][1]["note"])
+            bridge.basla_kaydi(kayit, manager, "kesim", {"request_id": "b1", "order_id": "WO-1"})
+            sayilan = bridge.kesim_kaydi(kayit, request_id="up-1", n=2, boot="B9")["olay"]
+            self.assertEqual((sayilan["durum"], sayilan["adet"]), ("sayildi", 1))
 
     def test_taping_does_not_start_before_cutting_is_finished(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

@@ -185,7 +185,7 @@ Kural: 2-34 numaralari kaymaz. atolye-v2 istasyon olaylari **40'tan** baslar ([K
 
 | No | Kod | Kaynak | `notes` alanlari |
 |---|---|---|---|
-| 40 | `giyotin_kalkti` | giyotin `UP` = 1 kesim (1 bant) | `n`, `boot`, `kaynak` |
+| 40 | `giyotin_kalkti` | giyotin `UP` = 1 kesim (1 bant). Kesim baslamamisken gelen `UP` de kaydedilir ama sayilmaz (`durum=izinsiz`) | `n`, `boot`, `kaynak`, `durum` (`sayildi`/`izinsiz`), `neden` |
 | 41 | `bantlama_kutu_bitti` | bantlama 5. adim "Konveyore ver" | `box_id` |
 | 42 | `giyotin_buton` | giyotin `BTN` | `n`, `boot` |
 | 43 | `giyotin_indi` | giyotin `DOWN` | `n`, `boot` |

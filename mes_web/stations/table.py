@@ -45,7 +45,7 @@ class Olay:
 
 # ray-revizyon.md "Olay numarasi tablosu". Numara degismez, yeniden kullanilmaz.
 OLAYLAR: tuple[Olay, ...] = (
-    Olay(40, "giyotin_kalkti", "giyotin UP; 1 kesim = 1 bant", ("n", "boot", "kaynak")),
+    Olay(40, "giyotin_kalkti", "giyotin UP; 1 kesim = 1 bant", ("n", "boot", "kaynak", "durum", "neden")),
     Olay(41, "bantlama_kutu_bitti", "bantlama 5. adim 'Konveyore ver'", ("box_id",)),
     Olay(42, "giyotin_buton", "giyotin BTN", ("n", "boot")),
     Olay(43, "giyotin_indi", "giyotin DOWN (bicak altta)", ("n", "boot")),

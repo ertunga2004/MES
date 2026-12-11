@@ -46,6 +46,16 @@ class OrtamIzolasyonuTests(unittest.TestCase):
                 self.assertTrue(cozulmus.is_relative_to(kok), f"{cozulmus} gecici kokte degil")
                 self.assertFalse(cozulmus.is_relative_to(gercek_logs), f"{cozulmus} gercek logs/ altinda")
 
+    def test_ag_yerel_kapali_porta_yonlu(self) -> None:
+        config = AppConfig.from_env()
+        self.assertEqual((config.mqtt_host, str(config.mqtt_port)), ("127.0.0.1", ortam_izolasyonu.KAPALI_PORT))
+        self.assertEqual(config.erpnext_url, f"http://127.0.0.1:{ortam_izolasyonu.KAPALI_PORT}")
+        try:
+            import mes_web.app as app_module
+        except ModuleNotFoundError:  # pragma: no cover - fastapi yoksa
+            return
+        self.assertEqual(app_module.config.mqtt_host, "127.0.0.1")
+
     def test_app_tekilleri_gecici_kokte(self) -> None:
         try:
             import mes_web.app as app_module

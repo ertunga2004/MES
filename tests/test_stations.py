@@ -164,6 +164,33 @@ class StationLifecycleTests(unittest.TestCase):
             olay = bridge.basla_kaydi(kayit, manager, "bantlama", {"request_id": "t2"})["olay"]
             self.assertEqual((olay["istasyon"], olay["order_id"]), ("bantlama", "WO-1"))
 
+    def test_taping_finish_opens_after_minimum_boxes(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            manager = _manager(d, qty=2)
+            sink = _Sink()
+            kayit = _kayit(manager, sink)
+            bridge.basla_kaydi(kayit, manager, "kesim", {"request_id": "b1", "order_id": "WO-1"})
+            for i in range(4):
+                bridge.kesim_kaydi(kayit, request_id=f"up-{i}")
+            bridge.bitir_kaydi(kayit, "kesim", {"request_id": "f1"})
+            with self.assertRaisesRegex(ValueError, "BANTLAMA_BASLAMADI"):
+                bridge.kutu_bitti_kaydi(kayit, request_id="k0", box_id="WO-1-K001")
+            bridge.basla_kaydi(kayit, manager, "bantlama", {"request_id": "t1"})
+            olay = bridge.kutu_bitti_kaydi(kayit, request_id="k1", box_id="WO-1-K001")["olay"]
+            self.assertEqual((olay["event_type_id"], olay["adet"], olay["box_id"]), (41, 1, "WO-1-K001"))
+            with self.assertRaisesRegex(ValueError, "KUTU_ZATEN_SAYILDI"):
+                bridge.kutu_bitti_kaydi(kayit, request_id="k1-yeni", box_id="WO-1-K001")
+            prog = bridge.progress(manager.read_state())["order"]["istasyonlar"]["bantlama"]
+            self.assertEqual((prog["adet"], prog["minimum"], prog["bitir_acik"]), (1, 2, False))
+            with self.assertRaisesRegex(ValueError, "MINIMUM_ALTINDA"):
+                bridge.bitir_kaydi(kayit, "bantlama", {"request_id": "f2"})
+            bridge.kutu_bitti_kaydi(kayit, request_id="k2", box_id="WO-1-K002")
+            self.assertTrue(bridge.progress(manager.read_state())["order"]["istasyonlar"]["bantlama"]["bitir_acik"])
+            son = bridge.bitir_kaydi(kayit, "bantlama", {"request_id": "f3"})["olay"]
+            self.assertEqual((son["erp_op"], son["adet"], son["fazla"]), ("Bantlama", 2, 0))
+            self.assertEqual([e[0] for e in sink.events].count("bantlama_kutu_bitti"), 2)
+            self.assertIn("box_id=WO-1-K002", [e[1]["note"] for e in sink.events if e[0] == "bantlama_kutu_bitti"][-1])
+
     def test_same_request_id_is_counted_once(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             manager = _manager(d)

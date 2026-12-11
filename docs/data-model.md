@@ -127,7 +127,7 @@ Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (
 
 | Alt anahtar | Ne tutar |
 |---|---|
-| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`. Istasyon kimlikleri `kesim`, `bantlama` (`station1`/`station2` kullanilmaz) |
+| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`; bantlamada `kutular` (sayilan `box_id`'ler). Kesim `adet`'i olay 40 (`kesim_kaydi`), bantlama `adet`'i olay 41 (`kutu_bitti_kaydi`) ile artar. Istasyon kimlikleri `kesim`, `bantlama` (`station1`/`station2` kullanilmaz) |
 | `ara_stok[<renk>]` | Fazla kesilmis bant. Kesim bitince `adet - minimum` eklenir. Minimum = kutu adedi x 2, ara stok minimumdan dusulmez |
 | `events` | Son 200 istasyon olayi (`seq`, `ts`, `kod`, `event_type_id`, `istasyon`, `order_id`, `request_id`, ek alanlar) |
 | `receipts` | `request_id` -> olay (son 500); ayni istek ikinci kez sayilmaz |

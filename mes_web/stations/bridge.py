@@ -16,6 +16,8 @@ Kurallar (son-urun-atolye-v2.md 2, 4):
   Ara stok minimumdan dusulmez.
 - Fazla kesim serbest: kesim bitince ara_stok[renk] += adet - minimum.
 - Isi bitir olay 47'yi (ERP kapisi) yazar.
+- Bantlama adedi olay 41 `bantlama_kutu_bitti` ile artar (`kutu_bitti_kaydi`, kutu basina bir kez).
+  Kutu kimligini uretmek ve 1-5. adim akisi B2.7'nin (`stations/bantlama.py`) isidir.
 
 Saf fonksiyonlar `state` uzerinde calisir; ValueError kodlari HTTP 409 olur.
 Disariya acik eylemler en altta: hepsi `kayit.Kayit.kaydet` uzerinden yazar.
@@ -120,6 +122,24 @@ def kesim_say(state: dict[str, Any], *, order_id: str = "", station_id: str = "k
     return {"istasyon": st.id, "order_id": oid, "adet": row["adet"]}
 
 
+def kutu_say(state: dict[str, Any], *, box_id: str, order_id: str = "", station_id: str = "bantlama",
+             stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
+    """Bir kutu bantlamadan cikti (olay 41). Bantlama `basladi` olmali; ayni kutu iki kez sayilmaz."""
+    st = _manual(station_id, stations)
+    if not str(box_id or "").strip():
+        raise ValueError("BOX_ID_GEREKLI")
+    oid = order_id or active_order_id(state)
+    if not oid or _peek_row(state, oid, st.id).get("durum") != BASLADI:
+        raise ValueError("BANTLAMA_BASLAMADI")
+    row = station_row(state, oid, st.id)
+    kutular = row.setdefault("kutular", [])
+    if box_id in kutular:
+        raise ValueError("KUTU_ZATEN_SAYILDI")
+    kutular.append(box_id)
+    row["adet"] = int(row.get("adet") or 0) + 1
+    return {"istasyon": st.id, "order_id": oid, "adet": row["adet"], "box_id": box_id}
+
+
 def bitir(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str = "",
           stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
     """Isi bitir: adet >= minimum olmali. Olay 47 (ERP kapisi) alanlarini dondurur."""
@@ -201,6 +221,15 @@ def kesim_kaydi(kayit: Kayit, *, request_id: str, n: int | None = None, boot: st
 
     istek = {"request_id": request_id, "n": n, "boot": boot, "kaynak": kaynak}
     return kayit.kaydet(_olay("giyotin_kalkti", "kesim", istek), uygula)
+
+
+def kutu_bitti_kaydi(kayit: Kayit, *, request_id: str, box_id: str, order_id: str = "",
+                     stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
+    """Bantlama 5. adim "Konveyore ver" (olay 41): bantlama adedini 1 artirir. B2.7 bunu cagirir."""
+    def uygula(state: dict[str, Any], olay: dict[str, Any]) -> None:
+        olay.update(kutu_say(state, box_id=box_id, order_id=order_id, stations=stations))
+
+    return kayit.kaydet(_olay("bantlama_kutu_bitti", "bantlama", {"request_id": request_id}), uygula)
 
 
 def _olay(kod: str, station_id: str, istek: dict[str, Any]) -> dict[str, Any]:

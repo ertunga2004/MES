@@ -21,7 +21,7 @@ MES her zaman `MES Web.cmd` (macOS: `MES Web.command`) uzerinden acilir; ajanlar
 |---|---|---|---|
 | (bos) | cift tik veya `& ".\Baslaticilar\MES Web.cmd"` (PowerShell) | cift tik veya `"Baslaticilar/MES Web.command"` | `0.0.0.0:8080`, `Start-MesApp.ps1 -App mes_web -OpenBrowser`; tarayiciyi acar |
 | `demo` | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | `127.0.0.1:8080`, yerel test brokeri `127.0.0.1:18883`, `read_only`, yayin ve elle komut kapali; durum, Excel ve FERP ciktisi `logs/demo/` altinda, gercek veriye dokunmaz |
-| `izle` | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | demo gibi, ama broker `broker.emqx.io:1883`; gercek hatti dinler, komut gondermez |
+| `izle` | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | demo gibi, ama broker `broker.emqx.io:1883`; gercek hatti dinler, komut gondermez (istisna: kiosk "Ariza Bildir" konveyore `stop` gonderir, `docs/BILINEN-SORUNLAR.md` S20) |
 | `fiziksel` | `cmd /c "Baslaticilar\MES Web.cmd" fiziksel` | `"Baslaticilar/MES Web.command" fiziksel` | izle gibi, ama `full_live`: ekrandaki komutlar ESP32/Mega uzerinden donanimi hareket ettirir |
 
 Kipli calistirma `ps1\Start-MesKip.ps1` ile yapilir (eski kokteki `MES_BASLAT.cmd`, `FIZIKSEL_IZLE.cmd`, `FIZIKSEL_KONTROL.cmd` ve `tools\Start-PreSql.ps1` bunun yerine kaldirildi). Kipler disaridan gelen `MES_WEB_*` ortam degiskenlerini yok sayar ve repo kokundeki `.venv` Python'unu ister; yoksa `docs/KURULUM.md`'ye yonlendirir.

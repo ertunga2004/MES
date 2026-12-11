@@ -20,6 +20,7 @@ Son guncelleme: 2026-12-10 (`faz0-temizlik` dali, B0.7).
 | Donanim parcalari | [hardware.md](hardware.md) |
 | Fiziksel hatta saha testi nasil yapilir? | [field-test-plan.md](field-test-plan.md) |
 | FERP dosya aktarimi | [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md) |
+| Ogrenciyim (Atolye v2), plan ve gorevim nerede? | `atolye-mes-v2` dali: `git switch atolye-mes-v2`, sonra `docs/atolye-v2/README.md` ve `ray-plani-atolye-mes-v2.md` ([GitHub](https://github.com/ertunga2004/MES/tree/atolye-mes-v2/docs/atolye-v2)) |
 | Yapay zeka asistanina ne soylemeliyim? | [../AGENTS.md](../AGENTS.md), [AI_GUIDE.md](AI_GUIDE.md) |
 | MES Web uygulamasinin ayarlari (ortam degiskenleri) | [../mes_web/README.md](../mes_web/README.md) |
 | Raspberry kamera (kullanilmiyor) | [../raspberry/README.md](../raspberry/README.md) |

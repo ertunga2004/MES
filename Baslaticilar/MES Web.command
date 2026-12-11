@@ -107,6 +107,7 @@ if [ "$MODE" = "Demo" ]; then
   export MES_WEB_OEE_RUNTIME_STATE_PATH="$DEMO_DIR/oee_runtime_state.json"
   export MES_WEB_EXCEL_WORKBOOK_PATH="$DEMO_DIR/MES_Konveyor_Veritabani_demo.xlsx"
   export MES_WEB_FERP_EXPORT_PENDING_DIR="$DEMO_DIR/ferp_exports/pending"
+  export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$DEMO_DIR/ferp_exports/examples/ferp_xls_seeded"
   echo "Demo verisi: $DEMO_DIR (gercek veriye dokunulmaz)"
 fi
 

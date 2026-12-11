@@ -54,6 +54,7 @@ if ($Mode -eq 'Demo') {
     $env:MES_WEB_OEE_RUNTIME_STATE_PATH = Join-Path $demoDir 'oee_runtime_state.json'
     $env:MES_WEB_EXCEL_WORKBOOK_PATH = Join-Path $demoDir 'MES_Konveyor_Veritabani_demo.xlsx'
     $env:MES_WEB_FERP_EXPORT_PENDING_DIR = Join-Path $demoDir 'ferp_exports\pending'
+    $env:MES_WEB_FERP_EXPORT_EXAMPLES_DIR = Join-Path $demoDir 'ferp_exports\examples\ferp_xls_seeded'
     Write-Host ('Demo verisi: {0} (gercek veriye dokunulmaz)' -f $demoDir)
 }
 

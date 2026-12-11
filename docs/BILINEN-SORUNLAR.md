@@ -28,6 +28,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S17 | Giris/yetki yok | Bilgi |
 | S18 | Kokteki `_v2` sablonu sessizce oncelik alir | Dusuk |
 | S19 | Ana veri gunluk dosyadan okunur, sablon degisikligi o gun yansimaz | Dusuk |
+| S20 | `izle` kipinde kiosk "Ariza Bildir" hatta `stop` gonderir | Bilgi (bilerek korunur) |
+| S21 | `demo` kipi FERP ornek dosyalarini gercek `logs/` altina yaziyordu | Duzeltildi (2026-12-11) |
 
 ## Ayrinti
 
@@ -126,3 +128,12 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 ### S19. Ana veri gunluk dosyadan okunur
 - Kanit: `mes_web/masterdata.py:341-348` once bugunku Excel'i, yoksa sablonu okur.
 - Etki: Operator veya ariza nedeni listesini sablonda degistirmek, o gunun dosyasi zaten olustuysa o gun yansimaz (cikarim). Ertesi gun yeni dosya sablondan kopyalaninca yansir.
+
+### S20. `izle` kipinde "Ariza Bildir" hatta `stop` gonderir (bilerek korunur)
+- Kanit: `mes_web/app.py` `kiosk_start_fault` (`/api/modules/{module_id}/kiosk/fault/start`) `publish_command("stop")` cagirir ve `publish_enabled` iznine bakmaz. Kiosk "Baslat" ve panel komutlari ise yayin kapaliyken `409 COMMAND_PUBLISH_DISABLED` doner.
+- Etki: `izle` kipi gercek brokera bagli oldugu icin kiosktan ariza bildirmek hattaki konveyoru durdurur. Diger butun komutlar `izle`'de gitmez.
+- Karar (Ertunga, 2026-12-11): davranis kalir; durdurma guvenli yondedir. Kod degismez, belgelenir. `izle` "komut gondermez" denen her yerde bu istisna gecerlidir. Hareket isteyen saha denemeleri `izle`'de degil, `fiziksel` kipte ve Atolye gozetiminde yapilir.
+
+### S21. `demo` kipi FERP ornek dosyalarini gercek `logs/` altina yaziyordu (duzeltildi)
+- Kanit: baslaticilar `MES_WEB_FERP_EXPORT_EXAMPLES_DIR`'i her kipte `logs/ferp_exports/examples/ferp_xls_seeded` yapiyordu; `demo` yalniz `pending` yolunu `logs/demo/` altina tasiyordu. Is emri onayi (`app.py` `_ferp_export_acceptance_result`) ornek dosyalari bu yola yazar.
+- Duzeltme (2026-12-11): `Baslaticilar/ps1/Start-MesKip.ps1` ve `Baslaticilar/MES Web.command` demo blogunda ornek yolu da `logs/demo/ferp_exports/examples/ferp_xls_seeded` oldu. Yazilan dosyalar sablondan uretilen ornekler, uretim verisi degil; yine de demo artik gercek `logs/` agacina hic yazmaz.

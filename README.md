@@ -1,5 +1,7 @@
 # MES
 
+> **Ogrenciler (Atolye v2):** calisma `atolye-mes-v2` dalindadir, bu dalda degil. `git switch atolye-mes-v2`, sonra `AGENTS.md` ve `docs/atolye-v2/ray-plani-atolye-mes-v2.md`. GitHub: https://github.com/ertunga2004/MES/tree/atolye-mes-v2/docs/atolye-v2
+
 Bu repo, mini konveyor hattinin kontrol, izleme, OEE, operator kiosk ve workbook tabanli audit akisini ayni kod tabaninda toplar. Aktif uygulama omurgasi `mes_web/` altindaki FastAPI + WebSocket + Excel runtime katmanidir.
 
 ## Bugunku Sistem Ozeti

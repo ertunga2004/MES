@@ -2,6 +2,10 @@
 
 Bu belge, repo uzerinde calisan ekip uyelerinin ChatGPT, Codex, Claude veya benzeri araclara daha dogru baglam vermesini saglar. Amac, AI'nin eski CSV merkezli varsayimlara kaymasini engellemektir. Ajanlarin uymasi gereken kurallar (tek baslatici, kilitli dosyalar, test komutu) repo kokundeki [AGENTS.md](../AGENTS.md) dosyasindadir.
 
+## Ogrenci Isi
+
+Atolye v2 ogrenci isi (Zeynep, Zehra) bu dalda degil, `atolye-mes-v2` dalinda yapilir. Plan ve kurallar o dalda: `AGENTS.md`, `docs/atolye-v2/`. Yapay zeka araci `main`'i acmissa once dali degistirmeyi onermelidir.
+
 ## Repo Icin Kisa Baglam
 
 - ana uygulama katmani `mes_web/` altindadir

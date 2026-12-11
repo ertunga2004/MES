@@ -15,7 +15,7 @@ Gerekenler: Git, Python 3.13 (testler bu surumle dogrulandi; daha eski surumler 
    git switch atolye-mes-v2
    ```
 
-   (`atolye-mes-v2` dali henuz acilmadiysa `main`'de kalin.)
+   Ogrenciler `atolye-mes-v2` dalinin `docs/KURULUM.md` dosyasini izler (Python 3.11). `git switch` hata verirse durun ve Atolye'ye sorun; `main`'de test calistirmayin.
 
 2. Python ortamini kur:
 
@@ -60,7 +60,7 @@ Gerekenler: Git, Python 3.13 (testler bu surumle dogrulandi; daha eski surumler 
    git switch atolye-mes-v2
    ```
 
-   (`atolye-mes-v2` dali henuz acilmadiysa `main`'de kalin.)
+   Ogrenciler `atolye-mes-v2` dalinin `docs/KURULUM.md` dosyasini izler (Python 3.11). `git switch` hata verirse durun ve Atolye'ye sorun; `main`'de test calistirmayin.
 
 2. Python ortamini kur (Python yoksa: python.org kurulumu veya `brew install python`):
 
@@ -104,7 +104,7 @@ MES her zaman tek baslaticiyla acilir (Windows `Baslaticilar\MES Web.cmd`, macOS
 |---|---|---|
 | (bos) | `0.0.0.0:8080`, varsayilan broker, tarayiciyi acar | Atolye bilgisayarinda gunluk kullanim |
 | `demo` | `127.0.0.1:8080`, yerel test brokeri, `read_only`, yayin kapali | Gelistirme, ajan testleri |
-| `izle` | Gercek hat brokerini dinler, komut gondermez | Hatti izlemek |
+| `izle` | Gercek hat brokerini dinler, komut gondermez. **Istisna:** kiosk "Ariza Bildir" hattaki konveyore `stop` gonderir | Hatti izlemek |
 | `fiziksel` | Komutlar ESP32/Mega uzerinden donanimi hareket ettirir | Yalniz hat basinda, Atolye izniyle |
 
 `demo` kipinde yerel broker acik degilse ekranda `Broker Offline` gorunmesi normaldir; web ekranlari calisir.

@@ -51,8 +51,10 @@ Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `inc
 `runtime._erpnext_loop`, `oee_state.edit_stations`, `drop_queued_orders`, `erpnext/kapi.py`.
 Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, expected_order_id=, config=)` ile yapilir (`close_active_work_order_short`'i
 dogrudan cagirma: ERPNext bildirimi ve SIM kapisi atlanir).
-Kurallar: Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar (`record_kiosk_event`'i baska dosyada cagirma;
-`tests/test_stations_kayit.py` denetler). Istasyon verisi yalniz `state["stations"]` altinda tutulur.
+Kurallar: `mes_web/stations/`, `mes_web/erpnext/` ve `tools/` icinden Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar
+(`record_*` cagrisi, `openpyxl` ile yazim yok; okumak icin `load_workbook(..., read_only=True)` serbest). Tek izinli istisna:
+kilitli `erpnext/kapi.py` kisa kapamadan sonra `record_work_order_state` cagirir. `tests/test_stations_kayit.py` denetler.
+Istasyon verisi yalniz `state["stations"]` altinda tutulur.
 Kontrol: her PR oncesi `python tools/kilit_denetimi.py` (taban varsayilani `atolye-mes-v2`; Atolye etiket verirse `--taban <etiket>`) -> `KILITLI_DEGISIKLIK = 0`. Commit'li ve commit edilmemis degisiklikleri tarar; kilitli dosya varsa dur.
 
 ## Yapay zeka cercevesi (her ogrenci adiminda once bu metin verilir)

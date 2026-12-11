@@ -123,7 +123,7 @@ Paket emri ayrica `materials` (`itemType`: `box`, `bead`, `package`, `label`, `c
 
 ### 2.5 Istasyonlar (`stations`, atolye-v2)
 
-Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar.
+Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Yeni kod (`stations/`, `erpnext/`, `tools/`) Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` ile yazar; tek istisna kilitli `erpnext/kapi.py`'nin kisa kapama sonrasi `record_work_order_state` cagrisi. Excel gonderimi en-fazla-bir-kez'dir: durum yazilir, sonra Excel kuyruguna konur; bu arada surec cokerse satir kaybolabilir, ayni `request_id` ile tekrar `yinelenen` doner ve Excel'e yeniden gitmez.
 
 | Alt anahtar | Ne tutar |
 |---|---|

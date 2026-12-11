@@ -9,6 +9,11 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 
 `main` (Ertunga'nin tez/hat klasoru) bu daldan etkilenmez. Bu dal `main`'in `logs/` klasorunu kullanmaz.
 
+## Belgeler
+- [ray-plani-atolye-mes-v2.md](ray-plani-atolye-mes-v2.md): ogrenci ray plani (adimlar, "Bitti" olcutleri, is bolumu: Zehra giyotin rayi, Zeynep kutu + ERPNext rayi).
+- [son-urun-atolye-v2.md](son-urun-atolye-v2.md): onayli son urun tanimi (tek dogruluk kaynagi).
+- [giyotin-erpnext-tasarim.md](giyotin-erpnext-tasarim.md): giyotin izni, kalibrasyon ve ayri ERPNext (`atolye-erpnext`, 8081) tasarimi.
+
 ## Kurallar
 - Proje kurallari: [../../AGENTS.md](../../AGENTS.md) (kilitli dosyalar, yapay zeka cercevesi, konveyor sozlesmesi).
 - Ray kurallari R1-R8 (Atolye plani "Yol B", bolum 3). Kisaca:
@@ -32,6 +37,7 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 | B1.4 | Istasyon cekirdegi, kayit kapisi, istasyon is emri yasam dongusu (`mes_web/stations/`) | tamam (256) |
 | B1.5 | ERPNext kancalari (`mes_web/erpnext/`), `MES_WEB_KIP`, eksik uretimle kapama (`erpnext/kapi.py`) | tamam (266) |
 | B1.8 | Sahte cihazlar `tools/fake_mega.py`, `tools/fake_giyotin.py` | tamam (273) |
+| B1.8 eki | Sahte giyotin ayar komutlari (`UST`/`ALT`/`HIZ`/`KAYDET`/`AYAR?`/`VARSAYILAN`); sahte cihazlar yalniz masa denemesi icindir, kabul fiziksel hatta | tamam (296) |
 | F1.1-F1.10 | Bagimsiz inceleme duzeltmeleri (kisa kapama yaris korumasi, SIM kapisi, kilitler, bantlama adedi, ag yalitimi) | tamam (292) |
 | B1.6, B1.7 | Ogrenci ortam provasi, saha kaydi | ogrenciler |
 

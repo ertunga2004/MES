@@ -38,8 +38,12 @@ Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 `mes_web/oee_state.py`, `mes_web/app.py`, `mes_web/excel_runtime.py`, `mes_web/runtime.py`, `mes_web/config.py`,
 `mes_web/mqtt_runtime.py`, `mes_web/store.py`, `mes_web/parsers.py`, `CPP/*`, `Giyotin_kontrol/src/main.cpp`,
 `tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`,
-`mes_web/erpnext/kapi.py` (SIM kapisi ve eksik uretimle kapama prizi).
-Kilitli dosyalar okunabilir, degistirilemez.
+kapilar: `mes_web/stations/kayit.py` (Excel'e yazan tek kapi), `mes_web/erpnext/kapi.py` (SIM kapisi, eksik uretimle kapama),
+denetimler: `tests/ortam_izolasyonu.py`, `tests/test_ortam_izolasyonu.py`, `tests/test_stations_kayit.py`,
+`tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tools/kilit_denetimi.py`.
+Kilitli dosyalar okunabilir, degistirilemez. Denetim testi kirmiziysa testi degil kodu duzelt.
+`mes_web/stations/table.py` aciktir (yeni istasyon/olay = bir satir), degismezlerini kilitli `tests/test_stations_table.py` denetler
+(benzersiz id, `station1`/`station2` adi yok, olay no >= 40, 40-51 donmus, zorunlu alanlar dolu).
 
 Ogrencinin calisma alani: `mes_web/stations/` (istasyonlar, tablet uclari) ve `mes_web/erpnext/` (ERPNext
 kancalari; `hooks.py`'deki `poll` / `report` imzalari degismez), `mes_web/static/istasyon.*`, `tools/`, yeni testler.
@@ -49,7 +53,7 @@ Eksik uretimle kapama yalniz `erpnext.kapi.kapat_kisa(manager, reason, expected_
 dogrudan cagirma: ERPNext bildirimi ve SIM kapisi atlanir).
 Kurallar: Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` yazar (`record_kiosk_event`'i baska dosyada cagirma;
 `tests/test_stations_kayit.py` denetler). Istasyon verisi yalniz `state["stations"]` altinda tutulur.
-Kontrol: dal acilinca Atolye taban etiketini verir (or. `v2-taban`). Her PR oncesi `git diff --name-only v2-taban` (commit'li ve commit edilmemis degisiklikler) ve `git status --short` calistir; listede kilitli dosya varsa dur.
+Kontrol: her PR oncesi `python tools/kilit_denetimi.py` (taban varsayilani `atolye-mes-v2`; Atolye etiket verirse `--taban <etiket>`) -> `KILITLI_DEGISIKLIK = 0`. Commit'li ve commit edilmemis degisiklikleri tarar; kilitli dosya varsa dur.
 
 ## Yapay zeka cercevesi (her ogrenci adiminda once bu metin verilir)
 > Yalniz su dosyalara dokun: <liste>. Kilitli dosyalari acma, degistirme, yeniden adlandirma.

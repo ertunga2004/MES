@@ -15,7 +15,7 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
   - R1 Tek ray, sirali vagon: bir adimin "bitti" olcutu saglanmadan sonraki baslamaz.
   - R2 Her adim bir dal + bir PR (`v2/<ad>/<adim-no>`), en cok ~300 satir; birlestirmeyi Ertunga yapar; herkes kendi git kimligiyle commit atar.
   - R3 Yesil kapi: `.venv\Scripts\python.exe -m unittest discover -s tests` -> `Ran N tests ... OK`; N hicbir adimda azalmaz.
-  - R4 Kilitli dosyalar yalniz Atolye'nindir (liste AGENTS.md'de). Kontrol: `git diff --name-only atolye-mes-v2...HEAD`.
+  - R4 Kilitli dosyalar yalniz Atolye'nindir (liste AGENTS.md'de). Kontrol: `python tools/kilit_denetimi.py` -> `KILITLI_DEGISIKLIK = 0`.
   - R5 Her ogrenci adiminda yapay zekaya once AGENTS.md'deki cerceve metni verilir.
   - R6 Hat basindaki makinede `logs\oee_runtime_state.json` her fiziksel gun basinda yedeklenir.
   - R7 Sim asla gercek degil: sim olayi durum dosyasina, Excel'e, is emri sayacina, ERPNext'e girmez.

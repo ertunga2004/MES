@@ -35,5 +35,29 @@ class KapiDenetimiTests(unittest.TestCase):
         self.assertIn("hooks.report(", metin)
 
 
+class KilitListesiTests(unittest.TestCase):
+    def _arac(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("kilit_denetimi", ROOT / "tools" / "kilit_denetimi.py")
+        modul = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modul)
+        return modul
+
+    def test_tool_list_matches_agents_md(self) -> None:
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for desen in self._arac().KILITLI:
+            with self.subTest(desen=desen):
+                self.assertIn(f"`{desen}`", agents)
+
+    def test_tool_flags_locked_paths(self) -> None:
+        arac = self._arac()
+        for yol in ("mes_web/stations/kayit.py", "tests/ortam_izolasyonu.py", "CPP/mega.cpp", "tests/test_contract_topics.py",
+                    "tests/fixtures/mega_golden.jsonl", "mes_web\\erpnext\\kapi.py"):
+            self.assertTrue(arac.kilitli_mi(yol), yol)
+        for yol in ("mes_web/stations/table.py", "mes_web/stations/bridge.py", "mes_web/erpnext/hooks.py", "tests/test_stations.py"):
+            self.assertFalse(arac.kilitli_mi(yol), yol)
+
+
 if __name__ == "__main__":
     unittest.main()

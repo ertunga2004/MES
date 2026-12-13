@@ -193,7 +193,7 @@ Her denemede yeni `orderId` kullanın (`-02`, `-03`...): bitmiş emir aynı kiml
 10. **İki işletim sistemi.** Başlatıcıya, komuta ya da belgeye dokunan her PR Windows ve macOS'ta birlikte çalışır. Zeynep Windows'ta, Zehra macOS'ta dener; PR'da iki ekran görüntüsü.
 11. **Kayıt kapısı.** Yeni kod Excel'e yalnız `mes_web/stations/kayit.py` `Kayit.kaydet` üzerinden yazar (ya da onu çağıran `bridge.*_kaydi` fonksiyonları). `record_*` çağrısı ve `openpyxl` ile yazım yok; okumak için `load_workbook(..., read_only=True)` serbest. Tek izinli istisna kilitli `erpnext/kapi.py`. Kapı otomatik çalışır, düğmesi yoktur.
 12. **Kamera.** Raspberry kamera kullanılmaz. `raspberry/` klasörü ve `.../vision/*` konuları olduğu gibi durur.
-13. **Giyotin izni güvenli taraftadır.** Varsayılan KAPALI. Belirsizlikte (kopma, MES yeniden başlama, vardiya kapanması, iş emri bitişi) kapanır. Yazılım izni güvenlik işlevi sayılmaz: fiziksel kapak + acil durdurma (O5) ve iki elle basma ayrıca vardır, önce takılır.
+13. **Giyotin izni güvenli taraftadır.** Varsayılan KAPALI. Belirsizlikte (kopma, MES yeniden başlama, vardiya kapanması, iş emri bitişi) kapanır. Yazılım izni güvenlik işlevi sayılmaz: fiziksel koruma iki elle basmadır (B5.1 tek buton bulursa Ertunga ile yeniden konuşulur). Giyotine yeni donanım eklenmez (O5 yok; Ertunga, 2026-12-13). ESP32 susarsa Nano izni kendisi düşürür (seri yaşam sinyali `HB`, B5.2/B5.3).
 14. **Gömülü kod en az düzeyde değişir** (Ertunga kararı). Giyotin yazılımı sahada çalışan küçük koddan büyütülür; eski büyük protokoller (protokol 4, `a0f7065`) taşınmaz. İki elle basma kalır.
 15. **Super MES'in ERPNext'ine dokunulmaz.** Ertunga'nın `C:\dev\nexterp` kurulumu (Docker projesi `frappe_docker`, port 8080) ayrı kalır. "Dokunulmaz" demek: dosyaları ve verisi değişmez. Onu durdurmak ve yeniden başlatmak veriyi bozmaz, ama bu işi **yalnız Ertunga** yapar (B6.1 provası, B6.3 demo günü). Sizin ERPNext'iniz ayrı Docker projesi `atolye-erpnext`, port 8081 (B3.1). `docker compose down -v`, `volume prune`, `system prune` kimse tarafından çalıştırılmaz.
 16. **Hat başında her gün** önce `logs\oee_runtime_state.json` dosyası `logs\yedek\<tarih>.json` olarak kopyalanır. `logs/` gerçek üretim verisidir: silinmez, taşınmaz, üzerine yazılmaz.
@@ -335,7 +335,7 @@ Kim: Zehra · HAT · Ön koşul: yok · ~1 sa
 
 **B1.9 PlatformIO ayarları repoya** (Ertunga kararı, 2026-12-11)
 Kim: Zehra · MASA · Ön koşul: B1.6 · ~0,5 sa (B1.6 süresi içinde)
-- Yap: hattın kartlarını derlediğin bilgisayardaki **bütün** `platformio.ini` dosyalarını (konveyör Mega, konveyör ESP32, giyotin Nano, varsa giyotin ESP32) olduğu gibi repoya ekle. `CPP/` kilitli olduğu için konveyör ayarları yeni `donanim/konveyor-mega/platformio.ini` ve `donanim/konveyor-esp32/platformio.ini` olarak girer; kaynak yine `CPP/` altında kalır (`src_dir = ../../CPP` ve `build_src_filter = +<mega.cpp>` ya da `+<esp32.cpp>`). Giyotin Nano'nun ayarı zaten `Giyotin_kontrol/platformio.ini`'de; seninki farklıysa farkı `donanim/README.md`'ye yaz, dosyayı değiştirme (B5.2 kendi kopyasını açar).
+- Yap: hattın kartlarını derlediğin bilgisayardaki **bütün** `platformio.ini` dosyalarını (konveyör Mega, konveyör ESP32, giyotin Nano, varsa giyotin ESP32) olduğu gibi repoya ekle. `CPP/` kilitli olduğu için konveyör ayarları yeni `donanim/konveyor-mega/platformio.ini` ve `donanim/konveyor-esp32/platformio.ini` olarak girer; kaynak yine `CPP/` altında kalır (`src_dir = ../../CPP` ve `build_src_filter = +<mega.cpp>` ya da `+<esp32.cpp>`). Eski giyotin ESP32 ayarı varsa `donanim/giyotin-esp32-eski/platformio.ini` olarak girer (yalnız arşiv, derlenmesi şart değil; Ertunga kararı 2026-12-13). Giyotin Nano'nun ayarı zaten `Giyotin_kontrol/platformio.ini`'de; seninki farklıysa farkı `donanim/README.md`'ye yaz, dosyayı değiştirme (B5.2 kendi kopyasını açar).
 - Dokun: yeni `donanim/` (yalnız `platformio.ini` dosyaları ve kısa `donanim/README.md`: hangi kart, hangi port, hangi kütüphane sürümü).
 - Dokunma: `CPP/*`, `Giyotin_kontrol/src/main.cpp`, `Giyotin_kontrol/platformio.ini`; Wi-Fi ya da broker parolası (varsa `secrets.h`'ta kalır, repoya girmez).
 - Bitti: `donanim/konveyor-mega` ve `donanim/konveyor-esp32` için `pio run` (yalnız derleme, yükleme yok) başarılı; `KILITLI_DEGISIKLIK = 0`. B5.3 ESP32 ayarını buradan alır.
@@ -551,12 +551,12 @@ Kim: Zeynep · MASA · Ön koşul: B3.4; başlatıcı satırları B5.4b ve B4.4 
   - Başlatıcıya ikinci argüman: `erp` → `MES_WEB_WORK_ORDER_SOURCE=erpnext`. Örnek `cmd /c "Baslaticilar\MES Web.cmd" demo erp`, macOS `"Baslaticilar/MES Web.command" demo erp`. Üç dosya birlikte değişir. (Başlatıcı dışarıdan gelen `MES_WEB_*` değişkenlerini sildiği için ERPNext kaynağı ancak böyle açılır.) Başlatıcı sahibi Zehra'dır; birleştirme sırası Ek B "Ortak dosyalar"da.
   - **Paket emri kaynağı:** `erp` kipinde MES açılışta dosyadaki emirleri yüklemez (`runtime.py`: dosya yalnız `MES_WEB_WORK_ORDER_SOURCE=file` iken yüklenir). Bu yüzden paket emri yoktur. Yeni `tools/paket_emri_yukle.py`: `mes_web/ferp_import/ferp_work_orders.json`'dan yalnız paket emirlerini (`materials` dolu) okur, çalışan MES'e `POST /api/modules/konveyor_main/work-orders/import` `{"orders": [...], "replace_existing": false}` ile ekler; adres yalnız `127.0.0.1`. Karar: paket emri dosyadan yüklenir ve ERPNext'e bildirilmez.
   - **Uyarı:** `erp` kipinde paneldeki iş emri "yeniden yükle" (`work-orders/reload`) `replace_existing=True` ile çalışır ve ERPNext'ten gelen bekleyen emirleri siler. Bu kipte kullanılmaz; `erpnext/README.md` ve B6.1 tablosu bunu yazar.
-  - **Uyarı: aktif emir ERPNext'te iptal edilirse** (Ertunga kararı, 2026-12-13). Yoklama turu MES'te başlamış bir emrin ERPNext'te iptal edildiğini (`docstatus == 2`) görürse emir silinmez. Tablete ve panele "Bu iş emri ERPNext'te iptal edildi" uyarısı düşer, uyarı `kayit.kaydet` ile Excel'e de yazılır. Her istasyon elindeki işi bitirir (başlamış kesim, bantlanan kutu, konveyördeki kutu); o emir için yeni iş başlatılmaz. Kalan ürünler ara stoğa yazılır: kesilmiş bantlar bant ara stoğunda, bantlanmış kutular kutu stoğunda kalır ve sonraki aynı renk emirde kullanılır. ERPNext'e sonuç yazılmaz (B3.6 iptal emri `rejected` sayar).
-- Dokun: yeni `mes_web/erpnext/source.py`, `mes_web/erpnext/hooks.py` (yalnız `poll` gövdesi), `mes_web/stations/routes_erpnext.py` (1 uç), `Baslaticilar/MES Web.cmd`, `Baslaticilar/ps1/Start-MesKip.ps1`, `Baslaticilar/MES Web.command`, yeni `tools/paket_emri_yukle.py`, `erpnext/README.md` ("`erp` kipinde iş emri yeniden yükle kullanılmaz" ve `paket_emri_yukle.py` notu), yeni `tests/test_erpnext_source.py`.
+  - **Uyarı: aktif emir ERPNext'te iptal edilirse** (Ertunga kararı, 2026-12-13). Yoklama turu MES'te başlamış bir emrin ERPNext'te iptal edildiğini (`docstatus == 2`) görürse emir silinmez. Tablete ve panele "Bu iş emri ERPNext'te iptal edildi" uyarısı düşer, uyarı `kayit.kaydet` ile Excel'e de yazılır. Her istasyon elindeki işi bitirir (başlamış kesim, bantlanan kutu, konveyördeki kutu); o emir için yeni iş başlatılmaz. Kalan ürünler ara stoğa yazılır: kesilmiş bantlar bant ara stoğunda, bantlanmış kutular kutu stoğunda kalır ve sonraki aynı renk emirde kullanılır. ERPNext'e sonuç yazılmaz (B3.6 iptal emri `rejected` sayar). İptal görülünce emrin istasyon satırlarına `erp_iptal: true` yazılır (`manager.edit_stations`, yalnız `state["stations"]` altında). `bridge.bitir` ve `bridge.progress` (`bitir_acik`) bu bayrak varken minimumu beklemez: operatör o an "İşi bitir"e basar, emir istasyonda biter ve giyotin izni mevcut kuralla (iş emri bitti, olay 45 `is_emri_bitti`) kapanır. Yeni izin koşulu gerekmez.
+- Dokun: yeni `mes_web/erpnext/source.py`, `mes_web/erpnext/hooks.py` (yalnız `poll` gövdesi), `mes_web/stations/bridge.py` (yalnız `bitir` ve `progress`'teki minimum koşuluna `erp_iptal` istisnası; Atölye onayıyla, bölüm 4 `bridge.py` notu), `mes_web/stations/routes_erpnext.py` (1 uç), `Baslaticilar/MES Web.cmd`, `Baslaticilar/ps1/Start-MesKip.ps1`, `Baslaticilar/MES Web.command`, yeni `tools/paket_emri_yukle.py`, `erpnext/README.md` ("`erp` kipinde iş emri yeniden yükle kullanılmaz" ve `paket_emri_yukle.py` notu), yeni `tests/test_erpnext_source.py`.
 - Dokunma: `hooks.report` (B3.6), `hooks.py` imzaları, `routes.py`, kilitli dosyalar.
 - Bitti:
   - Testler: `replace_existing=False` ile çağrılıyor; önceden yüklü paket emri ve dosya emri turdan sonra duruyor; boş sonuçta `import_work_orders` çağrılmıyor, kuyruk değişmiyor; listede görünmeyen emir silinmiyor; yalnız `docstatus == 2` ya da kapalı okunan emir düşüyor; ERPNext kapalıyken tur atlanıyor.
-  - İptal testi: aktif emir `docstatus == 2` okununca emir silinmiyor, uyarı olayı bir kez yazılıyor, o emre yeni başlatma reddediliyor, kalan bant ve kutu ara stokta duruyor.
+  - İptal testi: aktif emir `docstatus == 2` okununca emir silinmiyor, uyarı olayı bir kez yazılıyor, o emre yeni başlatma reddediliyor, kalan bant ve kutu ara stokta duruyor; minimumun altındaki kesim istasyonunda `bitir_acik` true oluyor ve bitirince izin kuralı kapalı dönüyor.
   - Elle: ERPNext'te emir Submit → **en geç ~25 sn** içinde `/istasyon/kesim` sırasında görünür. (Yoklama döngüsü `runtime._erpnext_loop`: tur bitince 15 sn bekler; periyot = ağ süresi + 15 sn. İstemci zaman aşımı ≤ 5 sn ise bir tur ≤ 20 sn, tablet 2 sn'de bir tazelenir.) ERPNext kapalıyken MES açılır ve kuyruk kaybolmaz. İptal edilen emir kuyruktan düşer. `paket_emri_yukle.py` sonrası paket emirleri ve ERPNext emirleri birlikte sırada. `check_launchers` → `MISSING = 0`. `demo erp` iki işletim sisteminde denendi (iki ekran görüntüsü).
 - AI'ye ekle: "Ağ çağrısını kilit altında yapma. `import_work_orders`'ı yalnız `replace_existing=False` ile çağır. Listede görünmeyen emri silme. ERPNext kapalıyken örnek JSON'a düşme. `hooks.py` imzalarını değiştirme."
 - Zorluk 3.
@@ -672,7 +672,7 @@ Kim: Zehra · MASA · Ön koşul: B4.4 · ~6 sa
 Giyotin özünde tuşla inip kalkan basit yapıdır (Ertunga kararı, 2026-12-11). Tasarım: [giyotin-erpnext-tasarim.md](giyotin-erpnext-tasarim.md).
 - **Gömülü kod en az düzeyde değişir.** Nano tabanı main'deki 94 satırlık kod (`Giyotin_kontrol/src/main.cpp`); üstüne ~100 satır eklenir, mevcut akış korunur (B5.2'de hangi satırların zorunlu değiştiği yazılı). ESP32 tabanı konveyörde çalışan düz metin köprü `CPP/esp32.cpp`. İki dosya da kilitlidir: **kopyalanır, kendileri değişmez.**
 - **Taşınmayanlar:** protokol 4 (`arsiv/at-zeze-a3843f7` içindeki `Giyotin_kontrol/main.cpp`, 985 satır), `a0f7065` (protokol 3, 801 satır) ve JSON/oturum tabanlı eski `giyotin_esp` (504 satır). İzin numarası, EEPROM olay günlüğü, ack, oturum yok.
-- **İzin mandalı:** `IZIN 1` gelince giyotin `IZIN 0` gelene kadar çalışır; izin 0 iken tuşa basılsa da hareket olmaz. Ağ bekçisi Nano'da değil, ESP32'de (10 sn).
+- **İzin mandalı:** `IZIN 1` gelince giyotin `IZIN 0` gelene kadar çalışır; izin 0 iken tuşa basılsa da hareket olmaz. Ağ bekçisi ESP32'de (10 sn). Nano'da yalnız seri yaşam sinyali denetimi var: ESP32 her 1 sn'de `HB` gönderir; Nano 3 sn hiç satır alamazsa izni düşürür (ESP32'nin elektriği giderse ya da kablo koparsa).
 - **Ayar:** üst açı, alt açı ve hız MES'in mevcut "elle komut" kutusundan yazılır ve EEPROM'a kaydedilir (B5.4c). Yeni arayüz eklenmez. Varsayılanlar bugünkü değerler: üst 150, alt 0, hız 250 derece/sn.
 - İki elle basma kalır (B5.1'de iki buton bulunursa).
 - Protokolün tamamı Ek B'de; `fake_giyotin` (B1.8 eki) aynı yükleri konuşur, zamanlamayı taklit etmez (bölüm 2).
@@ -685,9 +685,10 @@ Kim: Zehra · MASA · Ön koşul: B5.1 (B1.8 eki hazır) · ~6 sa
   - `Giyotin_kontrol/src/main.cpp`'yi `Giyotin_kontrol/izin/src/main.cpp` olarak kopyala (ayrı commit, "kopya, değişiklik yok"). İlk satıra `// GIYOTIN_IZIN kopyası: Giyotin_kontrol/src/main.cpp` yorumu.
   - **Doğru kaynağın derlendiğini doğrula:** `pio run -d Giyotin_kontrol/izin -e nanoatmega328new_izin` çıktısında `Giyotin_kontrol/izin/.pio/build/nanoatmega328new_izin/firmware.hex` yeni oluşur; `Giyotin_kontrol/.pio/` değişmez. Kartta açılış satırı `BOOT|...` olur (eski kod `NANO_READY DISARMED` basar).
   - `Giyotin_kontrol/platformio.ini` değişmez.
-- Ana kodla uzlaştırma ("en az değişiklik"): mevcut kod `const int POS_UP/POS_DOWN/STEP_DELAY_MS` sabitleri, `delay()`'li `moveSmooth` ve `readStringUntil` ile okuyan `handleSerial` kullanıyor. Yalnız eklemeyle ayar ve tamponlu okuma yapılamaz. Bu yüzden **yalnız şu satırlar değişir** (PR'da tek tek listelenir): üç sabit değişkene döner (EEPROM'dan yüklenir); `handleSerial` gövdesi karakter tamponlu okuyucuyla değişir; `moveSmooth`'un adım döngüsüne okuyucu ve 5 sn `STATE` zamanlayıcı çağrısı eklenir. Pinler, `doOneCut` akışı, `HOLD_DOWN_MS`, `armed` bayrağı ve buton kenar algılama kalır. Eski `CUT_*`, `ARMED` satırları kalabilir; ESP32 onları yönlendirmez. Bunların dışında yalnız **ekle** (hedef ≤ 200 satır):
+- Ana kodla uzlaştırma ("en az değişiklik"): mevcut kod `const int POS_UP/POS_DOWN/STEP_DELAY_MS` sabitleri, `delay()`'li `moveSmooth` ve `readStringUntil` ile okuyan `handleSerial` kullanıyor. Yalnız eklemeyle ayar ve tamponlu okuma yapılamaz. Bu yüzden **yalnız şu satırlar değişir** (PR'da tek tek listelenir): üç sabit değişkene döner (EEPROM'dan yüklenir); `handleSerial` gövdesi karakter tamponlu okuyucuyla değişir; `moveSmooth`'un adım döngüsüne okuyucu, 5 sn `STATE` zamanlayıcı ve `HB` denetimi çağrısı eklenir; `loop()`'a da `HB` denetimi çağrısı eklenir. Pinler, `doOneCut` akışı, `HOLD_DOWN_MS`, `armed` bayrağı ve buton kenar algılama kalır. Eski `CUT_*`, `ARMED` satırları kalabilir; ESP32 onları yönlendirmez. Bunların dışında yalnız **ekle** (hedef ≤ 200 satır):
   - Komut ayrıştırıcı: büyük harfe çevirir; ayırıcı boşluk **ya da** `|`; fazla alanlar yok sayılır (`IZIN 1`, `IZIN|1`, `IZIN|1|wo=WO-7` hepsi geçer). Karakter tamponlu okuyucu, servo adımları arasında da çağrılır (64 baytlık tampon taşmasın). Desen gerekirse Atölye `a0f7065`'in ilgili satırlarını gösterir; dosya taşınmaz.
   - `IZIN 1` / `IZIN 0` (eski `ARM` / `DISARM` takma ad olarak kalır). Kesim sürerken gelen `IZIN 0` bayrağı hemen indirir, kesim yine de biter, bıçak yukarıda kalır.
+  - **Seri yaşam sinyali (`HB`, Ertunga kararı 2026-12-13):** tamamlanan her seri satır (komut ya da `HB`) `sonSatirMs = millis()` yapar. `HB` satırına cevap verilmez (`OK` yok). Derleme sabiti `HB_SURE_MS = 3000`. İzin 1 iken `millis() - sonSatirMs > HB_SURE_MS` olursa izin 0'a iner: `ERR|HB_KAYIP` ve `STATE|izin=0|...` basılır. Kesim sürüyorsa `IZIN 0` gibi davranılır: kesim biter, bıçak yukarıda kalır. İzin yeniden yalnız `IZIN 1` ile açılır. Denetim `loop()`'ta ve servo adımları arasında çağrılır. `millis()` taşmasına karşı çıkarma ile karşılaştırılır (`unsigned long`).
   - Ayar: `UST <0-180>`, `ALT <0-180>`, `HIZ <60-600>` (RAM'e; `OK|UST=140` gibi), `KAYDET` (RAM → EEPROM, `OK|KAYDET`), `AYAR?` (`AYAR|ust=|alt=|hiz=|kayitli=0/1|kaynak=eeprom/varsayilan`), `VARSAYILAN` (RAM'e 150/0/250; EEPROM'a yazmaz), `STATUS`. Başka komut `ERR|KOMUT`.
   - Hatalar: `ERR|ARALIK` (sınır dışı ya da `|UST−ALT| < 10`), `ERR|IZIN_ACIK` (izin 1 iken ayar), `ERR|MESGUL` (kesim sürerken).
   - Ayar komutu servoyu **oynatmaz**: yeni açı bir sonraki kesimin başında uygulanır. Ayar yalnız izin 0 ve boşta kabul edilir.
@@ -697,8 +698,8 @@ Kim: Zehra · MASA · Ön koşul: B5.1 (B1.8 eki hazır) · ~6 sa
   - PlatformIO'yu VS Code eklentisi olarak kur; MES'in `.venv`'ine kurma.
 - Dokun: yeni `Giyotin_kontrol/izin/` (kendi `platformio.ini` ve `src/main.cpp`).
 - Dokunma: `Giyotin_kontrol/src/main.cpp` (kilitli; yalnız kopyalanır), `Giyotin_kontrol/platformio.ini`, `CPP/*`, protokol 4 ve `a0f7065` dosyaları (taşınmaz).
-- Bitti: `pio run -d Giyotin_kontrol/izin -e nanoatmega328new_izin` (yalnız derleme) → `SUCCESS` ve yukarıdaki doğrulama. Dosya ≤ 200 satır. PR'da "değişen satırlar" ve "eklenenler" listesi ile `fake_giyotin` seri satır örnekleri yan yana. Ertunga okudu.
-- AI'ye ekle: "EEPROM'a yalnız `Ayar` yapısı ve açılış sayacı yazılır; olay günlüğü, ack, oturum, CONFIG ekleme. Ayar komutu servoyu oynatmasın. Bekçi ekleme (ESP32'de). Yalnız listelenen satırları değiştir (üç sabit, `handleSerial` gövdesi, `moveSmooth` döngüsü); başka satır silme. Yükleme komutu verme."
+- Bitti: `pio run -d Giyotin_kontrol/izin -e nanoatmega328new_izin` (yalnız derleme) → `SUCCESS` ve yukarıdaki doğrulama. `HB` masa denemesi (kart USB'de, seri monitör 9600): `IZIN 1` yaz, 3 sn hiçbir şey yazma → `ERR|HB_KAYIP` ve `STATE|izin=0` gelir; 3 sn'den kısa aralıklarla `HB` yazınca izin 1 kalır. Dosya ≤ 200 satır. PR'da "değişen satırlar" ve "eklenenler" listesi ile `fake_giyotin` seri satır örnekleri yan yana. Ertunga okudu.
+- AI'ye ekle: "EEPROM'a yalnız `Ayar` yapısı ve açılış sayacı yazılır; olay günlüğü, ack, oturum, CONFIG ekleme. Ayar komutu servoyu oynatmasın. Ağ bekçisi ekleme (ESP32'de); Nano'ya yalnız `HB` sessizlik denetimi eklenir. Yalnız listelenen satırları değiştir (üç sabit, `handleSerial` gövdesi, `moveSmooth` döngüsü); başka satır silme. Yükleme komutu verme."
 - Zorluk 3. Gerekçe: küçük taban, ekleme; risk EEPROM doğrulamasında ve iki el zamanlamasında.
 
 **B5.3 ESP32 köprüsü (konveyör köprüsünden kopya)**
@@ -709,6 +710,7 @@ Kim: Zehra · MASA · Ön koşul: B5.2, B1.9 (konveyör ESP32 `platformio.ini`) 
   - Nano satırı yönlendirme: `BTN|`, `DOWN|`, `UP|` → `evt`; `STATE|` → `status` (retained); `OK|`, `ERR|`, `AYAR|`, `BOOT|` → `log`. Konveyördeki `|BRIDGE_SEQ=` eki eklenmez: yükler `fake_giyotin` ile birebir kalsın.
   - `cmd` beyaz listesi: `IZIN|...`, `UST/ALT/HIZ n`, `KAYDET`, `AYAR?`, `VARSAYILAN`, `STATUS`. Diğerleri Nano'ya gitmez, `log`'a `ERR|KOMUT`.
   - **İzin bekçisi:** son `IZIN|1`'den 10 sn geçtiyse Nano'ya `IZIN|0`. Wi-Fi veya MQTT kopunca ve ESP32 açılışında da `IZIN|0`.
+  - **Seri yaşam sinyali:** ESP32 Wi-Fi ve MQTT durumundan bağımsız olarak her 1000 ms'de Nano'ya `HB` satırı yollar (`millis()` zamanlayıcısı, `delay` yok). `HB` MQTT'ye taşınmaz; `cmd` beyaz listesinde değildir (MQTT'den gelen `HB` → `ERR|KOMUT`). Nano'nun `ERR|HB_KAYIP` satırı diğer `ERR|` satırları gibi `log`'a gider.
   - `IZIN`'i Nano'ya yalnız istenen değer Nano'nun son `STATE` `izin` değerinden farklıysa geçir (MES'in 2 sn tazelemesi Nano'ya taşınmaz; Nano yeniden başlarsa izin yeniden verilir).
   - Wi-Fi ve broker bilgisi takip dışı `secrets.h`'tan; repoya yalnız `secrets.example.h`.
 - Dokun: `giyotin_esp/`.
@@ -762,19 +764,18 @@ Kim: Zehra · MASA · Ön koşul: B5.4b (yayın yetkisi ve `giyotin.py` istemcis
 - Zorluk 2.
 
 **B5.5 Yükle, bıçaksız kesim, izin ve ayar kabul testi** (HAT, H3)
-Kim: Zehra + Ertunga · HAT · Ön koşul: B5.2, B5.3, B5.4b, B5.4c + O5 (kapak + acil durdurma) takılı. Yerel broker (O3) ön koşul değildir · ~2,5 sa
+Kim: Zehra + Ertunga · HAT · Ön koşul: B5.2, B5.3, B5.4b, B5.4c. Giyotine donanım eklenmez (O5 yok); yerel broker (O3) ön koşul değildir · ~2,5 sa
 - Yap: önce mevcut yazılımların yedeği (Nano: `avrdude` okuma; ESP32: `esptool read_flash`). Sonra iki kartı yükle. Hat bilgisayarında `atolye-mes-v2` ile `fiziksel` kip. Bıçaksız:
   - (a) İzin yokken butona bas → hareket 0.
   - (b) Başla → 20 kesim → Excel'de 20 × (42, 43, 40).
   - (c) Kesim sırasında Wi-Fi'yi kes → kesim biter, bıçak yukarıda; ESP32 ≤ 5 sn içinde `IZIN|0`. MES'i kapat → ≤ 10 sn içinde izin kapalı (ESP32 bekçisi).
   - (d) Vardiyayı kapat → hareket 0.
-  - (e) Kapak açık → multimetre servo + ucunda 0 V.
   - (f) Kutudan `giyotin UST 140` + `giyotin KAYDET` → gücü kes, aç → `giyotin AYAR?` aynı değeri gösteriyor.
   - (g) İzin açıkken `giyotin UST 140` → `ERR|IZIN_ACIK` (ya da MES'ten 409).
   - (h) `giyotin UST 200` → reddedildi (`ERR|ARALIK` ya da 400).
-  - (i) ESP32 güç kaybı, bir kez (kabul edilmiş risk): izin AÇIK iken ESP32'nin gücünü kes. Beklenen: Nano izni açık kalır (bekçi ESP32'dedir). Butona bas, hareket olup olmadığını ve ESP32 geri gelince izin durumunu yaz. Sonuç ne olursa olsun belgeye yazılır; madde "denendi ve yazıldı" ise geçer.
+  - (i) ESP32 güç kaybı (`HB`): izin AÇIK iken ESP32'nin gücünü kes. Beklenen: ≤ 3 sn sonra butona basınca hareket 0. ESP32 geri gelince `STATE` `izin=0` ve `log`'da `ERR|HB_KAYIP`; izin yalnız MES'in yeni `IZIN|1`'iyle açılır. Aynısını ESP32-Nano TX kablosunu çıkararak bir kez tekrarla.
 - Dokun: yeni `docs/atolye-v2/giyotin-kabul.md`.
-- Bitti: 9/9 madde, video, Ertunga imzası. Başarısızsa yedekten geri yüklenir.
+- Bitti: 8/8 madde (a-d, f-i), video, Ertunga imzası. Başarısızsa yedekten geri yüklenir.
 - Zorluk 3 (fiziksel risk).
 
 **B5.6 Hat başında prova** (HAT, H3, B5.5'ten sonra)
@@ -818,7 +819,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. a
 
 **B6.4 Belgeler ve sözlü hakimiyet**
 Kim: Zeynep (Zehra ~1 sa) · MASA · Ön koşul: B6.3 · ~5 sa (+1)
-- Yap: güvenlik (O3-O5, izin kuralı, ESP32 bekçisi), regresyon (B1.7 / B6.2 karşılaştırması), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
+- Yap: güvenlik (O3-O4, izin kuralı, ESP32 bekçisi, Nano `HB` denetimi), regresyon (B1.7 / B6.2 karşılaştırması), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
 - Bitti: Ertunga bölüm 10'daki sorulardan sorar, her öğrenci kodu açmadan cevaplar.
 - AI'ye ekle: "Her iddianın yanına dosya veya ekran görüntüsü koy. Belge uydurma."
 - Zorluk 2.
@@ -861,8 +862,8 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 | Gün | Hafta | Adımlar | Önce hazır olmalı |
 |---|---|---|---|
 | H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
-| H2 | 1 | O5 montajı (giyotin kapak + mantar + sigorta), B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle) | O5 tasarımı onaylı |
-| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32 güç kaybı denemesi), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti; O5 takılı (O3 yerel broker şart değil) |
+| H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle) | o güne kadar birleşen kartlar |
+| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32 güç kaybı denemesi), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti (O3 yerel broker şart değil) |
 | H4 | 2 | B6.2 son konveyör regresyonu, B6.3 uçtan uca demo (Ertunga'nın bilgisayarında) | B5.6, B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
 - Hat gününden önceki masa günü, o günün "Önce hazır olmalı" sütunu kontrol edilir.
@@ -902,7 +903,7 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 6. B3.7 ayrı yapılmaz, B3.8 `MES-TEST` emriyle yapılır (−3 sa).
 7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demonun kesim kısmı `demo` kipinde `fake_giyotin` ile masa başında gösterilir; fiziksel hat B6.2 ile ayrıca gösterilir. B5.2-B5.4c yine teslim edilir.
 
-**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O5.
+**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O4.
 
 ---
 
@@ -916,7 +917,7 @@ Bunlar bilerek bırakıldı. Düzeltmeye kalkmayın; yapay zeka önerirse redded
 | **Vardiya yalnız Başla'da denetlenir** | `bridge.kesim_say` ve `bitir` vardiya kapalıyken de çalışır | Giyotin izni vardiya kapanınca 1 sn içinde kapanır (B5.4b'de zorunlu test). İzin yoksa Nano kesmez |
 | **Masterdata uyarısı** | `MES_MASTERDATA_VALIDATION_ENABLED` açılırsa 40-51 için `LOOKUP_MISSING_IN_MASTERDATA` uyarısı çıkar | Başlatıcılar bunu kapalı tutar. Açmayın |
 | **Olaylarda `operator_id` yok** | Tablet operatör kimliği göndermiyor; Excel'de `operator_id` boş, main emre `startedBy="OPERATOR"` yazar | Bu teslimin kapsamı dışında. Raporda sınır olarak yazılır |
-| ESP32'nin gücü tamamen giderse | Nano izni açık kalır (izin mandaldır, bekçi ESP32'de) | Risk kabul edildi (Ertunga, 2026-12-11; oyuncak ölçekli hat). B5.5 (i) bir kez dener ve sonucu yazar. Fiziksel kapak + acil durdurma (O5) ve iki elle basma. Kural 13: yazılım izni güvenlik işlevi değildir |
+| ESP32'nin gücü tamamen giderse ya da ESP32-Nano kablosu koparsa | Eskiden Nano izni açık kalırdı (izin mandal, bekçi ESP32'de) | Çözüldü (Ertunga, 2026-12-13): ESP32 her 1 sn `HB` yollar, Nano 3 sn sessizlikte izni düşürür (B5.2, B5.3); B5.5 (i) ölçer. Giyotine donanım eklenmez; fiziksel koruma iki elle basma. Kural 13 |
 | Elle komut kutusu yalnız `fiziksel` kipte açık | Demo ve izle kipinde kutu kapalı | Demo'da ayar denemesi uçla (Windows `Invoke-RestMethod`, macOS `curl`; B5.4c) ya da `mosquitto_pub -p 18883` ile |
 | **`izle`de Arıza Bildir hattı durdurur** | Kiosk arıza ucu yayın iznine bakmadan gerçek brokera `stop` yayımlar; `izle`de başlat/stop 409 döner ama arıza durdurur | Bilerek korunur, kod değişmez (Ertunga, 2026-12-11; `docs/BILINEN-SORUNLAR.md` S22). `izle` yalnız pasif gözlem; komutlu kabuller `fiziksel`de (kural 9) |
 | `izle` gerçek `logs/`'a yazar | `izle` ve `fiziksel` durum dosyasını ve Excel'i gerçek `logs/` altında tutar | Hat başında önce kural 16 yedeği |
@@ -988,7 +989,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.3 | ESP32 köprüsü | MASA | B5.2, B1.9 | 6 | FW | B5.2 ile aynı kişi | |
 | B5.4b | Giyotin izni | MASA | B5.4a | 6 | Py | evet | en zor (5) |
 | B5.4c | Elle komut → giyotin ayarı | MASA | B5.4b | 3 | Ekran, Py | B5.4b'den sonra | |
-| B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c, O5 | 2,5 | Hat, FW | hayır | + Ertunga |
+| B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c | 2,5 | Hat, FW | hayır | + Ertunga |
 | B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8 | 1,5 × 2 | Hat | ortak | ortak |
 | B6.1 | Başlatıcı kipleri + demo bilgisayarı provası | MASA | B3.5, B4.4, B5.4b | 3,5 | başlatıcı, ERP | hayır | |
 | B6.2 | Konveyör regresyonu (H2 + H4) | HAT | H2: o güne kadar birleşenler; H4: B5.6, B3.8 | 2 × 2 | Hat, Belge | ortak | ortak |
@@ -1153,8 +1154,8 @@ Komutlarda ayırıcı boşluk ya da `|`; büyük/küçük harf fark etmez; fazla
 | `<kök>/cmd` | MES → giyotin | `IZIN|1|wo=<id>` ve `IZIN|0` (her ikisi 2 sn'de bir, MES kuralına göre); ayar: `UST n`, `ALT n`, `HIZ n`, `KAYDET`, `AYAR?`, `VARSAYILAN`; `STATUS`. Başka her şey ESP32'de reddedilir |
 | `<kök>/evt` | giyotin → MES | `BTN|n`, `DOWN|n` (bıçak altta), `UP|n` |
 | `<kök>/status` (retained) | giyotin → MES | `STATE|izin=0|1|busy=0|1|n=<sayı>|boot=<kimlik>|ust=|alt=|hiz=`; kesim başı ve sonunda ve 5 sn'de bir |
-| `<kök>/log` | giyotin → MES | `OK|...`, `ERR|KOMUT|ARALIK|IZIN_ACIK|MESGUL`, `AYAR|ust=|alt=|hiz=|kayitli=|kaynak=`, `BOOT|izin=0|boot=` |
+| `<kök>/log` | giyotin → MES | `OK|...`, `ERR|KOMUT|ARALIK|IZIN_ACIK|MESGUL|HB_KAYIP`, `AYAR|ust=|alt=|hiz=|kayitli=|kaynak=`, `BOOT|izin=0|boot=` |
 | `<kök>/heartbeat` (retained) | ESP32 → MES | `online`; LWT `offline` |
 
 Sınırlar: `UST`, `ALT` 0-180 ve `|UST − ALT| ≥ 10`; `HIZ` 60-600 derece/sn. Varsayılan 150 / 0 / 250. Ayar yalnız izin 0 ve boşta kabul edilir, servoyu oynatmaz, EEPROM'a yalnız `KAYDET` ile yazılır.
-İzin mandaldır: Nano'da bekçi yok. Bekçi ESP32'de: 10 sn `IZIN|1` gelmezse, Wi-Fi/MQTT koparsa ve açılışta Nano'ya `IZIN|0`. `fake_giyotin --bekci` (varsayılan 5 sn) bunu yalnız kabaca temsil eder: süre yalnız Enter'da denetlenir, dolunca kendiliğinden `STATE` basmaz. Gerçek zamanlama B5.5'te ölçülür.
+İzin mandaldır. ESP32-Nano seri hattı: ESP32 her 1 sn `HB` yollar (MQTT'ye çıkmaz), Nano 3 sn hiç satır alamazsa izni düşürür ve `ERR|HB_KAYIP` basar; `fake_giyotin` bunu taklit etmez. Ağ bekçisi ESP32'de: 10 sn `IZIN|1` gelmezse, Wi-Fi/MQTT koparsa ve açılışta Nano'ya `IZIN|0`. `fake_giyotin --bekci` (varsayılan 5 sn) bunu yalnız kabaca temsil eder: süre yalnız Enter'da denetlenir, dolunca kendiliğinden `STATE` basmaz. Gerçek zamanlama B5.5'te ölçülür.

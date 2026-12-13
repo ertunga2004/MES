@@ -27,6 +27,7 @@ GitHub'da: https://github.com/ertunga2004/MES/tree/atolye-mes-v2/docs/atolye-v2
 ## Tek baslatici kurali
 MES her zaman tek dosyadan acilir: `Baslaticilar/MES Web.cmd` (Windows), `Baslaticilar/MES Web.command` (macOS).
 Ajanlar test ederken de bunu kullanir; `python -m mes_web`'i elle, arka planda veya baska portta baslatma.
+Kipler ayri program degildir: kod ayni, kip yalniz broker adresini, komut iznini ve kayit klasorunu secer. Yeni ozellik tek yerde yazilir; kipe gore farkli davranan kod (`if kip == ...`) yazma.
 Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Port her kipte 8080.
 
 | Kip | Windows | macOS | Ne yapar |

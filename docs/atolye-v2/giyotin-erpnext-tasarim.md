@@ -9,7 +9,7 @@ Kısaltmalar: **V2** = `C:\dev\atolye-mes-v2` (`atolye-mes-v2`, `v2-taban`), **M
 | Konu | Öneri |
 |---|---|
 | Nano tabanı | **M'deki 94 satırlık kod** (`Giyotin_kontrol/src/main.cpp`), kilitli dosya değişmeden yeni `Giyotin_kontrol/izin/main.cpp` olarak kopyalanır. ~+100 satır: `IZIN`, `UST/ALT/HIZ/KAYDET/AYAR?/VARSAYILAN`, EEPROM, `BTN/DOWN/UP/STATE` satırları, iki el. Protokol 4 sökümü bırakılır. |
-| İzin bekçisi | Nano'da **yok** (G1: `IZIN 0` gelene kadar açık). Ağ bekçisi ESP32'ye taşınır: 10 sn `IZIN|1` tazelenmezse ve Wi-Fi/MQTT koparsa ESP32 Nano'ya `IZIN|0` yollar. MES'in 2 sn tazelemesi (B5.4b) aynen kalır. |
+| İzin bekçisi | Nano'da ağ bekçisi **yok** (G1: `IZIN 0` gelene kadar açık); güncelleme 2026-12-13: Nano'ya yalnız seri yaşam sinyali (`HB`, 500 ms / 4 sn) denetimi eklendi, ayrıntı ray planı B5.2/B5.3. Ağ bekçisi ESP32'ye taşınır: 10 sn `IZIN|1` tazelenmezse ve Wi-Fi/MQTT koparsa ESP32 Nano'ya `IZIN|0` yollar. MES'in 2 sn tazelemesi (B5.4b) aynen kalır. |
 | ESP32 tabanı | `CPP/esp32.cpp` (sahada çalışan düz metin köprü, 365 satır) kopyalanıp konular `sau/iot/giyotin/` yapılır. JSON/oturum tabanlı `giyotin_esp` (504 satır) küçültülmez. |
 | Elle komut kutusu | Kilitli dosyaya dokunmadan: `app.js`'te `giyotin ` öneki yakalanır (~12 satır), yeni `POST /api/v2/giyotin/komut` ucu `stations/giyotin.py`'de kendi MQTT istemcisiyle `sau/iot/giyotin/cmd`'ye yazar (~30 satır). Tuş eklemek daha kolay değil. |
 | ERPNext | **Ayrı Docker projesi**: `name: atolye-erpnext`, `127.0.0.1:8081`, aynı imaj etiketi `frappe/erpnext:v16.62.0`, seed betikleri repoda. Aynı ERPNext'te yeni şirket **önerilmez** (Super MES tüm Work Order'ları çeker). LAN/Tailscale ile Ertunga'nın ERPNext'ine erişim önerilmez. |
@@ -103,7 +103,7 @@ Kurallar:
 - Olay satırları `fake_giyotin` ile aynı (RP Ek B): kesim başında `n++`, `BTN|n`, bıçak altta `DOWN|n`, üstte `UP|n`; kesim başı ve sonunda `STATE|izin=|busy=|n=|boot=|ust=|alt=|hiz=`. Ek alanlar `boot`'tan sonra gelir; `key=value` ayrıştırıcı bozulmaz.
 - `STATE` ayrıca 5 sn'de bir basılır (B5.4a'nın "son status ≤ 10 sn" şartı, RP:335). Bloklayan kesim en uzun `2×180/60 + 1,5 ≈ 7,5 sn` sürer, bu yüzden `HIZ` alt sınırı 60: aralık 10 sn'yi aşmaz.
 - Seri okuma `readStringUntil` yerine karakter tamponlu okuyucu (desen `A0F:719-742`), `moveSmooth` adımlarında da çağrılır: Nano'nun 64 baytlık RX tamponu uzun kesimde taşmaz. Kesim sürerken gelen `IZIN 0` bayrağı hemen indirir; kesim yine de biter (RP B5.2 kuralı).
-- İki el: derleme sabiti `IKI_EL = true` (Ertunga kararı: "iki elle basma kalır"). İkisi de basılı, ikinci basış ilkinden ≤500 ms sonra, sonraki kesim için ikisi de ≥50 ms bırakılmış olmalı (~20 satır). B5.1 (K3) tek buton bulursa `false`.
+- İki el: derleme sabiti `IKI_EL = true` (Kurallar.md: "iki elle basma kalır"). İkisi de basılı, ikinci basış ilkinden ≤500 ms sonra, sonraki kesim için ikisi de ≥50 ms bırakılmış olmalı (~20 satır). B5.1 (K3) tek buton bulursa `false`.
 - Açılış: izin 0, servo `UST`'e, `BOOT|izin=0|boot=<hex>` + `AYAR|...` + `STATE|...`.
 
 EEPROM düzeni (adres 0, 8 bayt; eski A0F/protokol 4 kayıtları (adres 0'da `0xC3` işareti) sihirli sayıyla ayrışır ve yok sayılır):
@@ -119,7 +119,7 @@ struct Ayar { uint16_t sihir;  // 0x4759 ("GY")
 
 Okumada sihir + sürüm + toplam + sınırlar (`ust,alt ≤ 180`, `|ust-alt| ≥ 10`, `60 ≤ hiz ≤ 600`) denetlenir. Tutmazsa varsayılan **150 / 0 / 250** (bugünkü `M :11-15`) RAM'e yüklenir, EEPROM'a **yazılmaz** (Mega'dan farkı: yazma yalnız `KAYDET` ile). `EEPROM.put` AVR'de bayt bazında `update` kullandığı için aynı değer yeniden yazılmaz.
 
-Kalan risk: ESP32'nin gücü tamamen giderse Nano izni açık kalır (G1 gereği bekçi yok). Önlem fiziksel kapak + acil durdurma (O5) ve iki el; RP kural 13 zaten "yazılım izni güvenlik işlevi değildir" diyor. İstenirse Nano'ya "15 sn hiç seri bayt gelmezse izin 0" eklenir (~5 satır); USB ile doğrudan kullanımda kapatılmalı.
+Kalan risk (2026-12-13'te kapatıldı): ESP32'nin gücü tamamen giderse Nano izni açık kalıyordu. Karar: donanım eklenmez (O5 yok), Nano seri `HB` sessizliğinde (4 sn) izni düşürür (ray planı B5.2/B5.3); fiziksel koruma iki el; RP kural 13 zaten "yazılım izni güvenlik işlevi değildir" diyor. İstenirse Nano'ya "15 sn hiç seri bayt gelmezse izin 0" eklenir (~5 satır); USB ile doğrudan kullanımda kapatılmalı.
 
 ### 2.3 ESP32 köprüsü
 

@@ -110,7 +110,7 @@ mosquitto_sub -p 18883 -t "sau/iot/giyotin/#" -v
 mosquitto_pub -p 18883 -t sau/iot/giyotin/cmd -m "IZIN|1"
 ```
 
-`fake_giyotin` penceresinde 3 kez Enter. `mosquitto_sub` 3 kez `BTN|n`, `DOWN|n`, `UP|n` göstermeli. `<python>` Windows'ta `.venv\Scripts\python.exe`, macOS'ta `.venv/bin/python`. Bu belgede `mosquitto_sub` / `mosquitto_pub` geçen her yerde Windows'ta yukarıdaki `& "C:\Program Files\mosquitto\..."` biçimi kullanılır (ya da klasör PATH'e eklenir). Elle `IZIN|1` yalnız Demo brokerına (18883) gönderilir, hat brokerına asla.
+`fake_giyotin` penceresinde 3 kez Enter. `mosquitto_sub` 3 kez `BTN|n`, `DOWN|n`, `UP|n` göstermeli. `<python>` Windows'ta `.venv\Scripts\python.exe`, macOS'ta `.venv/bin/python`. Bu belgede `mosquitto_sub` / `mosquitto_pub` geçen her yerde Windows'ta yukarıdaki `& "C:\Program Files\mosquitto\..."` biçimi kullanılır (ya da klasör PATH'e eklenir). Öğrenci elle `IZIN|1`'i yalnız Demo brokerına (18883) gönderir, hat brokerına asla. Tek istisna H2 erken giyotin denemesidir: orada hat brokerına elle izni yalnız Ertunga gönderir.
 
 HTTP denemeleri: Windows PowerShell 5.1'de `curl` aslında `Invoke-WebRequest`'tir. Windows'ta `Invoke-RestMethod` (ya da `curl.exe`) kullanın; macOS'ta `curl`. Örnekler B5.4c ve B3.1'de iki biçimde de var.
 
@@ -879,7 +879,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 | Gün | Hafta | Adımlar | Önce hazır olmalı |
 |---|---|---|---|
 | H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
-| H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse Ertunga gözetiminde `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
+| H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse elle izni **yalnız Ertunga** gönderir (bölüm 2'deki kuralın tek istisnası): `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
 | H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti (O3 yerel broker şart değil) |
 | H4 | 2 | Normal akış: B6.2 son konveyör regresyonu, sonra B6.3 uçtan uca demo (Ertunga'nın bilgisayarında). Bölüm 8/7 kararıyla: önce B6.3'ün masa parçası (`demo erp`), sonra B6.2 H4 koşusu hatta (giyotin kapalı) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
@@ -918,7 +918,7 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 5. B2.6 5. istasyon provası (−1 sa).
 5a. B4.3 (c) paketleme gösterimi (süre B4.3 içinde; kesilirse son üründen sapma olarak bölüm 9'a yazılır).
 6. B3.7 ayrı yapılmaz; tekrar gönderim ölçütü B3.8'de normal `MES-ATL` emriyle denenir (−3 sa).
-7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demo ikiye ayrılır: önce masada `demo erp` kipinde tam zincir (`fake_giyotin`, `fake_mega`, Atölye ERPNext'ine tek Stock Entry), MES kapatılır, sonra hatta `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı). Ayrıntı B6.3. B5.2-B5.4c yine teslim edilir.
+7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel kabulü (B5.5) ya da hat provası (B5.6) yetişmezse demo ikiye ayrılır: önce masada `demo erp` kipinde tam zincir (`fake_giyotin`, `fake_mega`, Atölye ERPNext'ine tek Stock Entry), MES kapatılır, sonra hatta `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı). Ayrıntı B6.3. B5.2-B5.4c yine teslim edilir.
 
 **Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O4.
 

@@ -603,7 +603,7 @@ Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 (
 - Yap: kendi `atolye-erpnext`'inizi (8081) açın, `MES Web demo erp`. ERPNext emri (3 kutu) → kesim (`fake_giyotin`) → bantlama → `fake_mega` (1 yanlış renk) → eksik kapat. Biri Windows'ta, biri macOS'ta.
 - Kesim izni: B5.4b birleştiyse otomatik (`fake_giyotin` bekçi açık, elle `IZIN` yok). Birleşmediyse B5.4a yöntemi: `fake_giyotin --bekci 0` + elle `IZIN|1` yalnız 18883'e.
 - Ertunga'nın bilgisayarında denenecekse önce Ertunga Super MES ERPNext'ini durdurur (B6.3'teki sıra) ve iş bitince yine o başlatır.
-- **Yalnız B3.7 kesildiyse (Zeynep):** yeni `tools/erp_emir_al.py --aciklama MES-TEST` (~30 satır): B3.5'in `source.py` eşleyicisiyle bu tek emri okur ve `manager.import_work_orders([emir], replace_existing=False)` ile bir kez MES'e alır; adres 8081 değilse çalışmaz. Dokun: yeni `tools/erp_emir_al.py`, yeni `tests/test_erp_emir_al.py`. Ön koşul B3.5 (eşleyici).
+- **Yalnız B3.7 kesildiyse (Zeynep):** yeni `tools/erp_emir_al.py --aciklama MES-TEST` (~30 satır): B3.5'in `source.py` eşleyicisiyle bu tek emri okur ve **çalışan MES'e** mevcut import ucuyla teslim eder: `POST http://127.0.0.1:8080/api/modules/konveyor_main/work-orders/import` gövdesi `{"replace_existing": false, "orders": [emir]}` (durum dosyasına doğrudan yazmaz, `manager`'ı kendisi açmaz; MES açık değilse hata verip durur); ERPNext adresi 8081 değilse çalışmaz. Dokun: yeni `tools/erp_emir_al.py`, yeni `tests/test_erp_emir_al.py`. Ön koşul B3.5 (eşleyici).
 - Bitti: iki makinede ERPNext'te 1 Stock Entry (`qty − 1`) + emir `Closed`. Excel'de 3 adet 47 (`Kesim`, `Bantlama`, `Renk Ayirma`). Ekran kaydı.
 - Zorluk 3.
 
@@ -880,7 +880,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 | H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
 | H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse Ertunga gözetiminde `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
 | H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti (O3 yerel broker şart değil) |
-| H4 | 2 | B6.2 son konveyör regresyonu, B6.3 uçtan uca demo (Ertunga'nın bilgisayarında) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
+| H4 | 2 | Normal akış: B6.2 son konveyör regresyonu, sonra B6.3 uçtan uca demo (Ertunga'nın bilgisayarında). Bölüm 8/7 kararıyla: önce B6.3'ün masa parçası (`demo erp`), sonra B6.2 H4 koşusu hatta (giyotin kapalı) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
 - Hat gününden önceki masa günü, o günün "Önce hazır olmalı" sütunu kontrol edilir.
 - **Kontrol noktası:** H3'ten önceki masa günü B5.4b birleşmemişse bölüm 8'in son çare maddesi devreye girer (Ertunga karar verir).
@@ -1009,7 +1009,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8 | 1,5 × 2 | Hat | ortak | ortak |
 | B6.1 | Başlatıcı kipleri + demo bilgisayarı provası | MASA | B3.5, B4.4, B5.4b | 3,5 | başlatıcı, ERP | hayır | |
 | B6.2 | Konveyör regresyonu (H2 + H4) | HAT | H2: o güne kadar birleşenler; H4: B3.8 ve B5.6 (ya da bölüm 8/7 kararı) | 2 × 2 | Hat, Belge | ortak | ortak |
-| B6.3 | Uçtan uca demo | HAT H4 | B6.1, B6.2 (H4), B4.5; B5.5 yetişmezse bölüm 8/7 | 2 × 2 | hepsi | ortak | ortak |
+| B6.3 | Uçtan uca demo | HAT H4 | B6.1, B6.2 (H4), B4.5; bölüm 8/7 kararıyla B6.2 ön koşul değil, masa parçasından sonra koşulur | 2 × 2 | hepsi | ortak | ortak |
 | B6.4 | Belgeler | MASA | B6.3 | 5 + 1 | Belge | evet | |
 | B2.6 | 5. istasyon provası | MASA | B2.2 | 1 | Py | evet | kesilebilir |
 | B2.4 | Kutu izleme ucu | MASA | B2.8 | 4 | Py, Belge | evet | kesilebilir |

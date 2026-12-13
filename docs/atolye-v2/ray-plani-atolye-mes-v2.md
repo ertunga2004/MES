@@ -511,7 +511,7 @@ Kim: Zeynep · MASA · Ön koşul: B3.1 · ~5 sa
     - BOM: 1 renksiz kutu + 2 bant, `with_operations=0`.
     - Açılış stoğu: Material Receipt.
     - Özel alanlar: `mes_notification_id` (benzersiz; ayrı sitede olduğu için Super MES ile çakışmaz), `mes_color`. `mes_color` değerleri MES'in yazımıyla aynı: `red`, `yellow`, `blue` (örnek: `mes_web/ferp_import/ferp_work_orders.json`).
-    - Örnek emirler: `skip_transfer=1`, açıklama `MES-ATL <etiket>`. Ayrıca B3.7 için açıklaması tam `MES-TEST` olan 1 emir (3 kutu). Yalnız `tools/erpnext_smoke.py` (B3.7) bu emre yazar; B3.7 bölüm 8'in 6. maddesiyle kesildiyse yerine B3.8'deki MES akışı (B3.6 raporlayıcısı) yazar; bu durumda emir yoklamayla değil, B3.8 kartındaki `tools/erp_emir_al.py` ile bir kez MES'e alınır. Başka hiçbir araç ve emir bu emre dokunmaz.
+    - Örnek emirler: `skip_transfer=1`, açıklama `MES-ATL <etiket>`. Ayrıca B3.7 için açıklaması tam `MES-TEST` olan 1 emir (3 kutu). Yalnız `tools/erpnext_smoke.py` (B3.7) bu emre yazar; başka hiçbir araç ve akış bu emre dokunmaz (normal yoklama da almaz).
     - İleriye hazırlık: 4 Operation ve Workstation kaydı yalnız ana veri olarak açılır, BOM'a bağlanmaz. Adlar `table.py` ile harfiyen aynı: `Kesim`/`Kesim Istasyonu`, `Bantlama`/`Bantlama Masasi`, `Renk Ayirma`/`Renk Ayirma Konveyoru`, `Paketleme`/`Paketleme Masasi`.
   - Adres yalnız `http://127.0.0.1:8081`; parola ve anahtar ortam değişkeninden.
 - **Erken yap:** Zeynep B3.1 ve B3.2'yi ilk 48 saatte, B2.7'den önce bitirir; K6 sonucu kutu rayı başlamadan bilinsin (ERPNext modeli değişirse bağlı kartlar baştan doğru yazılır).
@@ -552,8 +552,8 @@ Kim: Zeynep · MASA · Ön koşul: B3.4; başlatıcı satırları B5.4b ve B4.4 
     - **`replace_existing=False` zorunlu.** Varsayılan `True`'dur ve listede olmayan bütün bekleyen emirleri siler: paket emirlerini ve bir önceki turda gelenleri (`oee_state.py` `import_work_orders`).
     - **Boş sonuç:** eşlenen emir yoksa `import_work_orders` çağrılmaz (boş listeye `ValueError("INVALID_WORK_ORDER_PAYLOAD")` atar) ve hiçbir şey silinmez.
     - **Silme yalnız kesin iptal ya da kapanışta:** ERPNext'te tek tek okunup `docstatus == 2` (iptal) ya da `status` `Closed`/`Stopped`/`Completed` olduğu görülen, MES'te hâlâ `queued` emirler → `manager.drop_queued_orders(ids)`. Listede "görünmemek" silme nedeni değildir (süzgeç, sayfa, yetki ya da ağ hatası olabilir).
-  - Önbellek ve durum: `connected` / `degraded` / `offline`. Uç `GET /api/v2/erpnext` durumu ve `baslatici_kipi` alanını (`os.getenv("MES_WEB_BASLATICI_KIPI", "")`; yalnız bilgi, davranışı değiştirmez) gösterir.
-  - Başlatıcıya ikinci argüman: `erp` → `MES_WEB_WORK_ORDER_SOURCE=erpnext`. Aynı değişiklikte başlatıcı her kipte `MES_WEB_BASLATICI_KIPI=<kip adı>` (`demo`, `izle`, `fiziksel`, boşsa `gunluk`) verir; yalnız bilgi amaçlıdır (B3.8 aracı okur), kod buna göre farklı davranmaz. Örnek `cmd /c "Baslaticilar\MES Web.cmd" demo erp`, macOS `"Baslaticilar/MES Web.command" demo erp`. Üç dosya birlikte değişir. (Başlatıcı dışarıdan gelen `MES_WEB_*` değişkenlerini sildiği için ERPNext kaynağı ancak böyle açılır.) Başlatıcı sahibi Zehra'dır; birleştirme sırası Ek B "Ortak dosyalar"da.
+  - Önbellek ve durum: `connected` / `degraded` / `offline`. Uç `GET /api/v2/erpnext` durumu gösterir.
+  - Başlatıcıya ikinci argüman: `erp` → `MES_WEB_WORK_ORDER_SOURCE=erpnext`. Örnek `cmd /c "Baslaticilar\MES Web.cmd" demo erp`, macOS `"Baslaticilar/MES Web.command" demo erp`. Üç dosya birlikte değişir. (Başlatıcı dışarıdan gelen `MES_WEB_*` değişkenlerini sildiği için ERPNext kaynağı ancak böyle açılır.) Başlatıcı sahibi Zehra'dır; birleştirme sırası Ek B "Ortak dosyalar"da.
   - **Paket emri kaynağı:** `erp` kipinde MES açılışta dosyadaki emirleri yüklemez (`runtime.py`: dosya yalnız `MES_WEB_WORK_ORDER_SOURCE=file` iken yüklenir). Bu yüzden paket emri yoktur. Yeni `tools/paket_emri_yukle.py`: `mes_web/ferp_import/ferp_work_orders.json`'dan yalnız paket emirlerini (`materials` dolu) okur, çalışan MES'e `POST /api/modules/konveyor_main/work-orders/import` `{"orders": [...], "replace_existing": false}` ile ekler; adres yalnız `127.0.0.1`. Karar: paket emri dosyadan yüklenir ve ERPNext'e bildirilmez.
   - **Uyarı:** `erp` kipinde paneldeki iş emri "yeniden yükle" (`work-orders/reload`) `replace_existing=True` ile çalışır ve ERPNext'ten gelen bekleyen emirleri siler. Bu kipte kullanılmaz; `erpnext/README.md` ve B6.1 tablosu bunu yazar.
   - **Uyarı: aktif emir ERPNext'te iptal edilirse** (Ertunga kararı, 2026-12-13). Yoklama turu MES'te başlamış bir emrin ERPNext'te iptal edildiğini (`docstatus == 2`) görürse emir silinmez. Uyarı `bridge.progress` çıktısına girer (`order.uyari = "Bu iş emri ERPNext'te iptal edildi"`, `order.erp_iptal = true`; `GET /api/v2/istasyonlar`); kesim tableti (B2.1) ve bantlama tableti (B2.2) bu alanı kırmızı şerit olarak gösterir. Uyarı `kayit.kaydet` ile Excel'e de yazılır. Ana panel (`app.js`) değişmez. Her istasyon elindeki işi bitirir; o emir için yeni iş başlatılmaz. Sıra:
@@ -599,11 +599,11 @@ Kim: Zeynep · MASA · Ön koşul: B3.6 · ~3 sa
 - Zorluk 3.
 
 **B3.8 Masa başında uçtan uca**
-Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 (B3.7 bölüm 8'in 6. maddesiyle kesildiyse: B3.6 ve B2.5; o zaman bu kart `MES-TEST` emriyle yapılır, emir `tools/erp_emir_al.py` ile alınır ve B3.7'nin "tekrar gönderimde yeni kayıt yok" ölçütünü de taşır; ayrıca normal yoklamanın `MES-TEST`'i almadığı gösterilir) · ~3 sa/kişi
+Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 (B3.7 bölüm 8'in 6. maddesiyle kesildiyse: B3.6 ve B2.5; o zaman bu kart normal bir `MES-ATL` emriyle yapılır ve B3.7'nin "tekrar gönderimde yeni kayıt yok" ölçütünü de taşır: aynı kapanış bildirimi ikinci kez işlenince ERPNext'te ikinci Stock Entry oluşmaz) · ~3 sa/kişi
 - Yap: kendi `atolye-erpnext`'inizi (8081) açın, `MES Web demo erp`. ERPNext emri (3 kutu) → kesim (`fake_giyotin`) → bantlama → `fake_mega` (1 yanlış renk) → eksik kapat. Biri Windows'ta, biri macOS'ta.
 - Kesim izni: B5.4b birleştiyse otomatik (`fake_giyotin` bekçi açık, elle `IZIN` yok). Birleşmediyse B5.4a yöntemi: `fake_giyotin --bekci 0` + elle `IZIN|1` yalnız 18883'e.
 - Ertunga'nın bilgisayarında denenecekse önce Ertunga Super MES ERPNext'ini durdurur (B6.3'teki sıra) ve iş bitince yine o başlatır.
-- **Yalnız B3.7 kesildiyse (Zeynep):** yeni `tools/erp_emir_al.py --aciklama MES-TEST` (~30 satır): B3.5'in `source.py` eşleyicisiyle bu tek emri okur ve **çalışan MES'e** mevcut import ucuyla teslim eder: `POST http://127.0.0.1:8080/api/modules/konveyor_main/work-orders/import` gövdesi `{"replace_existing": false, "orders": [emir]}` (durum dosyasına doğrudan yazmaz, `manager`'ı kendisi açmaz; MES açık değilse hata verip durur); ERPNext adresi 8081 değilse çalışmaz. **Kip denetimi:** göndermeden önce `GET /api/v2/erpnext` yanıtındaki `baslatici_kipi` alanı `demo` değilse (ör. `fiziksel`, `izle`) hiçbir şey göndermeden durur; `MES-TEST` gerçek kuyruğa giremez. Dokun: yeni `tools/erp_emir_al.py`, yeni `tests/test_erp_emir_al.py`. Ön koşul B3.5 (eşleyici).
+- **Yalnız B3.7 kesildiyse:** tekrar gönderim denemesi bu karttaki normal emirle yapılır (B3.6 outbox'ındaki kapanış bildirimi bir kez daha gönderilir; ERPNext'te ikinci Stock Entry yok). `MES-TEST` kullanılmaz.
 - Bitti: iki makinede ERPNext'te 1 Stock Entry (`qty − 1`) + emir `Closed`. Excel'de 3 adet 47 (`Kesim`, `Bantlama`, `Renk Ayirma`). Ekran kaydı.
 - Zorluk 3.
 
@@ -830,6 +830,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. a
   4. ERPNext emri → kesim (izin + iki el) → bantlama → konveyör (onay / hurda) → kutu emrini kapat → paket emri ile paketleme → ERPNext'te 1 Stock Entry (+ eksikse `Closed`). Paket emri ERPNext'e bildirilmez. İkizde GERÇEK rozeti.
   5. Aynı anda `MES Web.cmd sim` (8090) ile bir geçmiş gün oynatması (B4.5), SİM rozetli.
   6. Bitince atölye MES ve `atolye-erpnext` kapatılır; **Ertunga** Super MES ERPNext'ini geri başlatır.
+- **Alternatif adımlar (yalnız bölüm 8/7 kararıyla):** 1-2 aynı. 3a. `MES Web.cmd demo erp`; Atölye ERPNext'inde ayrı bir emir (3 kutu) → kesim `fake_giyotin` ile → bantlama → `fake_mega` ile konveyör (1 yanlış renk) → eksik kapat → paket emri ile paketleme → ERPNext'te 1 Stock Entry. MES kapatılır. 3b. `MES Web.cmd fiziksel`; B6.2 H4 koşusu (giyotin kapalı) fiziksel konveyörü gösterir. 5 (SİM, yetiştiyse) ve 6 aynı.
 - Bitti: kesintisiz video. ERPNext'te SİM'den gelen kayıt yok. Super MES ERPNext'i demo sonrası ayakta. **Demo günü kod değişmez.**
 - Zorluk 2.
 
@@ -916,7 +917,7 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 4. B4.5'in ikinci yarısı: tablet ve giyotin olaylarını oynatma (−2 sa). SİM yalnız konveyörü oynatır.
 5. B2.6 5. istasyon provası (−1 sa).
 5a. B4.3 (c) paketleme gösterimi (süre B4.3 içinde; kesilirse son üründen sapma olarak bölüm 9'a yazılır).
-6. B3.7 ayrı yapılmaz, B3.8 `MES-TEST` emriyle yapılır (−3 sa).
+6. B3.7 ayrı yapılmaz; tekrar gönderim ölçütü B3.8'de normal `MES-ATL` emriyle denenir (−3 sa).
 7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demo ikiye ayrılır: önce masada `demo erp` kipinde tam zincir (`fake_giyotin`, `fake_mega`, Atölye ERPNext'ine tek Stock Entry), MES kapatılır, sonra hatta `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı). Ayrıntı B6.3. B5.2-B5.4c yine teslim edilir.
 
 **Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O4.

@@ -103,7 +103,7 @@ Kurallar:
 - Olay satırları `fake_giyotin` ile aynı (RP Ek B): kesim başında `n++`, `BTN|n`, bıçak altta `DOWN|n`, üstte `UP|n`; kesim başı ve sonunda `STATE|izin=|busy=|n=|boot=|ust=|alt=|hiz=`. Ek alanlar `boot`'tan sonra gelir; `key=value` ayrıştırıcı bozulmaz.
 - `STATE` ayrıca 5 sn'de bir basılır (B5.4a'nın "son status ≤ 10 sn" şartı, RP:335). Bloklayan kesim en uzun `2×180/60 + 1,5 ≈ 7,5 sn` sürer, bu yüzden `HIZ` alt sınırı 60: aralık 10 sn'yi aşmaz.
 - Seri okuma `readStringUntil` yerine karakter tamponlu okuyucu (desen `A0F:719-742`), `moveSmooth` adımlarında da çağrılır: Nano'nun 64 baytlık RX tamponu uzun kesimde taşmaz. Kesim sürerken gelen `IZIN 0` bayrağı hemen indirir; kesim yine de biter (RP B5.2 kuralı).
-- İki el: derleme sabiti `IKI_EL = true` (Kurallar.md: "iki elle basma kalır"). İkisi de basılı, ikinci basış ilkinden ≤500 ms sonra, sonraki kesim için ikisi de ≥50 ms bırakılmış olmalı (~20 satır). B5.1 (K3) tek buton bulursa `false`.
+- İki el: derleme sabiti `IKI_EL = true` (Ertunga kararı: "iki elle basma kalır"). İkisi de basılı, ikinci basış ilkinden ≤500 ms sonra, sonraki kesim için ikisi de ≥50 ms bırakılmış olmalı (~20 satır). B5.1 (K3) tek buton bulursa `false`.
 - Açılış: izin 0, servo `UST`'e, `BOOT|izin=0|boot=<hex>` + `AYAR|...` + `STATE|...`.
 
 EEPROM düzeni (adres 0, 8 bayt; eski A0F/protokol 4 kayıtları (adres 0'da `0xC3` işareti) sihirli sayıyla ayrışır ve yok sayılır):

@@ -511,7 +511,7 @@ Kim: Zeynep · MASA · Ön koşul: B3.1 · ~5 sa
     - BOM: 1 renksiz kutu + 2 bant, `with_operations=0`.
     - Açılış stoğu: Material Receipt.
     - Özel alanlar: `mes_notification_id` (benzersiz; ayrı sitede olduğu için Super MES ile çakışmaz), `mes_color`. `mes_color` değerleri MES'in yazımıyla aynı: `red`, `yellow`, `blue` (örnek: `mes_web/ferp_import/ferp_work_orders.json`).
-    - Örnek emirler: `skip_transfer=1`, açıklama `MES-ATL <etiket>`. Ayrıca B3.7 için açıklaması tam `MES-TEST` olan 1 emir (3 kutu). Yalnız `tools/erpnext_smoke.py` (B3.7) bu emre yazar; B3.7 bölüm 8'in 6. maddesiyle kesildiyse yerine B3.8'deki MES akışı (B3.6 raporlayıcısı) yazar; bu durumda emir yoklamayla değil, yeni `tools/erp_emir_al.py --aciklama MES-TEST` ile (Zeynep yazar, ~30 satır, yalnız bu alternatifte; B3.5'in `source.py` eşleyicisini kullanır, `replace_existing=False`) bir kez MES'e alınır. Başka hiçbir araç ve emir bu emre dokunmaz.
+    - Örnek emirler: `skip_transfer=1`, açıklama `MES-ATL <etiket>`. Ayrıca B3.7 için açıklaması tam `MES-TEST` olan 1 emir (3 kutu). Yalnız `tools/erpnext_smoke.py` (B3.7) bu emre yazar; B3.7 bölüm 8'in 6. maddesiyle kesildiyse yerine B3.8'deki MES akışı (B3.6 raporlayıcısı) yazar; bu durumda emir yoklamayla değil, B3.8 kartındaki `tools/erp_emir_al.py` ile bir kez MES'e alınır. Başka hiçbir araç ve emir bu emre dokunmaz.
     - İleriye hazırlık: 4 Operation ve Workstation kaydı yalnız ana veri olarak açılır, BOM'a bağlanmaz. Adlar `table.py` ile harfiyen aynı: `Kesim`/`Kesim Istasyonu`, `Bantlama`/`Bantlama Masasi`, `Renk Ayirma`/`Renk Ayirma Konveyoru`, `Paketleme`/`Paketleme Masasi`.
   - Adres yalnız `http://127.0.0.1:8081`; parola ve anahtar ortam değişkeninden.
 - **Erken yap:** Zeynep B3.1 ve B3.2'yi ilk 48 saatte, B2.7'den önce bitirir; K6 sonucu kutu rayı başlamadan bilinsin (ERPNext modeli değişirse bağlı kartlar baştan doğru yazılır).
@@ -603,6 +603,7 @@ Kim: ikisi, her biri kendi bilgisayarında · MASA · Ön koşul: B3.7 ve B2.5 (
 - Yap: kendi `atolye-erpnext`'inizi (8081) açın, `MES Web demo erp`. ERPNext emri (3 kutu) → kesim (`fake_giyotin`) → bantlama → `fake_mega` (1 yanlış renk) → eksik kapat. Biri Windows'ta, biri macOS'ta.
 - Kesim izni: B5.4b birleştiyse otomatik (`fake_giyotin` bekçi açık, elle `IZIN` yok). Birleşmediyse B5.4a yöntemi: `fake_giyotin --bekci 0` + elle `IZIN|1` yalnız 18883'e.
 - Ertunga'nın bilgisayarında denenecekse önce Ertunga Super MES ERPNext'ini durdurur (B6.3'teki sıra) ve iş bitince yine o başlatır.
+- **Yalnız B3.7 kesildiyse (Zeynep):** yeni `tools/erp_emir_al.py --aciklama MES-TEST` (~30 satır): B3.5'in `source.py` eşleyicisiyle bu tek emri okur ve `manager.import_work_orders([emir], replace_existing=False)` ile bir kez MES'e alır; adres 8081 değilse çalışmaz. Dokun: yeni `tools/erp_emir_al.py`, yeni `tests/test_erp_emir_al.py`. Ön koşul B3.5 (eşleyici).
 - Bitti: iki makinede ERPNext'te 1 Stock Entry (`qty − 1`) + emir `Closed`. Excel'de 3 adet 47 (`Kesim`, `Bantlama`, `Renk Ayirma`). Ekran kaydı.
 - Zorluk 3.
 
@@ -821,7 +822,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: H2'de birleşmiş ne varsa; H4'te B3.
 - Zorluk 1.
 
 **B6.3 Uçtan uca demo** (HAT, H4, Ertunga'nın bilgisayarında)
-Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. adım). B5.5/B5.6 yetişmezse ve Ertunga bölüm 8'in 7. maddesine karar verdiyse iki ayrı gösterim yapılır, aynı anda açılmaz (ikisi de 8080, ayrı durum dosyaları): önce **masa** — `demo erp` kipinde Atölye ERPNext'inden ayrı bir emirle tam zincir (`fake_giyotin` ile kesim, bantlama, `fake_mega` ile konveyör, paketleme, ERPNext'e tek Stock Entry); MES kapatılır; sonra **hat** — `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı) fiziksel konveyörü gösterir · ~2 sa
+Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. adım); alternatif akışta B6.2 H4 koşusu ön koşul değil, gösterimin ikinci parçasıdır. B5.5/B5.6 yetişmezse ve Ertunga bölüm 8'in 7. maddesine karar verdiyse iki ayrı gösterim yapılır, aynı anda açılmaz (ikisi de 8080, ayrı durum dosyaları): önce **masa** — `demo erp` kipinde Atölye ERPNext'inden ayrı bir emirle tam zincir (`fake_giyotin` ile kesim, bantlama, `fake_mega` ile konveyör, paketleme, ERPNext'e tek Stock Entry); MES kapatılır; sonra **hat** — `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı) fiziksel konveyörü gösterir · ~2 sa
 - Yap (sıra önemli):
   1. **Ertunga** Super MES ERPNext'ini durdurur: `C:\dev\nexterp\baslaticilar\ERPNext-Durdur.cmd` (veri kalır). Öğrenci bu adımı yapmaz.
   2. `atolye-erpnext`'i aç (8081), ping'e bak.
@@ -877,7 +878,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 | Gün | Hafta | Adımlar | Önce hazır olmalı |
 |---|---|---|---|
 | H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
-| H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse MES verir; değilse Ertunga gözetiminde tek seferlik `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"`, deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
+| H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse Ertunga gözetiminde `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
 | H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti (O3 yerel broker şart değil) |
 | H4 | 2 | B6.2 son konveyör regresyonu, B6.3 uçtan uca demo (Ertunga'nın bilgisayarında) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
@@ -916,7 +917,7 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 5. B2.6 5. istasyon provası (−1 sa).
 5a. B4.3 (c) paketleme gösterimi (süre B4.3 içinde; kesilirse son üründen sapma olarak bölüm 9'a yazılır).
 6. B3.7 ayrı yapılmaz, B3.8 `MES-TEST` emriyle yapılır (−3 sa).
-7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demonun kesim kısmı `demo` kipinde `fake_giyotin` ile masa başında gösterilir; fiziksel hat B6.2 ile ayrıca gösterilir. B5.2-B5.4c yine teslim edilir.
+7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel bağlantısı (B5.5) yetişmezse demo ikiye ayrılır: önce masada `demo erp` kipinde tam zincir (`fake_giyotin`, `fake_mega`, Atölye ERPNext'ine tek Stock Entry), MES kapatılır, sonra hatta `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı). Ayrıntı B6.3. B5.2-B5.4c yine teslim edilir.
 
 **Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O4.
 

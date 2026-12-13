@@ -388,7 +388,7 @@ Kim: Zehra (ilk oturum Atölye yanında) · MASA · Ön koşul: B1.6 · ~4 sa
 - Zorluk 3. Gerekçe: ağ ve iş parçacığı, ama yalnız dinleme; sayım kuralı hazır (`kesim_kaydi`).
 
 **B2.7 Bantlama mantığı: kutu kimliği burada doğar**
-Kim: Zeynep · MASA · Ön koşul: B1.6 ve B3.2 (K6 sonucu; ilk 48 saat) · ~5 sa
+Kim: Zeynep · MASA · Ön koşul: B1.6 ve K6'nın Zeynep'in Windows'unda doğrulanması (B3.2'nin K6 maddesi, ilk 48 saat; Zehra'nın Mac kurulumu beklenmez, o B3.1-k ile B3.8'den önce yapılır) · ~5 sa
 - Yap: yeni `mes_web/stations/bantlama.py`.
   - Adımlar arşivdeki bantlama akışından: `git show arsiv/at-zeze-a3843f7:mes_web/station_workflow.py` (`TAPING_STEP_COUNT=5`, sıra kuralı) ve `git show arsiv/at-zeze-a3843f7:mes_web/static/atolye-tablet-state.mjs` (etiketler). Etiketler: 1 "Kutuyu masaya koy", 2 "Gerekli bandı al", 3 "Üstünü kapla", 4 "Etrafını kapla", 5 "Konveyöre ver".
   - Veri (Ek B sözleşmesi; B2.3 ve B2.8 bunu okur): `state["stations"]["kutular"][box_id] = {"order_id", "adim", "durum": "bantlaniyor"|"teslim", "basladi_at", "teslim_at"}`.
@@ -450,13 +450,13 @@ Kim: Zeynep · MASA · Ön koşul: B2.3; Atölye prizi P-hurda (Ertunga onayıyl
     - `hurda == 0`: main iş emri kendiliğinden `pending_approval`'a geçer. Operatör mevcut kiosk "onayla" ile kapatır; ERPNext bildirimi oradan gider (`app.py` → `kapi.rapor_ver`). Öğrenci kodu `accept_active_work_order`'ı çağırmaz.
     - `hurda > 0`: yeni uç `POST /api/v2/is-emri/kapat-eksik` `{request_id, order_id}` → `erpnext.kapi.kapat_kisa(manager, "konveyor_hurda", expected_order_id=order_id, config=AppConfig.from_env(), sink=ortam.get_sink())`. `get_sink()` yalnız kilitli `kapat_kisa`'ya geçirilir; öğrenci kodu onunla Excel'e yazmaz. Uç yalnız konveyör `bitti` ve hurda > 0 iken çalışır.
   - **İptal kapanışı (B3.5 sıra 5):** izleyici emir `erp_iptal` iken, başlamış istasyonlar `bitti` ve teslim edilen her kutu karar almışsa `kapat_kisa(..., "erp_iptal", ...)` çağırır; teslimden 2 dk sonra hâlâ kararı olmayan kutuya (ENQ ile hiç eşleşmemiş **ya da** eşleşmiş ama `completed_at` almamış) `kayip` hurdası (olay 49, `okunan="yok"`) yazar; karar gene bir kez yazılır. Normal kapanıştaki "onay + hurda = kutu adedi" şartı iptalde aranmaz.
-  - **Kayıp kutu, normal akış (Ertunga kararı, 2026-12-13; Zeynep'in sorusu):** teslimden 2 dk sonra hâlâ kararı olmayan kutu (ENQ ile eşleşmemiş ya da `completed_at` almamış) için `GET /api/v2/kalite` kutuyu `bekliyor_uyari: true` olarak işaretler, bantlama tableti (B2.5) kutu kimliğiyle sarı "Kutu konveyörde bekliyor: <box_id>" uyarısı gösterir; emir açık kalır, otomatik karar yazılmaz. Operatör kutuyu bulamazsa tabletteki "Kayıp olarak hurdaya ayır" düğmesiyle (B2.5; bu karttaki yeni uç `POST /api/v2/kalite/kayip` `{request_id, box_id}`; yalnız `bekliyor_uyari` olan kutuda, **emrin bütün kutuları teslim edilmişken ve bu kutu emrin kararsız kalan tek kutusuyken** (diğer teslim edilmiş kutuların hepsi onay ya da hurda almış, ENQ bekleyen başka kutu yok) çalışır; değilse 409 `KUTULAR_BITMEDI` ya da `BASKA_KUTU_BEKLIYOR`: böylece kayıptan sonra o emirde bekleyen başka kutu olmaz ve geciken bir ENQ başka kutuya bağlanamaz; operatör konveyörün boş olduğunu gözle doğrular) olay 49 `okunan="yok"`, `karar: "hurda"` yazılır ve P-hurda prizi çağrılmaz (kutu tampona hiç sayılmadıysa düşülecek bir şey yoktur; sayıldıysa `kayip` yerine normal karar beklenir). Kayıp hurda da `onay + hurda` sayımına girer; emir mevcut "İş emrini eksik kapat" düğmesiyle (B2.5) kapanır. Karar bir kez yazılır: sonradan gelen geciken olay kararı yazılmış kutuya ikinci karar yazamaz ve başka kutuya bağlanmaz (B2.3 bağı `item_id` + `queued_at`).
+  - **Kayıp kutu (Ertunga kararı, 2026-12-13):** emrin bütün kutuları teslim edilmiş ve konveyör boşken karar almamış kutu kalırsa, operatör bantlama tabletindeki tek düğmeyle (yeni uç `POST /api/v2/kalite/kayip` `{request_id, order_id}`) karar bekleyen kutuların hepsini kayıp hurdası yapar (her biri için olay 49 `okunan="yok"`, P-hurda çağrılmaz), sonra emri mevcut eksik kapama düğmesiyle kapatır.
   - Uç `GET /api/v2/kalite` → kutu kararları ve konveyör durumu.
 - Dokun: `mes_web/stations/izleyici.py`, `mes_web/stations/routes_kutu.py`, yeni `tests/test_stations_kalite.py`.
 - Dokunma: `apply_quality_override`, `close_active_work_order_short` (doğrudan), `accept_active_work_order`, `hooks.report`, `componentBuffer`'a doğrudan yazım (yalnız P-hurda prizi), kilitli dosyalar.
 - Bitti: test: mavi emir, 3 kutu, 2 MAVI + 1 KIRMIZI → 48, 48, 49; konveyör `bitti` + 47 `Renk Ayirma` `adet=2`; kapat-eksik → `completed`, sonuçta `order.goodQty == 2`; ikinci çağrı `already_closed`; başka emir aktifken 409 `ACTIVE_ORDER_MISMATCH`.
   - İptal kapanışı testleri: (1) teslim edilmiş ama ENQ almamış kutu, (2) ENQ almış ama `completed_at` almamış kutu; ikisinde de 2 dk sonra `kayip` hurdası bir kez, `kapat_kisa` bir kez, `activeOrderId` boş ve sonraki emir başlıyor.
-  - Kayıp kutu testleri (normal akış): 2 dk öncesi uyarı yok, sonrası var, karar yok, emir açık; kutular bitmeden `kalite/kayip` → 409 `KUTULAR_BITMEDI`; başka bir teslim edilmiş kutu hâlâ eşleşme beklerken → 409 `BASKA_KUTU_BEKLIYOR`; bitince → olay 49 `okunan="yok"` bir kez, aynı kutuya farklı `request_id` ile ikinci karar da yazılmaz; uçtan uca: 3 kutuluk emirde 2 onay + 1 kayıp → eksik kapama → emir `completed`, `order.goodQty == 2`.
+  - Kayıp kutu testi: 3 kutuluk emirde 1 onay + 2 kararsız → kutular teslim edilmeden 409 `KUTULAR_BITMEDI`; edildikten sonra tek istek iki kutuya olay 49 yazar (aynı `request_id` tekrarında ikinci kez yazmaz) → eksik kapama → emir `completed`, `order.goodQty == 1`.
   - **Hurda-tampon testi (K10):** hurda kararından sonra `componentBuffer.byColor` kırmızı sayacı aktarımdan önceki değerine döndü (+1 sonra −1; mavi +2). Aynı kutu için karar turu tekrarlanınca (ör. priz çağrıldı, olay yazılmadan süreç kesildi) priz `yinelenen=True` döner, sayaç ikinci kez düşmez, olay 49 tek. `GET /api/v2/kalite` hurda kutu için fiziksel ayrım talimatını taşıyor. Paketleme ucundan "giremez" ölçülmez: paketleme tampona bakmaz (bölüm 9, bilinen sınır).
 - AI'ye ekle: "Karar yalnız `stations` bölümünde. Hurdada önce `hurda_tampondan_dus(renk, anahtar=box_id)`, sonra `kayit.kaydet`. Tamponu başka yoldan değiştirme. Kapamayı yalnız `kapi.kapat_kisa` ile yap. `hooks.report`'u çağırma. `get_sink()` ile Excel'e yazma."
 - Zorluk 4. Gerekçe: iki çekirdek yolu doğru sırada kullanmak, yarış.
@@ -465,7 +465,7 @@ Kim: Zeynep · MASA · Ön koşul: B2.3; Atölye prizi P-hurda (Ertunga onayıyl
 Kim: Zeynep · MASA · Ön koşul: B2.2 ve B2.8 · ~2 sa
 - Yap:
   - Bantlama tabletinde (`istasyon.bantlama.js`) hurda kutu için kırmızı "HURDA: <box_id> kutusunu hurda kabına koy, pakete koyma" uyarısı (`GET /api/v2/kalite`).
-  - Bantlama tabletinde (`istasyon.bantlama.js`) `GET /api/v2/kalite`'de `bekliyor_uyari` olan kutu için sarı "Kutu konveyörde bekliyor: <box_id>" uyarısı ve "Kayıp olarak hurdaya ayır" düğmesi (onay sorar, `POST /api/v2/kalite/kayip`; B2.8).
+  - Bantlama tabletinde (`istasyon.bantlama.js`) bütün kutular teslim edilmiş ve karar almamış kutu varken "Kalan kutuları kayıp say" düğmesi (onay sorar: "Konveyör boş mu?"; `POST /api/v2/kalite/kayip`; B2.8).
   - Bantlama tabletine (`istasyon.bantlama.js`) "İş emrini eksik kapat" düğmesi: yalnız `GET /api/v2/kalite` hurda > 0 ve konveyör `bitti` iken görünür; basınca onay sorar, `POST /api/v2/is-emri/kapat-eksik` gönderir.
   - Sonra Demo + `fake_giyotin` + `fake_mega`: 1 mavi iş emri (2 kutu; bölüm 2'deki uçla `WO-DEMO-MAVI2-..`), 5 kesim, 2 kutu bantlama, `fake_mega --renkler MAVI,KIRMIZI`, eksik kapat.
   - Demo Excel'inin (`logs/demo/MES_Konveyor_Veritabani_demo.xlsx`) **kopyasını** açıp `1_Olay_Logu`'na bak. Asıl dosyayı açma: açık Excel kaydı bozar (S14).
@@ -798,7 +798,7 @@ Kim: Zehra + Ertunga · HAT · Ön koşul: B5.2, B5.3, B5.4b, B5.4c. Giyotine do
 - Zorluk 3 (fiziksel risk).
 
 **B5.6 Hat başında prova** (HAT, H3, B5.5'ten sonra)
-Kim: ikisi · HAT · Ön koşul: B5.5, B2.2, B2.8 · ~1,5 sa
+Kim: ikisi · HAT · Ön koşul: B5.5, B2.2, B2.8, B2.5 (eksik kapama düğmesi) · ~1,5 sa
 - Yap: iş emri (3 kutu) → Başla → 7 kesim (1 fazla) → İşi bitir → 3 bantlama → konveyör (bilerek 1 yanlış renk) → eksik kapat.
 - Bitti: fiziksel kesim sayısı = Excel'deki 40 satırı = tablet sayacı. Ara stok o renkte açılışa göre +1. 2 onay, 1 hurda; hurda kutunun rengi paketleme tamponunda artmadı (P-hurda).
 - Zorluk 2.
@@ -883,7 +883,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 |---|---|---|---|
 | H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
 | H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse elle izni **yalnız Ertunga** gönderir (bölüm 2'deki kuralın tek istisnası): `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
-| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8 bitti (O3 yerel broker şart değil) |
+| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti (O3 yerel broker şart değil) |
 | H4 | 2 | Normal akış: B6.2 son konveyör regresyonu, sonra B6.3 uçtan uca demo (Ertunga'nın bilgisayarında). Bölüm 8/7 kararıyla: önce B6.3'ün masa parçası (`demo erp`), sonra B6.2 H4 koşusu hatta (giyotin kapalı) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
 - Hat gününden önceki masa günü, o günün "Önce hazır olmalı" sütunu kontrol edilir.
@@ -944,7 +944,7 @@ Bunlar bilerek bırakıldı. Düzeltmeye kalkmayın; yapay zeka önerirse redded
 | ERPNext outbox yazılamazsa | Emir MES'te kapanır, `report` `error` döner; `goodQty` dosyada kalıcı olmadığı için rapor yeniden üretilemez | Hata `GET /api/v2/erpnext`'te görünür; Manufacture elle girilir (B3.6) |
 | `erp` kipinde iş emri yeniden yükleme | Panel "yeniden yükle" `replace_existing=True` ile ERPNext'ten gelen bekleyen emirleri siler | `erp` kipinde kullanılmaz (B3.5, B6.1 tablosu) |
 | Sahte giyotin zamanlamayı taklit etmez | Periyodik `STATE` yok, bekçi yalnız Enter'da, `busy` hep 0 | Zamanlama kabulleri gerçek kartta (B5.5); bölüm 2 |
-| Kayıp sayılan kutu sonradan konveyörde çıkarsa | Çekirdek geç gelen tamamlanmayı tampona ve o anda aktif emre sayabilir; MES sayımı bir adet sapabilir | Kayıp yalnız emrin bütün kutuları teslim edildikten ve konveyör boş görüldükten sonra işaretlenir (B2.8). Kutu yine de çıkarsa operatör onu hurda kabına koyar ve Ertunga'ya bildirir; oyuncak ölçekli hatta bilinen sınır |
+| Kayıp kutu: geç sonuç ve kimlik karışması | Kayıp sayılan kutu sonradan çıkarsa çekirdek onu sayabilir (bir adet sapma). Konveyör sonuçları kutulara geliş sırasıyla bağlandığı için ilk kutu konveyöre hiç ulaşmazsa ikinci kutunun sonucu ilkine yazılabilir (toplam doğru, kutu kimliği karışır) | Operatör kuralı: tablette önceki kutu konveyörde görünmeden sonrakini teslim etme. Kayıp yalnız bütün kutular teslim edilmiş ve konveyör boşken işaretlenir; sonradan çıkan kutu hurda kabına konur, Ertunga'ya bildirilir. Oyuncak ölçekli hatta bilinen sınır |
 | Paketleme tampona bakmaz | `start_package_cycle` `componentBuffer`'ı denetlemez; hurda kutunun pakete girmesini yazılım engelleyemez | Fiziksel ayrım: tablet hurda kutu için "hurda kabına koy" der (B2.8, B2.5). P-hurda yalnız tampon göstergesini doğru tutar |
 | Ertunga'nın bilgisayarında 8080 çakışması | Super MES ERPNext'i ve atölye MES ikisi de 8080 | Demo günü önce Super MES ERPNext'i durdurulur, sonra geri başlatılır (B6.3) |
 | Excel en fazla bir kez | Süreç, durum yazıldıktan sonra ve Excel satırı gitmeden çökerse o satır kaybolur. Aynı `request_id` ile yeniden deneme yinelenen sayılır | Durum dosyası doğru kalır. Kabul edilen sınır |
@@ -988,7 +988,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.1 | Giyotin kartında ne var | HAT H1 | - | 1 | Hat, FW | evet | |
 | B2.1 | Kesim tableti | MASA | B1.6 | 4 | Ekran, Py | evet | |
 | B5.4a | Giyotin olaylarını dinle | MASA | B1.6 | 4 | Py | evet | kritik yol, erken |
-| B2.7 | Bantlama mantığı | MASA | B1.6, B3.2 (K6) | 5 | Py | evet | |
+| B2.7 | Bantlama mantığı | MASA | B1.6, K6 (Windows) | 5 | Py | evet | |
 | B2.2 | Bantlama tableti | MASA | B2.1, B2.7, B5.4a | 4 | Ekran | B2.1 ile aynı kişiye uygun | |
 | B2.3 | Konveyöre devir | MASA | B5.4a, Ek B | 6 | Py | evet | zor (4) |
 | B2.8 | Onay / hurda | MASA | B2.3, P-hurda (hazır) | 5 | Py | B2.3 ile aynı kişi | zor (4) |
@@ -1011,7 +1011,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.4b | Giyotin izni | MASA | B5.4a | 6 | Py | evet | en zor (5) |
 | B5.4c | Elle komut → giyotin ayarı | MASA | B5.4b | 3 | Ekran, Py | B5.4b'den sonra | |
 | B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c | 3 (kablo koşuları dahil) | Hat, FW | hayır | + Ertunga |
-| B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8 | 1,5 × 2 | Hat | ortak | ortak |
+| B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8, B2.5 | 1,5 × 2 | Hat | ortak | ortak |
 | B6.1 | Başlatıcı kipleri + demo bilgisayarı provası | MASA | B3.5, B4.4, B5.4b | 3,5 | başlatıcı, ERP | hayır | |
 | B6.2 | Konveyör regresyonu (H2 + H4) | HAT | H2: o güne kadar birleşenler; H4: B3.8 ve B5.6 (ya da bölüm 8/7 kararı) | 2 × 2 | Hat, Belge | ortak | ortak |
 | B6.3 | Uçtan uca demo | HAT H4 | B6.1, B6.2 (H4), B4.5; bölüm 8/7 kararıyla B6.2 ön koşul değil, masa parçasından sonra koşulur | 2 × 2 | hepsi | ortak | ortak |
@@ -1033,7 +1033,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | Kesilebilir kartlar: B2.6, B2.4, B4.1, B4.6, B4.7 | 17,5 |
 | **Hepsi** | **≈ 160 sa** |
 
-İki haftalık kapasite K5'le ölçülür. Tam temel senaryo bile yüklüdür; kesme sırası bölüm 8'de. 7. madde (son çare) süre düşürmez, B5.5'in hat riskini taşır.
+İki haftalık kapasite K5'le ölçülür. İlk 48 saat gerçek kapasite ölçümüdür: her kartın gerçek süresi, PR bekleme süresi ve kurulum sorunları `docs/atolye-v2/ortam-<ad>.md`'ye yazılır; H2 sonunda Ertunga kalan işi bu gerçekleşmelerle yeniden hesaplar. Tam temel senaryo bile yüklüdür; kesme sırası bölüm 8'de. 7. madde (son çare) süre düşürmez, B5.5'in hat riskini taşır.
 
 ### Atölye işleri (öğrenci kartı değil; Ertunga ve Claude)
 

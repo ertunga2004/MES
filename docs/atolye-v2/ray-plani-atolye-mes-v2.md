@@ -830,7 +830,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. a
   4. ERPNext emri → kesim (izin + iki el) → bantlama → konveyör (onay / hurda) → kutu emrini kapat → paket emri ile paketleme → ERPNext'te 1 Stock Entry (+ eksikse `Closed`). Paket emri ERPNext'e bildirilmez. İkizde GERÇEK rozeti.
   5. Aynı anda `MES Web.cmd sim` (8090) ile bir geçmiş gün oynatması (B4.5), SİM rozetli.
   6. Bitince atölye MES ve `atolye-erpnext` kapatılır; **Ertunga** Super MES ERPNext'ini geri başlatır.
-- **Alternatif adımlar (yalnız bölüm 8/7 kararıyla):** 1-2 aynı. 3a. `MES Web.cmd demo erp`; Atölye ERPNext'inde ayrı bir emir (3 kutu) → kesim `fake_giyotin` ile → bantlama → `fake_mega` ile konveyör (1 yanlış renk) → eksik kapat → paket emri ile paketleme → ERPNext'te 1 Stock Entry. MES kapatılır. 3b. `MES Web.cmd fiziksel`; B6.2 H4 koşusu (giyotin kapalı) fiziksel konveyörü gösterir. 5 (SİM, yetiştiyse) ve 6 aynı.
+- **Alternatif adımlar (yalnız bölüm 8/7 kararıyla):** 1-2 aynı. 3a. `MES Web.cmd demo erp`, sonra `tools/paket_emri_yukle.py` ile paket emirlerini ekle (B3.5); Atölye ERPNext'inde ayrı bir emir (3 kutu) → kesim `fake_giyotin` ile → bantlama → `fake_mega` ile konveyör (1 yanlış renk) → eksik kapat → paket emri ile paketleme → ERPNext'te 1 Stock Entry. MES kapatılır. 3b. `MES Web.cmd fiziksel`; B6.2 H4 koşusu (giyotin kapalı) fiziksel konveyörü gösterir. 5 (SİM, B4.5 oynatması) ve 6 aynı.
 - Bitti: kesintisiz video. ERPNext'te SİM'den gelen kayıt yok. Super MES ERPNext'i demo sonrası ayakta. **Demo günü kod değişmez.**
 - Zorluk 2.
 

@@ -881,7 +881,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 
 - Hat gününden önceki masa günü, o günün "Önce hazır olmalı" sütunu kontrol edilir.
 - **Kontrol noktası:** H3'ten önceki masa günü B5.4b birleşmemişse bölüm 8'in son çare maddesi devreye girer (Ertunga karar verir).
-- B5.5 H3'te başarısız olursa: H4'ün ilk **2,5 saati** B5.5'in tamamının tekrarı, ardından B5.6 (1,5 sa). O gün H4 en az ~7 sa sürer (B5.5 2,5 + B5.6 1,5 + B6.2 1 + B6.3 2). Gün buna yetmiyorsa ya da B5.5 yine olmazsa demo kesimi bölüm 8'deki son çareyle yapılır.
+- B5.5 H3'te başarısız olursa: H4'ün ilk **3 saati** B5.5'in tamamının tekrarı (kablo koşuları dahil), ardından B5.6 (1,5 sa). O gün H4 en az ~7,5 sa sürer (B5.5 3 + B5.6 1,5 + B6.2 1 + B6.3 2). Gün buna yetmiyorsa ya da B5.5 yine olmazsa demo kesimi bölüm 8'deki son çareyle yapılır.
 
 ---
 

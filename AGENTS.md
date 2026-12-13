@@ -24,6 +24,7 @@ Sahte cihazlar (`tools/fake_giyotin.py`, `tools/fake_mega.py`) yalniz masa denem
 ## Tek baslatici kurali
 MES her zaman tek dosyadan acilir: `Baslaticilar/MES Web.cmd` (Windows), `Baslaticilar/MES Web.command` (macOS).
 Ajanlar test ederken de bunu kullanir; `python -m mes_web`'i elle, arka planda veya baska portta baslatma.
+Kipler ayri program degildir: kod ayni, kip yalniz broker adresini, komut iznini ve kayit klasorunu secer. Yeni ozellik tek yerde yazilir; kipe gore farkli davranan kod (`if kip == ...`) yazma. Istisna yalniz mevcut kapilar: `MES_WEB_KIP=sim` ERPNext'i ayirir, `MES_WEB_GIYOTIN_IZIN` giyotin yayin yetkisini verir.
 Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Gercek kipler (bos, demo, izle, fiziksel) 8080'de; SIM kipi (B4.4'te gelecek) 8090'da acilir, boylece ikisi ayni anda calisabilir.
 
 | Kip | Windows | macOS | Ne yapar |

@@ -26,6 +26,7 @@ MES her zaman `MES Web.cmd` (macOS: `MES Web.command`) uzerinden acilir; ajanlar
 
 Kipli calistirma `ps1\Start-MesKip.ps1` ile yapilir (eski kokteki `MES_BASLAT.cmd`, `FIZIKSEL_IZLE.cmd`, `FIZIKSEL_KONTROL.cmd` ve `tools\Start-PreSql.ps1` bunun yerine kaldirildi). Kipler disaridan gelen `MES_WEB_*` ortam degiskenlerini yok sayar ve repo kokundeki `.venv` Python'unu ister; yoksa `docs/KURULUM.md`'ye yonlendirir.
 Kipler tarayici acmaz; adresler pencereye yazilir.
+Kiplerde kod aynidir; kip yalniz broker adresini, komut iznini ve kayit klasorunu secer (ayrinti kok `README.md`).
 
 Baslatici zincirini calistirmadan kontrol etmek icin (repo kokunden): `python tools/check_launchers.py` -> `MISSING = 0`.
 

@@ -19,6 +19,8 @@ Windows ve macOS icin adim adim: [docs/KURULUM.md](docs/KURULUM.md).
 
 ## Calistirma
 
+**Kip neden var:** kod her kipte aynidir; MES'in nasil davrandigi kipe gore degismez. Kip yalniz uc ortam ayarini secer: hangi MQTT brokerina baglanilir (gercek hat ya da yalniz bu bilgisayardaki yerel broker), konveyore ve giyotine komut gonderme izni var mi, kayitlar hangi klasore yazilir (gercek `logs/` ya da `logs/demo/`). Amac: evde hat yokken ve yapay zeka ajanlari test ederken gercek hatta ve gercek veriye dokunmadan ayni kodu calistirmak. Sahte cihazlar (`tools/fake_*.py`) gercek cihazlarin mesajlarinin aynisini basar; `demo`'da denenen kod `fiziksel`de degistirilmeden calisir.
+
 MES tek baslaticiyla acilir; sunucu on planda calisir, pencere kapaninca kapanir. Port her kipte 8080. Repo kokunden:
 
 ```powershell

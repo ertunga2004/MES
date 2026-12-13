@@ -1002,7 +1002,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | B5.3 | ESP32 köprüsü | MASA | B5.2, B1.9 | 6 | FW | B5.2 ile aynı kişi | |
 | B5.4b | Giyotin izni | MASA | B5.4a | 6 | Py | evet | en zor (5) |
 | B5.4c | Elle komut → giyotin ayarı | MASA | B5.4b | 3 | Ekran, Py | B5.4b'den sonra | |
-| B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c | 2,5 (+0,5 kablo koşuları) | Hat, FW | hayır | + Ertunga |
+| B5.5 | Yükle + kabul testi | HAT H3 | B5.2-B5.4c | 3 (kablo koşuları dahil) | Hat, FW | hayır | + Ertunga |
 | B5.6 | Hat provası | HAT H3 | B5.5, B2.2, B2.8 | 1,5 × 2 | Hat | ortak | ortak |
 | B6.1 | Başlatıcı kipleri + demo bilgisayarı provası | MASA | B3.5, B4.4, B5.4b | 3,5 | başlatıcı, ERP | hayır | |
 | B6.2 | Konveyör regresyonu (H2 + H4) | HAT | H2: o güne kadar birleşenler; H4: B5.6, B3.8 | 2 × 2 | Hat, Belge | ortak | ortak |
@@ -1019,11 +1019,11 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | | Saat |
 |---|---|
 | Ortak kartlar (ikisi birlikte; kişi başı 11,5): B1.6, B1.7, B3.8, B5.6, B6.2, B6.3 | 23 |
-| Tek kişilik temel kartlar (B3.1-k, B3.7 ve B4.5'in tamamı dahil) | 119 |
-| **Tam temel senaryo** | **≈ 142 sa** (kişi başı ≈ 71; B1 68,5, B2 73,5) |
-| Bölüm 8'in 4. ve 6. maddeleri uygulanırsa (B4.5 ikinci yarısı −2, B3.7 −3) | **≈ 137 sa** (B1 66,5, B2 70,5) |
+| Tek kişilik temel kartlar (B3.1-k, B3.7 ve B4.5'in tamamı dahil; B5.5 3 sa) | 119,5 |
+| **Tam temel senaryo** | **≈ 142,5 sa** (kişi başı ≈ 71; B1 69, B2 73,5) |
+| Bölüm 8'in 4. ve 6. maddeleri uygulanırsa (B4.5 ikinci yarısı −2, B3.7 −3) | **≈ 137,5 sa** (B1 67, B2 70,5) |
 | Kesilebilir kartlar: B2.6, B2.4, B4.1, B4.6, B4.7 | 17,5 |
-| **Hepsi** | **≈ 159,5 sa** |
+| **Hepsi** | **≈ 160 sa** |
 
 İki haftalık kapasite K5'le ölçülür. Tam temel senaryo bile yüklüdür; kesme sırası bölüm 8'de. 7. madde (son çare) süre düşürmez, B5.5'in hat riskini taşır.
 
@@ -1056,7 +1056,7 @@ Ertunga Öneri B'yi (dikey dilim) seçti. Kişi ataması: **Zehra = B1 (giyotin 
 | Ray | Kartlar | Saat (ortak 11,5 dahil) |
 |---|---|---|
 | A1 | B2.1, B2.7, B2.2, B2.5, B3.3, B3.5, B3.1-k, B4.2, B4.3, B4.4, B4.5, B5.4c, B6.1, B6.4 (5) | ≈ 70 |
-| A2 | B5.1, B5.4a, B2.3, B2.8, B3.1, B3.2, B3.4, B3.6, B3.7, B5.2, B5.3, B5.4b, B5.5, B6.4 (1) | ≈ 72 |
+| A2 | B5.1, B5.4a, B2.3, B2.8, B3.1, B3.2, B3.4, B3.6, B3.7, B5.2, B5.3, B5.4b, B5.5, B6.4 (1) | ≈ 72,5 |
 
 - Artısı: her öğrenci tek tür beceride derinleşir. Ekran işleri birbirinin devamı.
 - Eksisi: A2 kritik yolun ikisini de (giyotin H3'e, ERPNext H4'e) taşır. B3.3 ve B3.5 A1'de olduğu için ERPNext zinciri iki ray arasında gidip gelir (B3.2 → B3.3 → B3.4 → B3.5 → B3.6).
@@ -1065,7 +1065,7 @@ Ertunga Öneri B'yi (dikey dilim) seçti. Kişi ataması: **Zehra = B1 (giyotin 
 
 | Ray | Kartlar | Saat (ortak 11,5 dahil) |
 |---|---|---|
-| B1 | B1.9 (B1.6 içinde), B5.1, B2.1, B5.4a, B5.4b, B5.4c, B5.2, B5.3, B5.5, B4.2, B4.3, B4.4, B4.5, B6.1, B3.1-k, B6.4 (1) | ≈ 68,5 |
+| B1 | B1.9 (B1.6 içinde), B5.1, B2.1, B5.4a, B5.4b, B5.4c, B5.2, B5.3, B5.5, B4.2, B4.3, B4.4, B4.5, B6.1, B3.1-k, B6.4 (1) | ≈ 69 |
 | B2 | B2.7, B2.2, B2.3, B2.8, B2.5, B3.1, B3.2, B3.3, B3.4, B3.5, B3.6, B3.7, B6.4 (5) | ≈ 73,5 |
 
 - Artısı: kritik yollar ayrı raylarda (B1 giyotini H3'e, B2 ERPNext'i H4'e taşır). Her öğrenci bir parçayı baştan sona anlatabilir; sözlü hakimiyet kolaylaşır. ERPNext zinciri tek rayda.

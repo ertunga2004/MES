@@ -465,12 +465,12 @@ Kim: Zeynep · MASA · Ön koşul: B2.3; Atölye prizi P-hurda (Ertunga onayıyl
 Kim: Zeynep · MASA · Ön koşul: B2.2 ve B2.8 · ~2 sa
 - Yap:
   - Bantlama tabletinde (`istasyon.bantlama.js`) hurda kutu için kırmızı "HURDA: <box_id> kutusunu hurda kabına koy, pakete koyma" uyarısı (`GET /api/v2/kalite`).
-  - Bantlama tabletinde (`istasyon.bantlama.js`) bütün kutular teslim edilmiş ve karar almamış kutu varken "Kalan kutuları kayıp say" düğmesi (onay sorar: "Konveyör boş mu?"; `POST /api/v2/kalite/kayip`; B2.8).
+  - Bantlama tabletinde (`istasyon.bantlama.js`) bütün kutular teslim edilmiş (iptal edilmiş emirde: bantlama bitmiş ve açık kutu yokken) ve karar almamış kutu varken "Kalan kutuları kayıp say" düğmesi (onay sorar: "Konveyör boş mu?"; `POST /api/v2/kalite/kayip`; B2.8).
   - Bantlama tabletine (`istasyon.bantlama.js`) "İş emrini eksik kapat" düğmesi: yalnız `GET /api/v2/kalite` hurda > 0 ve konveyör `bitti` iken görünür; basınca onay sorar, `POST /api/v2/is-emri/kapat-eksik` gönderir.
   - Sonra Demo + `fake_giyotin` + `fake_mega`: 1 mavi iş emri (2 kutu; bölüm 2'deki uçla `WO-DEMO-MAVI2-..`), 5 kesim, 2 kutu bantlama, `fake_mega --renkler MAVI,KIRMIZI`, eksik kapat.
   - Demo Excel'inin (`logs/demo/MES_Konveyor_Veritabani_demo.xlsx`) **kopyasını** açıp `1_Olay_Logu`'na bak. Asıl dosyayı açma: açık Excel kaydı bozar (S14).
 - Dokun: `mes_web/static/istasyon.bantlama.js` (düğme bantlama ekranında; Ek B "Ortak dosyalar"), yeni `docs/atolye-v2/excel-kaniti.md`.
-- Bitti: kopyada sırasıyla: 46; 5 × (42, 43, 40); 47 (`Kesim`, `adet=5`, `fazla=1`); 46; 2 × (50, 51, 51, 51, 41); 47 (`Bantlama`); 48, 49; 47 (`Renk Ayirma`, `adet=1`). `notes` içinde `box_id`. Ara stok `blue` açılışa göre +1. B5.4b birleştiyse kesimden önce 44, İşi bitir'den sonra 45 de görünür. Ekran görüntüsü PR'da. Kayıp düğmesi: teslim tamamlanmadan görünmüyor; "Konveyör boş mu?" sorusu iptal edilince istek gitmiyor; onaylanınca kalan kutular kayıp hurdası oluyor ve "İş emrini eksik kapat" düğmesi açılıyor (ekran kaydı).
+- Bitti: kopyada sırasıyla: 46; 5 × (42, 43, 40); 47 (`Kesim`, `adet=5`, `fazla=1`); 46; 2 × (50, 51, 51, 51, 41); 47 (`Bantlama`); 48, 49; 47 (`Renk Ayirma`, `adet=1`). `notes` içinde `box_id`. Ara stok `blue` açılışa göre +1. B5.4b birleştiyse kesimden önce 44, İşi bitir'den sonra 45 de görünür. Ekran görüntüsü PR'da. Kayıp düğmesi: teslim tamamlanmadan görünmüyor (iptal edilmiş emirde 1 teslimden sonra bantlama bitince görünüyor); "Konveyör boş mu?" sorusu iptal edilince istek gitmiyor; onaylanınca kalan kutular kayıp hurdası oluyor ve "İş emrini eksik kapat" düğmesi açılıyor (ekran kaydı).
 - AI'ye ekle: "Excel'in kendisini açma, kopyasını aç. Excel'e yazan kod yazma."
 - Zorluk 2.
 

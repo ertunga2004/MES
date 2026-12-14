@@ -115,7 +115,7 @@
   <div class="arrow">→</div>
   <div class="node">
     <h3>3 · Giyotin (kesim)</h3>
-    <span class="tech">Nano (servo, 2 buton) ⇄ seri 9600 ⇄ ESP32 ⇄ MQTT sau/iot/giyotin/{cmd,evt,status,log}</span>
+    <span class="tech">Nano (servo, 2 buton) ⇄ seri 9600 ⇄ ESP32 ⇄ MQTT sau/iot/giyotin/{cmd,evt,status,heartbeat,log}</span>
     <p>MES izni <code>IZIN|1</code> verir; operatör iki elle keser. ESP32 her 500 ms <code>HB</code>; 4 sn susarsa Nano izni düşürür. Ağ bekçisi 10 sn.</p>
     <div class="who"><span class="chip c-zehra">B5.1–B5.5</span></div>
   </div>
@@ -144,7 +144,7 @@
   <div class="node">
     <h3>7 · Onay / hurda</h3>
     <span class="tech">stations/izleyici.py · olay 48 onay, 49 hurda · P-hurda prizi</span>
-    <p>Renk uyarsa onay, uymazsa hurda (fiziksel olarak hurda kabına). Sonucu gelmeyen kutu: konveyör boşken tek düğmeyle kayıp hurdası.</p>
+    <p>Renk uyarsa onay, uymazsa hurda (fiziksel olarak hurda kabına). Sonucu gelmeyen kutu: normal emirde bütün kutular teslim edilmiş (iptalde bantlama bitmiş ve açık kutu yok) ve konveyör boşken tek düğmeyle kayıp hurdası.</p>
     <div class="who"><span class="chip c-zeynep">B2.8</span></div>
   </div>
   <div class="arrow">→</div>
@@ -157,7 +157,7 @@
   <div class="arrow">→</div>
   <div class="node">
     <h3>9 · ERPNext'e sonuç</h3>
-    <span class="tech">erpnext/hooks.report → outbox → tek Manufacture Stock Entry (+ eksikse Close)</span>
+    <span class="tech">erpnext/hooks.report → outbox → iyi adet &gt; 0 ise tek Manufacture Stock Entry; eksikse Close; iyi adet 0 ise yalnız Close</span>
     <p>Yalnız iyi adet yazılır, aynı bildirim iki kez kayıt üretmez. Yalnız dolu ERPNext kimliği olan emir raporlanır.</p>
     <div class="who"><span class="chip c-zeynep">B3.6</span></div>
   </div>
@@ -186,7 +186,7 @@
   <div class="node">
     <h3>Sahte cihazlar (masa)</h3>
     <span class="tech">tools/fake_giyotin.py · tools/fake_mega.py · yerel broker 127.0.0.1:18883</span>
-    <p>Gerçek cihazların mesajlarının aynısını basar; evde denemek için. Kabul yalnız hatta.</p>
+    <p>Gerçek cihazların mesaj biçimini basar (<code>fake_mega</code> yalnız <code>logs</code>; <code>fake_giyotin</code> zamanlamayı taklit etmez). Masa kabulleri (B1.6, B3.8) bunlarla yapılır; fiziksel kabul hatta.</p>
     <div class="who"><span class="chip c-atolye">hazır</span></div>
   </div>
   <div class="node">
@@ -204,8 +204,8 @@
   <tr><td><code>demo</code></td><td>yerel 18883</td><td>konveyöre hayır; giyotin izni açık</td><td><code>logs/demo/</code></td><td>evde ve yapay zekayla deneme</td></tr>
   <tr><td><code>izle</code></td><td>gerçek hat</td><td>hayır (istisna: Arıza Bildir stop)</td><td>gerçek <code>logs/</code></td><td>hattı dinlemek</td></tr>
   <tr><td><code>fiziksel</code></td><td>gerçek hat</td><td>evet</td><td>gerçek <code>logs/</code></td><td>yalnız hat başında, Ertunga ile</td></tr>
-  <tr><td><code>sim</code> (B4.4)</td><td>yerel, <code>sim/</code> kökü</td><td>hayır</td><td><code>logs/sim/</code>, port 8090</td><td>geçmiş günü oynatma</td></tr>
-  <tr><td><code>... erp</code> (B3.5)</td><td>kipe göre</td><td>kipe göre</td><td>kipe göre</td><td>iş emri ERPNext'ten (8081)</td></tr>
+  <tr><td><code>sim</code> (B4.4)</td><td>yerel, <code>sim/</code> kökü</td><td>konveyöre hayır; <code>sim/giyotin/cmd</code>'e izin açık</td><td><code>logs/sim/</code>, port 8090</td><td>geçmiş günü oynatma</td></tr>
+  <tr><td><code>... erp</code> (B3.5)</td><td>kipe göre</td><td>kipe göre</td><td>kipe göre</td><td>iş emri ERPNext'ten (8081); <code>sim erp</code> reddedilir</td></tr>
 </table>
 
 <h2>3. İş rayları: kim, ne zaman, neyi yapar</h2>
@@ -221,7 +221,7 @@
         <div class="d">Bütün <code>platformio.ini</code> dosyaları <code>donanim/</code> altına; kaynak <code>CPP/</code>'de kalır. Yalnız derleme, yükleme yok.</div></div>
       <div class="task"><div><span class="id">B5.4a</span> <span class="t">Giyotin olaylarını dinle</span></div>
         <div class="meta">4 sa · ön koşul B1.6 · ilk oturum Ertunga ile</div>
-        <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code>; her <code>UP</code> bir kesim (olay 40). <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
+        <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code> ve <code>heartbeat</code>; her <code>UP</code> bir kesim (olay 40), aynı <code>UP</code> bir kez sayılır, kesim başlamadan gelen <code>UP</code> sayılmaz, kayıp <code>UP</code> <code>busy=0</code> olan <code>STATE</code> ile telafi edilir. <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
       <div class="task"><div><span class="id">B2.1</span> <span class="t">Kesim tableti</span></div>
         <div class="meta">4 sa · ön koşul B1.6</div>
@@ -330,7 +330,7 @@
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (ara)</span></div>
-        <div class="meta">2 sa · o güne kadar birleşenler</div>
+        <div class="meta">~1 sa × 2 kişi · o güne kadar birleşenler</div>
         <div class="d">Ek A tekrarı; sayılar B1.7 tabanıyla aynı mı? 10/10 ve Ertunga imzası.</div></div>
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B6.2'de ortak</p></div>
@@ -363,7 +363,7 @@
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B3.8</span> <span class="t">Masa başında uçtan uca</span></div>
-        <div class="meta">3 sa × 2 · ön koşul B3.7, B2.5</div>
+        <div class="meta">3 sa × 2 · ön koşul B3.7, B2.5 (B3.7 kesilirse B3.6, B2.5 ve tekrar gönderimde ikinci Stock Entry oluşmadığı kabulü buraya geçer)</div>
         <div class="d"><code>demo erp</code>: ERPNext emri → sahte kesim → bantlama → sahte konveyör (1 yanlış renk) → eksik kapama → ERPNext'te tek Stock Entry. İptal şeridinin görsel kanıtı.</div></div>
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p>
@@ -419,19 +419,31 @@
     <div class="lane zehra"><p class="lane-title">Zehra</p><p class="empty">ortak kartlarda</p></div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (son)</span></div>
-        <div class="meta">2 sa · ön koşul B3.8, B5.6</div>
+        <div class="meta">~1 sa × 2 kişi · ön koşul B3.8, B5.6 (yedek demoda masa parçasından sonra, giyotin kapalı)</div>
         <div class="d">Giyotin ve tabletler açık ve kapalı; sayılar B1.7 ile aynı.</div></div>
       <div class="task"><div><span class="id">B6.3</span> <span class="t">Uçtan uca demo</span></div>
-        <div class="meta">2 sa × 2 · ön koşul B6.1, B6.2, B4.5 · Ertunga'nın bilgisayarında</div>
+        <div class="meta">2 sa × 2 · ön koşul B6.1, B6.2, B4.5 · Ertunga'nın bilgisayarında (yedek demoda B6.2 ön koşul değil)</div>
         <div class="d">ERPNext emri → kesim → bantlama → konveyör → kapanış → paketleme → ERPNext'te 1 Stock Entry; aynı anda 8090'da SİM. Kesintisiz video.</div></div>
-      <div class="task"><div><span class="id">B6.4</span> <span class="t">Belgeler ve sözlü hakimiyet</span></div>
-        <div class="meta">Zeynep 5 + Zehra 1 sa · ön koşul B6.3</div>
-        <div class="d">Güvenlik, regresyon, demo belgeleri; tasarım raporuna girdi.</div></div>
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">ortak kartlarda</p></div>
     <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
       <div class="task"><div><span class="t">Yedek demo kararı (§8/7)</span></div><div class="d">B5.5 ya da B5.6 yetişmezse: önce masada <code>demo erp</code> tam zincir, sonra hatta B6.2 (giyotin kapalı).</div></div>
     </div>
+  </div>
+</div>
+
+<!-- Son -->
+<div class="phase">
+  <div class="phase-head"><h3>Son · masa (rapor)</h3><span class="note">B6.3'ten sonra; hat işi değil.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B6.4</span> <span class="t">Belgelere katkı</span></div><div class="meta">1 sa · ön koşul B6.3</div><div class="d">Kendi rayının bölümü: kesimin MES'e yolu, izin kapanışı, SİM ayrımı.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p><p class="empty">—</p></div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p>
+      <div class="task"><div><span class="id">B6.4</span> <span class="t">Belgeler ve sözlü hakimiyet</span></div><div class="meta">5 sa · ön koşul B6.3</div><div class="d">Güvenlik, regresyon, demo belgeleri; tasarım raporuna girdi.</div></div>
+    </div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p><p class="empty">—</p></div>
   </div>
 </div>
 
@@ -459,7 +471,7 @@
       <li>Ayrı dal <code>v2/&lt;ad&gt;/&lt;kart&gt;</code>, ayrı PR, Ertunga onayı. Güncellemek için <code>git merge origin/atolye-mes-v2</code>; rebase ve zorla push yok.</li>
       <li>Testler OK, test sayısı azalmaz; <code>check_launchers</code> → <code>MISSING = 0</code>; kilit denetimi → <code>KILITLI_DEGISIKLIK = 0</code>.</li>
       <li>Yapay zekaya önce <code>AGENTS.md</code> çerçevesi ve kartın "AI'ye ekle" satırı verilir. Kipe göre farklı kod yazılmaz.</li>
-      <li>Sahte cihazla hiçbir kart "bitti" sayılmaz; kabul hatta.</li>
+      <li>Fiziksel kabuller (B5.5, B5.6, B6.2, B6.3) hatta yapılır; masa kabulleri (B1.6, B3.8) sahte cihazla yapılabilir.</li>
     </ul>
   </div>
   <div class="box">

@@ -77,10 +77,12 @@ def ensure_stock(erp):
 
 def ensure_order(erp, color, bom, description):
     product = f"ATL-KUTU-{color.upper()}"
-    marker = f"MES-ATL-SEED-{color.upper()}" if description != "MES-TEST" else "MES-ATL-SEED-SMOKE"
-    doc = erp.ensure("Work Order", [["mes_notification_id", "=", marker]], {
-        "company": COMPANY, "production_item": product, "bom_no": bom, "qty": 3,
-        "description": description, "mes_color": color, "mes_notification_id": marker,
+    # B3.6, onaylı emir kapanırken mes_notification_id alanına yeni bir kimlik yazabilir.
+    seed_identity = {
+        "company": COMPANY, "description": description, "production_item": product, "qty": 3,
+    }
+    doc = erp.ensure("Work Order", [[field, "=", value] for field, value in seed_identity.items()], {
+        **seed_identity, "bom_no": bom, "mes_color": color,
         "skip_transfer": 1, "source_warehouse": STORES, "wip_warehouse": WIP, "fg_warehouse": FINISHED,
         "planned_start_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     })

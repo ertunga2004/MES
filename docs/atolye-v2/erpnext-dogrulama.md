@@ -4,6 +4,8 @@
 
 `01_kurulum_sihirbazi.py`, `ATL` kısaltmalı **Atolye Konveyor** şirketini Türkiye ve TRY ayarlarıyla oluşturdu. `03_seed_atolye_hatti.py` 7 stok kalemi, 3 operasyonsuz BOM, 4 operasyon ve 4 iş istasyonu, bir açılış stoğu kaydı ve 4 örnek iş emri oluşturdu. İki betik ikinci koşuda kayıtları `var` olarak raporladı ve yeni kayıt üretmedi.
 
+- Seed tekrar denemesi: `MFG-WO-2026-00001` emrinin `mes_notification_id` alanı geçici bir `-CLOSE` kimliğiyle değiştirildi. Betik aynı emri buldu ve değiştirilmiş kimliği korudu. İş emri sayısı **5 → 5** kaldı.
+
 ## K6 · Tek Manufacture kaydı
 
 ERPNext arayüzünde `MES-ATL K6` açıklamasıyla iki kırmızı kutuluk bir iş emri açılıp onaylandı. **Skip Material Transfer to WIP Warehouse** seçili olduğundan ERPNext doğrudan **Finish** işlemini gösterdi. Finish ile oluşturulan tek `Manufacture` kaydı arayüzde onaylandı. [ERPNext iş emri rehberi](https://docs.frappe.io/erpnext/work-order)

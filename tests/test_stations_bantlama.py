@@ -132,7 +132,16 @@ class BantlamaTests(unittest.TestCase):
     def test_intermediate_stock_balance_across_two_red_orders(self) -> None:
         opening = 0
         for order_id, cuts in (("WO-1", 7), ("WO-2", 6)):
-            self.bantlamaya_basla(order_id, cuts)
+            self.assertEqual(self.istasyon("kesim", "basla", order_id).status_code, 200)
+            for cut in range(1, cuts + 1):
+                bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
+                if order_id == "WO-2" and cut in (5, 6):
+                    order = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]
+                    cutting = order["istasyonlar"]["kesim"]
+                    self.assertEqual((cutting["adet"], cutting["minimum"]), (cut, 6))
+                    self.assertIs(cutting["bitir_acik"], cut == 6)
+            self.assertEqual(self.istasyon("kesim", "bitir").status_code, 200)
+            self.assertEqual(self.istasyon("bantlama", "basla").status_code, 200)
             order = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]
             self.assertEqual(order["istasyonlar"]["kesim"]["minimum"], 6)
             self.assertEqual(self.client.get("/api/v2/bantlama").json()["ara_stok"], 1)

@@ -144,7 +144,7 @@
   <div class="node">
     <h3>7 · Onay / hurda</h3>
     <span class="tech">stations/izleyici.py · olay 48 onay, 49 hurda · P-hurda prizi</span>
-    <p>Renk uyarsa onay, uymazsa hurda (fiziksel olarak hurda kabına). Sonucu gelmeyen kutu: normal emirde bütün kutular teslim edilmiş (iptalde bantlama bitmiş ve açık kutu yok) ve konveyör boşken tek düğmeyle kayıp hurdası.</p>
+    <p>Renk uyarsa onay, uymazsa hurda (fiziksel olarak hurda kabına). Sonucu gelmeyen kutu: normal emirde bütün kutular teslim edilmiş (iptalde bantlama bitmiş ve açık kutu yok) ve konveyör boşken tek düğmeyle: önce sonucu gelmiş kutular normal onay/hurda kararını alır, gerçekten sonucu olmayanlar kayıp hurdası olur (P-hurda çağrılmaz).</p>
     <div class="who"><span class="chip c-zeynep">B2.8</span></div>
   </div>
   <div class="arrow">→</div>
@@ -157,7 +157,7 @@
   <div class="arrow">→</div>
   <div class="node">
     <h3>9 · ERPNext'e sonuç</h3>
-    <span class="tech">erpnext/hooks.report → outbox → iyi adet &gt; 0 ise tek Manufacture Stock Entry; eksikse Close; iyi adet 0 ise yalnız Close</span>
+    <span class="tech">erpnext/hooks.report → outbox → iyi adet &gt; 0 ise tek Manufacture Stock Entry; eksikse Close; iyi adet 0 ise yalnız Close; ERPNext'te iptal edilmiş emir rejected, hiçbir şey yazılmaz</span>
     <p>Yalnız iyi adet yazılır, aynı bildirim iki kez kayıt üretmez. Yalnız dolu ERPNext kimliği olan emir raporlanır.</p>
     <div class="who"><span class="chip c-zeynep">B3.6</span></div>
   </div>
@@ -221,7 +221,7 @@
         <div class="d">Bütün <code>platformio.ini</code> dosyaları <code>donanim/</code> altına; kaynak <code>CPP/</code>'de kalır. Yalnız derleme, yükleme yok.</div></div>
       <div class="task"><div><span class="id">B5.4a</span> <span class="t">Giyotin olaylarını dinle</span></div>
         <div class="meta">4 sa · ön koşul B1.6 · ilk oturum Ertunga ile</div>
-        <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code> ve <code>heartbeat</code>; her <code>UP</code> bir kesim (olay 40), aynı <code>UP</code> bir kez sayılır, kesim başlamadan gelen <code>UP</code> sayılmaz, kayıp <code>UP</code> <code>busy=0</code> olan <code>STATE</code> ile telafi edilir. <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
+        <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code> ve <code>heartbeat</code>; her <code>UP</code> bir kesim (olay 40), aynı <code>UP</code> bir kez sayılır, kesim başlamadan gelen <code>UP</code> sayılmaz, kayıp <code>UP</code> yalnız aynı <code>boot</code> içinde sayaç ilerlemişse ve <code>busy=0</code> olan <code>STATE</code> gelince telafi edilir (ilk <code>STATE</code> ve her yeni <code>boot</code> taban alınır). <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
       <div class="task"><div><span class="id">B2.1</span> <span class="t">Kesim tableti</span></div>
         <div class="meta">4 sa · ön koşul B1.6</div>
@@ -378,7 +378,7 @@
         <div class="d">Yoklama (<code>replace_existing=False</code>), paket emri yükleyici, ERPNext iptalinde uyarı ve izin kapanışı.</div></div>
       <div class="task"><div><span class="id">B3.6</span> <span class="t">Geri yazım</span></div>
         <div class="meta">6 sa · ön koşul B3.5, B2.8</div>
-        <div class="d">Outbox, tek Manufacture, eksikte Close; aynı bildirim ikinci kayıt üretmez; iptal emri <code>rejected</code>.</div></div>
+        <div class="d">Outbox, iyi adet &gt; 0 ise tek Manufacture, eksikte Close; aynı bildirim ikinci kayıt üretmez; iptal emri <code>rejected</code>.</div></div>
       <div class="task"><div><span class="id">B3.7</span> <span class="t">Canlı deneme</span></div>
         <div class="meta">3 sa · ön koşul B3.6</div>
         <div class="d">Yalnız <code>MES-TEST</code> emrine <code>erpnext_smoke.py</code>.</div>
@@ -419,7 +419,7 @@
     <div class="lane zehra"><p class="lane-title">Zehra</p><p class="empty">ortak kartlarda</p></div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (son)</span></div>
-        <div class="meta">~1 sa × 2 kişi · ön koşul B3.8, B5.6 (yedek demoda masa parçasından sonra, giyotin kapalı)</div>
+        <div class="meta">~1 sa × 2 kişi · ön koşul B3.8, B5.6 (yedek demo kararında B5.6 aranmaz; masa parçasından sonra, giyotin kapalı)</div>
         <div class="d">Giyotin ve tabletler açık ve kapalı; sayılar B1.7 ile aynı.</div></div>
       <div class="task"><div><span class="id">B6.3</span> <span class="t">Uçtan uca demo</span></div>
         <div class="meta">2 sa × 2 · ön koşul B6.1, B6.2, B4.5 · Ertunga'nın bilgisayarında (yedek demoda B6.2 ön koşul değil)</div>

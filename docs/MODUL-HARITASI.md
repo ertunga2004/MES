@@ -229,8 +229,8 @@ Testlerin kapsamadigi: `CPP/*`, `static/*.js`, baslaticilar, `Giyotin_kontrol/`,
 | `Raspberry *.cmd` | Kamera gozlemcisi araclari (kullanilmiyor) | - |
 | `Ethernet mod/MES_Modu.cmd`, `Ev_Modu.cmd` | Atolye agi / ev agi ayari (yonetici izni) | - |
 | `tools/check_launchers.py` | Her baslaticinin gosterdigi dosya var mi; `.command` calistirilabilir mi | `tools/check_launchers.py:1-10` |
-| `tools/fake_mega.py` | atolye-v2 B1.8: sahte Mega. B1.3 altin fixture sablonundan ENQ / RELEASED / PICKPLACE_DONE; `--renkler`, `--ilk-id`, `--kok`, `--kuru`; yalniz 127.0.0.1 | `tests/test_fake_cihazlar.py` |
-| `tools/fake_giyotin.py` | atolye-v2 B1.8: sahte giyotin. `<kok>/cmd` `IZIN\|1` / `IZIN\|0`, 5 sn bekci; Enter = `BTN\|n`, `DOWN\|n`, `UP\|n`; `--kok sim/giyotin`; yalniz 127.0.0.1 | `tests/test_fake_cihazlar.py` |
+| `tools/fake_mega.py` | atolye-v2 B1.8: sahte Mega. B1.3 altin fixture sablonundan ENQ / RELEASED / PICKPLACE_DONE; `--renkler`, `--ilk-id`, `--kok`, `--kuru`; 127.0.0.1 (SIM kabulunde `broker.emqx.io` yalniz `sau/iot/sim/` koku ile) | `tests/test_fake_cihazlar.py` |
+| `tools/fake_giyotin.py` | atolye-v2 B1.8: sahte giyotin. `<kok>/cmd` `IZIN\|1` / `IZIN\|0`, 5 sn bekci; Enter = `BTN\|n`, `DOWN\|n`, `UP\|n`; `--kok sau/iot/sim/giyotin`; 127.0.0.1 (SIM kabulunde `broker.emqx.io` yalniz `sau/iot/sim/` koku ile) | `tests/test_fake_cihazlar.py` |
 
 Kip farklari (`Start-MesKip.ps1`):
 

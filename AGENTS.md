@@ -108,9 +108,9 @@ Ayrinti: [docs/mqtt-topics.md](docs/mqtt-topics.md) (dokunulmaz sozlesme bolumu;
   `hooks.report`'u yalniz `erpnext/kapi.py` cagirir (`tests/test_kapi_denetimi.py` denetler).
 - **Bugun OLMAYAN:** `MES_WEB_KIP=sim` durum dosyasini, Excel'i, MQTT kokunu ve portu DEGISTIRMEZ. Yalniz bu degiskenle acilan
   surec gercek `logs/`'a ve `sau/iot/...` konularina baglanir. SIM icin bu ayarlari tek tek vermeden SIM acma.
-- **Plan (B4.4, SIM baslaticisi):** port 8090, MQTT koku `sim/...`, Excel ve durum dosyasi `logs/sim/`; GERCEK surec `sim/...`'e
-  abone olmaz; SIM araclari `sau/iot/...`'e yayin yapmaz. Sahte araclar (`tools/fake_*.py`) SIM araci degil, Demo gelistirme
-  aracidir: varsayilan kok `sau/iot/...`, yalniz 127.0.0.1:18883 (Demo brokeri); SIM icin `--kok sim/...`.
+- **Plan (B4.4, SIM baslaticisi):** port 8090, MQTT koku `sau/iot/sim/...` (broker `broker.emqx.io`), Excel ve durum dosyasi `logs/sim/`; GERCEK surec
+  `sau/iot/sim/...`'e abone olmaz; SIM araclari yalniz `sau/iot/sim/...`'e yayin yapar, gercek koklere yapmaz. Sahte araclar (`tools/fake_*.py`) SIM araci degil, Demo gelistirme
+  aracidir: varsayilan kok `sau/iot/...`, 127.0.0.1:18883 (Demo brokeri); SIM kabulunde yalniz `--host broker.emqx.io --port 1883 --kok sau/iot/sim/...` ile.
 
 ## Istasyon eklemek
 Yeni istasyon = `mes_web/stations/table.py` `STATIONS`'a bir satir; yeni olay = `OLAYLAR`'a bir satir (numara 40 ve

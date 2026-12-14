@@ -87,7 +87,7 @@ Tek test dosyası çalıştırmak için: `-m unittest discover -s tests -p test_
 
 ### Yerel broker ve sahte cihazlar
 
-Demo kipi MQTT brokerını `127.0.0.1:18883`'te bekler ama kendisi açmaz. Broker yoksa ekranda `Broker Offline` görünür; bu normaldir.
+Demo kipi MQTT brokerını `127.0.0.1:18883`'te bekler ama kendisi açmaz. Broker yoksa ekranda `Broker Offline` görünür; bu normaldir. Bu yerel broker yalnız masa denemesi içindir; son ürünün parçası değildir, hat her zaman `broker.emqx.io` ile çalışır.
 
 - Windows: Mosquitto'yu mosquitto.org'dan kur. PowerShell'de tırnaklı exe yolu `&` ile çağrılır. Ayrı pencerede `& "C:\Program Files\mosquitto\mosquitto.exe" -p 18883`.
 - macOS: `brew install mosquitto`, ayrı pencerede `$(brew --prefix)/sbin/mosquitto -p 18883`. `mosquitto_sub` ve `mosquitto_pub` Homebrew ile PATH'e girer.
@@ -175,12 +175,12 @@ Her denemede yeni `orderId` kullanın (`-02`, `-03`...): bitmiş emir aynı kiml
    `<liste>` yerine kartın "Dokun" satırı yazılır.
 7. **GERÇEK ve SİM ayrı süreçtir, birbirine hiç karışmaz.**
    - Gerçek kipler (boş, `demo`, `izle`, `fiziksel`) 8080'de, SİM kipi 8090'da açılır. İkisi aynı anda çalışabilir (`AGENTS.md` bunu yazıyor).
-   - SİM yalnız başlatıcının `sim` kipiyle (B4.4) açılır. MQTT kökü `sim/...`; Excel'i ve durum dosyası `logs/sim/` altındadır.
+   - SİM yalnız başlatıcının `sim` kipiyle (B4.4) açılır. MQTT kökü `sau/iot/sim/...` (broker `broker.emqx.io`, hat konularından ayrı); Excel'i ve durum dosyası `logs/sim/` altındadır.
    - SİM ERPNext'e yazmaz ve ERPNext'i yoklamaz (`MES_WEB_KIP=sim`; `erpnext/kapi.py` ve `runtime` bunu zaten yapıyor).
-   - GERÇEK süreç `sim/...`'e abone olmaz. SİM araçları (`sim_oynat`, `sim_hat`) `sau/iot/...`'e yayın yapamaz: kod reddeder, test eder.
+   - GERÇEK süreç `sau/iot/sim/...`'e abone olmaz. SİM araçları (`sim_oynat`, `sim_hat`) yalnız `sau/iot/sim/...`'e yayın yapabilir; gerçek köklere (`sau/iot/mega/...`, `sau/iot/giyotin/...`) yapamaz: kod reddeder, test eder.
    - Bir dosyayı iki kip birden yazmaz. Geçmiş kayıt yalnız **kopyadan** okunur.
    - Dikkat: `MES_WEB_KIP=sim` tek başına yalnız ERPNext'i ayırır. Yolları ve kökleri ayırmaz. SİM'i başlatıcısız açmayın.
-   - `tools/fake_mega.py` ve `tools/fake_giyotin.py` SİM aracı değil, Demo geliştirme aracıdır (varsayılan kök `sau/iot/...`, yalnız 127.0.0.1:18883).
+   - `tools/fake_mega.py` ve `tools/fake_giyotin.py` SİM aracı değil, Demo geliştirme aracıdır (varsayılan kök `sau/iot/...`, yalnız 127.0.0.1:18883). Yalnız SİM kabulünde `--host broker.emqx.io --port 1883 --kok sau/iot/sim/...` ile de çalışırlar; gerçek köklerde `broker.emqx.io` reddedilir (araç, test eder).
 8. **Hatların dili dokunulmazdır.** Konveyör: MQTT konuları, Mega komutları, `CPP/` değişmez (B1.2-B1.3 testleri dondurur). Giyotin yalnız `sau/iot/giyotin/` altında konuşur; konveyör kökünü okumaz, yazmaz.
 9. **Tek başlatıcı.** MES her zaman `Baslaticilar/MES Web.cmd` (Windows) ya da `Baslaticilar/MES Web.command` (macOS) ile açılır. `python -m mes_web`'i elle, arka planda ya da başka portta açmayın. Yeni kip gerekiyorsa bu iki dosyaya (ve `Baslaticilar/ps1/Start-MesKip.ps1`'e) eklenir; yeni başlatıcı dosyası açılmaz.
    - Kiplerin bugünkü davranışı (`Start-MesKip.ps1`):
@@ -649,8 +649,8 @@ Kim: Zehra · MASA · Ön koşul: B4.2; kesim kabulü (a) için B5.4a (izin: B5.
 Kim: Zehra · MASA · Ön koşul: B4.3 · ~4 sa
 - Yap: `MES Web.cmd sim` / `MES Web.command sim`. Üç başlatıcı dosyası birlikte değişir. (`AGENTS.md` 8090'ı SİM için zaten ayırdı.) `sim` kipi şu ortamla açar:
   - `MES_WEB_KIP=sim`, `MES_WEB_PORT=8090`, `MES_WEB_HOST=127.0.0.1`
-  - `MES_WEB_TOPIC_ROOT=sim/mega/konveyor`, `MES_WEB_GIYOTIN_KOK=sim/giyotin`, `MES_WEB_GIYOTIN_IZIN=acik`
-  - `MES_WEB_MQTT_HOST=127.0.0.1`, `MES_WEB_MQTT_PORT=18883`, `MES_WEB_COMMAND_MODE=read_only`, `MES_WEB_PUBLISH_ENABLED=false`
+  - `MES_WEB_TOPIC_ROOT=sau/iot/sim/mega/konveyor`, `MES_WEB_GIYOTIN_KOK=sau/iot/sim/giyotin`, `MES_WEB_GIYOTIN_IZIN=acik`
+  - `MES_WEB_MQTT_HOST=broker.emqx.io`, `MES_WEB_MQTT_PORT=1883`, `MES_WEB_COMMAND_MODE=read_only`, `MES_WEB_PUBLISH_ENABLED=false`
   - `MES_WEB_OEE_RUNTIME_STATE_PATH=logs/sim/oee_runtime_state.json`, `MES_WEB_EXCEL_WORKBOOK_PATH=logs/sim/MES_SIM.xlsx`
   - FERP çıktıları: `MES_WEB_FERP_EXPORT_PENDING_DIR=logs/sim/ferp_exports/pending` **ve** `MES_WEB_FERP_EXPORT_EXAMPLES_DIR=logs/sim/ferp_exports/examples/ferp_xls_seeded`. İkincisi emir onayında yazılır (`app.py` `write_seeded_ferp_examples`). Demo bloğu aynı deseni `logs/demo/...` için zaten uyguluyor; SİM ona bakarak yazılır. Başlatıcı `logs/sim/ferp_exports/pending` klasörünü açar.
   - Salt okunan yollar aynı kalabilir: `MES_WEB_FERP_IMPORT_DIR` / `MES_WEB_WORK_ORDERS_DIR` (`mes_web/ferp_import`), şablon Excel. ERPNext outbox'ı durum dosyasının klasöründen türer (`logs/sim/erpnext_outbox`; SİM zaten yazmaz).
@@ -658,25 +658,25 @@ Kim: Zehra · MASA · Ön koşul: B4.3 · ~4 sa
 - Dokun: `Baslaticilar/MES Web.cmd`, `Baslaticilar/ps1/Start-MesKip.ps1`, `Baslaticilar/MES Web.command`, yeni `tests/test_sim_ayrim.py`.
 - Dokunma: `config.py`, yeni başlatıcı dosyası açma.
 - Bitti:
-  - Test (başlatıcı metinlerini okur, iki işletim sistemi için): `sim` bloğunda port 8090, kökler `sim/`, **yazılabilir bütün yollar** (durum, Excel, FERP pending, FERP examples) `logs/sim/` altında, ERPNext kaynağı `file`; hiçbir yazılabilir yol ve kök Demo ya da gerçekle aynı değil.
+  - Test (başlatıcı metinlerini okur, iki işletim sistemi için): `sim` bloğunda port 8090, kökler `sau/iot/sim/`, **yazılabilir bütün yollar** (durum, Excel, FERP pending, FERP examples) `logs/sim/` altında, ERPNext kaynağı `file`; hiçbir yazılabilir yol ve kök Demo ya da gerçekle aynı değil.
   - Elle: `demo` (8080) ve `sim` (8090) aynı anda açık; `/ikiz` 8080'de GERÇEK, 8090'da SİM.
-  - **Onaylı emirle ayrım kabulü:** onay ucu emir `pending_approval` değilse 400 `ACTIVE_WORK_ORDER_NOT_PENDING_APPROVAL` döner (`app.py` kiosk `accept-active`). Bu yüzden: SİM'e bölüm 2'deki uçla (port 8090) 1 kutuluk emir ekle (ör. kırmızı), SİM kiosk'undan vardiya aç ve emri başlat; `fake_mega --kok sim/mega/konveyor --renkler KIRMIZI` ile emri tamamlayan tek kutu → emir `pending_approval` → SİM kiosk'undan **onayla** (FERP çıktısı ancak onayda yazılır).
+  - **Onaylı emirle ayrım kabulü:** onay ucu emir `pending_approval` değilse 400 `ACTIVE_WORK_ORDER_NOT_PENDING_APPROVAL` döner (`app.py` kiosk `accept-active`). Bu yüzden: SİM'e bölüm 2'deki uçla (port 8090) 1 kutuluk emir ekle (ör. kırmızı), SİM kiosk'undan vardiya aç ve emri başlat; `fake_mega --host broker.emqx.io --port 1883 --kok sau/iot/sim/mega/konveyor --renkler KIRMIZI` ile emri tamamlayan tek kutu → emir `pending_approval` → SİM kiosk'undan **onayla** (FERP çıktısı ancak onayda yazılır).
   - Karşılaştırma: SİM'den önce ve sonra `logs/demo/` ve gerçek `logs/` altındaki durum dosyası, Excel ve `ferp_exports/` klasörlerinin **dosya listesi ve içerik özeti** (Windows `Get-FileHash`, macOS `shasum -a 256`) aynı. Yeni FERP dosyaları yalnız `logs/sim/ferp_exports/` altında.
   - `check_launchers` → `MISSING = 0`. İki işletim sisteminde denendi.
-- AI'ye ekle: "Gerçek `logs/` dosyalarına yazan hiçbir yol önerme. Broker `broker.emqx.io` olmasın. Yeni başlatıcı dosyası açma."
+- AI'ye ekle: "Gerçek `logs/` dosyalarına yazan hiçbir yol önerme. Broker yalnız `broker.emqx.io:1883`, konu kökü yalnız `sau/iot/sim/...` olsun; gerçek `sau/iot/mega/...` ve `sau/iot/giyotin/...` köklerine dokunma. Yeni başlatıcı dosyası açma."
 - Zorluk 2.
 
 **B4.5 `tools/sim_oynat.py`: geçmiş Excel'i SİM'e oynat**
 Kim: Zehra · MASA · Ön koşul: B4.4 · ~6 sa
 - Yap:
   - K12 kodda yanıtlandı: `99_Raw_Logs` her konveyör MQTT satırını **taşımaz**. Yalnız Mega `logs` satırları (`source_code=mega`, `source_topic` sabit `sau/iot/mega/konveyor/logs`; `excel_runtime.py` `consume_mega_log`) ile tablet ve sistem OEE satırları yazılır. `status`, `heartbeat`, `bridge` konuları Excel'e hiç yazılmaz (`mqtt_runtime.py` `_on_message`). Oynatılabilir olan Mega `logs` satırlarıdır.
-  - Excel **kopyasını** okur. `source_code=mega` satırların `raw_payload`'ını `sim/mega/konveyor/logs`'a basar (`sau/iot/` → `sim/`). Konu izin listesi `logs` (ve kodun ürettiği `heartbeat`: SİM panelinin "bağlı" görmesi için 5 sn'de bir `online`; sayılmaz). `cmd` ve `time_sync` engellenir. Hız çarpanı var; `--kuru` yalnız listeler. Yalnız `127.0.0.1:18883`.
-  - Hedef `sau/iot/...` olamaz: kod reddeder, test eder.
+  - Excel **kopyasını** okur. `source_code=mega` satırların `raw_payload`'ını `sau/iot/sim/mega/konveyor/logs`'a basar (`sau/iot/` → `sau/iot/sim/`). Konu izin listesi `logs` (ve kodun ürettiği `heartbeat`: SİM panelinin "bağlı" görmesi için 5 sn'de bir `online`; sayılmaz). `cmd` ve `time_sync` engellenir. Hız çarpanı var; `--kuru` yalnız listeler. Yalnız `broker.emqx.io` ve yalnız `sau/iot/sim/...` konuları.
+  - Yayın hedefi yalnız `sau/iot/sim/...` olabilir; gerçek köklere (`sau/iot/mega/...`, `sau/iot/giyotin/...`) yayın kod tarafından reddedilir, test eder.
   - **Tam akış için hazırlık:** oynatmadan önce SİM MES'te (8090) vardiya açılır ve bir başlangıç emri başlatılır; yoksa ENQ'lar sayılır ama hiçbir emre yazılmaz. `sim_oynat --hazirla` bunu SİM'in mevcut uçlarıyla yapar (kiosk vardiya aç, iş emri başlat; adres yalnız `127.0.0.1:8090`) ya da kişi SİM kiosk'undan elle yapar.
-  - İkinci yarı (kesilebilir): tablet ve giyotin olayları MQTT ham kaydında yok, `1_Olay_Logu`'nda. Başla / İşi bitir / bantlama adımları SİM MES'in (`127.0.0.1:8090`) uçlarına POST edilir; 42/43/40 satırları `sim/giyotin/evt`'e `BTN|n`, `DOWN|n`, `UP|n` olarak, `status` ve `heartbeat` ile birlikte basılır.
+  - İkinci yarı (kesilebilir): tablet ve giyotin olayları MQTT ham kaydında yok, `1_Olay_Logu`'nda. Başla / İşi bitir / bantlama adımları SİM MES'in (`127.0.0.1:8090`) uçlarına POST edilir; 42/43/40 satırları `sau/iot/sim/giyotin/evt`'e `BTN|n`, `DOWN|n`, `UP|n` olarak, `status` ve `heartbeat` ile birlikte basılır.
 - Dokun: yeni `tools/sim_oynat.py`, yeni `tests/test_sim_oynat.py`, yeni `tests/sim_ornek/` (kilitli `tests/fixtures/` değil).
 - Bitti: bir günün kopyası SİM'e oynatıldı; SİM Excel'inin `99_Raw_Logs`'unda `source_code=mega` satır sayısı kaynaktaki `source_code=mega` satır sayısına eşit (±%2). Başlangıç emri hazırlandıysa emrin `completedQty`'si arttı. Gerçek ve Demo dosyaları değişmedi. İkizde SİM rozetiyle akış görünüyor.
-- AI'ye ekle: "Hedef `sau/iot/...` olamaz; kod bunu reddetsin ve test etsin. Excel'in aslını açma."
+- AI'ye ekle: "Yayın hedefi yalnız `sau/iot/sim/...` olabilir; gerçek köklere (`sau/iot/mega/...`, `sau/iot/giyotin/...`) yayını kod reddetsin ve test etsin. Excel'in aslını açma."
 - Zorluk 4. Gerekçe: iki kaynak (MQTT + HTTP), zamanlama, kayıp satır.
 
 ---
@@ -690,7 +690,7 @@ Giyotin özünde tuşla inip kalkan basit yapıdır (Ertunga kararı, 2026-12-11
 - **Ayar:** üst açı, alt açı ve hız MES'in mevcut "elle komut" kutusundan yazılır ve EEPROM'a kaydedilir (B5.4c). Yeni arayüz eklenmez. Varsayılanlar bugünkü değerler: üst 150, alt 0, hız 250 derece/sn.
 - İki elle basma kalır (B5.1'de iki buton bulunursa).
 - Protokolün tamamı Ek B'de; `fake_giyotin` (B1.8 eki) aynı yükleri konuşur, zamanlamayı taklit etmez (bölüm 2).
-- **Kabul edilen riskler** (Ertunga kararı, 2026-12-11; oyuncak ölçekli hat): herkese açık broker (`broker.emqx.io`). ESP32'nin gücü giderse Nano izninin açık kalması artık risk değil: `HB` ile kapatıldı (2026-12-13, B5.2/B5.3). Bölüm 9'daki tabloda kalırlar. Yerel broker (O3) B5.5'in ön koşulu değildir. B5.5 (i) `HB` koşularını ölçer.
+- **Kabul edilen riskler** (Ertunga kararı, 2026-12-11; oyuncak ölçekli hat): herkese açık broker (`broker.emqx.io`). ESP32'nin gücü giderse Nano izninin açık kalması artık risk değil: `HB` ile kapatıldı (2026-12-13, B5.2/B5.3). Bölüm 9'daki tabloda kalırlar. Yerel broker son ürünün parçası değildir; hat her zaman `broker.emqx.io` ile çalışır (Ertunga kararı, 2026-12-14). B5.5 (i) `HB` koşularını ölçer.
 
 **B5.2 Nano izin + ayar yazılımı**
 Kim: Zehra · MASA · Ön koşul: B5.1 (B1.8 eki hazır) · ~6 sa
@@ -783,7 +783,7 @@ Kim: Zehra · MASA · Ön koşul: B5.4b (yayın yetkisi ve `giyotin.py` istemcis
 - Zorluk 2.
 
 **B5.5 Yükle, bıçaksız kesim, izin ve ayar kabul testi** (HAT, H3)
-Kim: Zehra + Ertunga · HAT · Ön koşul: B5.2, B5.3, B5.4b, B5.4c. Giyotine donanım eklenmez (O5 yok); yerel broker (O3) ön koşul değildir · ~2,5 sa (+0,5 sa (i) kablo koşuları, H3 içinde)
+Kim: Zehra + Ertunga · HAT · Ön koşul: B5.2, B5.3, B5.4b, B5.4c. Giyotine donanım eklenmez (O5 yok) · ~2,5 sa (+0,5 sa (i) kablo koşuları, H3 içinde)
 - Yap: önce mevcut yazılımların yedeği (Nano: `avrdude` okuma; ESP32: `esptool read_flash`). Sonra iki kartı yükle. Hat bilgisayarında `atolye-mes-v2` ile `fiziksel` kip. Bıçaksız:
   - (a) İzin yokken butona bas → hareket 0.
   - (b) Başla → 20 kesim → Excel'de 20 × (42, 43, 40).
@@ -839,7 +839,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. a
 
 **B6.4 Belgeler ve sözlü hakimiyet**
 Kim: Zeynep (Zehra ~1 sa) · MASA · Ön koşul: B6.3 · ~5 sa (+1)
-- Yap: güvenlik (O3-O4, izin kuralı, ESP32 bekçisi, Nano `HB` denetimi), regresyon (B1.7 / B6.2 karşılaştırması), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
+- Yap: güvenlik (O4, izin kuralı, ESP32 bekçisi, Nano `HB` denetimi), regresyon (B1.7 / B6.2 karşılaştırması), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
 - Bitti: Ertunga bölüm 10'daki sorulardan sorar, her öğrenci kodu açmadan cevaplar.
 - AI'ye ekle: "Her iddianın yanına dosya veya ekran görüntüsü koy. Belge uydurma."
 - Zorluk 2.
@@ -864,7 +864,7 @@ Kim: Zeynep (Zehra ~1 sa) · MASA · Ön koşul: B6.3 · ~5 sa (+1)
 - Bitti: `git show --stat` → yalnız bu üç yol. Zorluk 1.
 
 **B4.6 `tools/sim_hat.py`: AnyLogic → hat dili** · Kim: Zehra (ilk oturum Atölye yanında) · MASA · Ön koşul: B4.1 · ~8 sa
-- Yap: AnyLogic'in `live-state.json` karelerini gerçek hat cümlelerine çevirir: Mega `MEGA|AUTO|QUEUE=ENQ|ITEM_ID=...` vb. (yalnız B1.2 sözleşme testindeki örneklerden), giyotin `BTN|n`, `DOWN|n`, `UP|n`, `STATE|...`. B4.5'in yayıncısıyla `sim/...`'e basar. `sim/giyotin/cmd` iznine uyar.
+- Yap: AnyLogic'in `live-state.json` karelerini gerçek hat cümlelerine çevirir: Mega `MEGA|AUTO|QUEUE=ENQ|ITEM_ID=...` vb. (yalnız B1.2 sözleşme testindeki örneklerden), giyotin `BTN|n`, `DOWN|n`, `UP|n`, `STATE|...`. B4.5'in yayıncısıyla `sau/iot/sim/...`'e basar. `sau/iot/sim/giyotin/cmd` iznine uyar.
 - Bitti: AnyLogic yokken örnek kare dosyasıyla SİM MES'te 1 iş emri uçtan uca biter. Test yeşil.
 - AI'ye ekle: "Konveyör cümlelerini uydurma." Zorluk 5.
 
@@ -881,9 +881,9 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 
 | Gün | Hafta | Adımlar | Önce hazır olmalı |
 |---|---|---|---|
-| H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma, O3 yerel Mosquitto (Atölye, geri dönüş yedeğiyle) | B1.6 iki makinede |
+| H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma | B1.6 iki makinede |
 | H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse elle izni **yalnız Ertunga** gönderir (bölüm 2'deki kuralın tek istisnası): `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
-| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti (O3 yerel broker şart değil) |
+| H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti |
 | H4 | 2 | Normal akış: B6.2 son konveyör regresyonu, sonra B6.3 uçtan uca demo (Ertunga'nın bilgisayarında). Bölüm 8/7 kararıyla: önce B6.3'ün masa parçası (`demo erp`), sonra B6.2 H4 koşusu hatta (giyotin kapalı) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
 
 - Hat gününden önceki masa günü, o günün "Önce hazır olmalı" sütunu kontrol edilir.
@@ -923,7 +923,7 @@ Kapananlar: K2 (paketleme `item_id` tutmuyor), K7 (main'de otomatik renk hurdas�
 6. B3.7 ayrı yapılmaz; tekrar gönderim ölçütü B3.8'de normal `MES-ATL` emriyle denenir (−3 sa).
 7. **Son çare (yalnız Ertunga kararıyla):** giyotin fiziksel kabulü (B5.5) ya da hat provası (B5.6) yetişmezse demo ikiye ayrılır: önce masada `demo erp` kipinde tam zincir (`fake_giyotin`, `fake_mega`, Atölye ERPNext'ine tek Stock Entry), MES kapatılır, sonra hatta `fiziksel` kipte B6.2 H4 koşusu (giyotin kapalı). Ayrıntı B6.3. B5.2-B5.4c yine teslim edilir.
 
-**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, ORTAK O3-O4.
+**Kesilmez:** B1.6, B1.7, B2.1, B2.2, B2.3, B2.5, B2.7, B2.8, B3.1-B3.6, B3.8, B4.2-B4.4 (B4.3 (c) paketleme gösterimi hariç), B4.5 (konveyör yarısı), B5.1-B5.6 (B5.4a, B5.4b, B5.4c dahil), B6.1-B6.4, O4.
 
 ---
 
@@ -953,7 +953,7 @@ Bunlar bilerek bırakıldı. Düzeltmeye kalkmayın; yapay zeka önerirse redded
 | Yönlendirici `config` almıyor | `build_station_router` yalnız manager, sink, saat ve statik klasör alır | `stations/` içinde `AppConfig.from_env()` okunur; başlatıcı ortamı verir |
 | Giyotin olayları QoS 0 (K11) | Kayıp `UP`, `status` içindeki `n` atlamasıyla sayılır. Kayıp `BTN`/`DOWN` satırı geri gelmez | B5.4a testi |
 | Excel'de `source_code` | Tablet ve giyotin satırları `tablet` görünür; ayrım `notes`'taki `kaynak=` ile. SİM Excel'inde `source_topic` metni `sau/iot/...` görünür (K13) | Kozmetik, belgelenir |
-| Herkese açık broker | Hat bugün `broker.emqx.io` kullanıyor; oraya `IZIN|1` yazan herkes izni açabilir | Risk kabul edildi (Ertunga, 2026-12-11; oyuncak ölçekli hat). MES kural yanlışken 2 sn'de bir `IZIN|0` basar (B5.4b). O3 (yerel, parolalı Mosquitto) H1'de planlı ama B5.5'in ön koşulu değil. Fiziksel buton, kapak, acil durdurma ayrıca var |
+| Herkese açık broker | Hat bugün `broker.emqx.io` kullanıyor; oraya `IZIN|1` yazan herkes izni açabilir | Risk kabul edildi (Ertunga, 2026-12-11; oyuncak ölçekli hat). MES kural yanlışken 2 sn'de bir `IZIN|0` basar (B5.4b). Ek önlem yok; yerel broker son ürünün parçası değildir. Fiziksel koruma: iki elle basma |
 
 ---
 
@@ -966,7 +966,7 @@ Kodu açmadan cevaplanır. Cevap verilemezse durak bitmiş sayılmaz.
 | 1 Ortam | (1) Testler neden gerçek `logs/`'a yazmıyor; bunu hangi satır sağlıyor? (2) `kilit_denetimi` 1 çıkarsa ne yaparsın? (3) PR'ın birleşmesi için GitHub'da hangi koşullar gerekiyor? |
 | 2 İstasyon | (1) Bir giyotin `UP`'u Excel satırına kadar hangi dosya ve fonksiyonlardan geçer? (2) Aynı `UP` iki kez gelirse neden iki kez sayılmaz? (3) Kutu kimliği nerede doğar, konveyörün `item_id`'sine nasıl bağlanır, yanlış bağ ne zaman olur? |
 | 3 ERPNext | (1) Sizin ERPNext'iniz Super MES'inkinden nasıl ayrılıyor; demo günü neden biri durdurulur? (2) Aynı Stock Entry'nin iki kez yazılmasını ne engeller? (3) ERPNext kapalıyken MES ne yapar, kuyruk neden kaybolmaz? |
-| 4 İkiz ve SİM | (1) GERÇEK ile SİM'i hangi ayarlar ayırır? (2) Rozet neden tahmin edilmez? (3) `sim_oynat` neden `sau/iot/...`'e yayın yapamaz ve bunu hangi test kanıtlar? |
+| 4 İkiz ve SİM | (1) GERÇEK ile SİM'i hangi ayarlar ayırır? (2) Rozet neden tahmin edilmez? (3) `sim_oynat` neden gerçek köklere (`sau/iot/mega/...`, `sau/iot/giyotin/...`) yayın yapamaz, yalnız `sau/iot/sim/...`'e yapabilir ve bunu hangi test kanıtlar? |
 | 5 Giyotin | (1) İzin hangi koşulların hepsi doğruysa açılır, kim kapatır? (2) Wi-Fi koparsa, MES kapanırsa kaç saniyede ne olur? (3) Ayar komutu neden servoyu oynatmaz ve EEPROM'a ne zaman yazılır? |
 | 6 Kabul | (1) Demo günü bir şey bozulursa ne yaparsınız? (2) Yeni bir istasyon eklemek için hangi dosyada ne değişir? (3) Tam modele (Job Card) geçmek için ne eklenir, ne değişmez? |
 
@@ -1163,7 +1163,7 @@ Her `POST` gövdesinde `request_id` zorunludur (yoksa 400 `REQUEST_ID_GEREKLI`).
 
 | Değişken | Varsayılan | Kim verir |
 |---|---|---|
-| `MES_WEB_GIYOTIN_KOK` | `sau/iot/giyotin` | `sim` kipi `sim/giyotin` (B4.4) |
+| `MES_WEB_GIYOTIN_KOK` | `sau/iot/giyotin` | `sim` kipi `sau/iot/sim/giyotin` (B4.4) |
 | `MES_WEB_GIYOTIN_IZIN` | `kapali` | `demo`, `sim`, `fiziksel` → `acik`; `izle` vermez (B5.4b). Giyotine gönderim yetkisidir (konveyörün `PUBLISH_ENABLED`'ından ayrı); `kapali` iken `cmd`'ye hiçbir şey gitmez. Elle komut ucunu da açar (B5.4c) |
 | `MES_WEB_WORK_ORDER_SOURCE` | `file` | ikinci argüman `erp` → `erpnext` (B3.5) |
 

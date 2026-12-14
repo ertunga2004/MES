@@ -53,7 +53,7 @@ Etiketler:
 | | GERÇEK kip | SİM kip |
 |---|---|---|
 | Hat | fiziksel | AnyLogic veya geçmiş kayıt oynatma |
-| MQTT kökü | `sau/iot/...` (bugünkü) | ayrı kök, ör. `sim/...` |
+| MQTT kökü | `sau/iot/...` (bugünkü) | ayrı kök, ör. `sau/iot/sim/...` |
 | Excel ve durum dosyası | gerçek | ayrı dosyalar |
 | ERPNext'e yazar mı | evet | hayır |
 | Babylon rozeti | GERÇEK | SİM |

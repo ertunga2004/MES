@@ -79,7 +79,7 @@ Kaynak tablo: Atolye'nin `plan-haberlesme-fiziksel.md` 1.2; satirlar bu belge ic
 ## 5. Gelecek ad alanlari (plan, kodda yok)
 
 - Yeni istasyonlar kendi kokunu kullanir, ornek `sau/iot/giyotin/` (`cmd`, `evt`, `status`, `heartbeat`). Konveyor kokune yazmaz, ondan okumaz.
-- SIM kip ayri surec, kok `sim/...`. Gercek surec `sim/...`'e abone olmaz; SIM araclari `sau/iot/...`'e yayin yapmaz ([../AGENTS.md](../AGENTS.md), [KARARLAR.md](KARARLAR.md) K20).
+- SIM kip ayri surec, kok `sau/iot/sim/...` (broker `broker.emqx.io`). Gercek surec `sau/iot/sim/...`'e abone olmaz; SIM araclari yalniz `sau/iot/sim/...`'e yayin yapar, gercek koklere yapmaz ([../AGENTS.md](../AGENTS.md), [KARARLAR.md](KARARLAR.md) K20).
 
 ## 6. Dokunulmaz sozlesme (D1-D11, ozet)
 

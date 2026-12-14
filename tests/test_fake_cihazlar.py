@@ -61,6 +61,21 @@ class FakeMegaTests(unittest.TestCase):
         self.assertEqual(len(cikti.getvalue().splitlines()), 3)
         self.assertTrue(cikti.getvalue().startswith("sim/mega/konveyor/logs MEGA|AUTO|QUEUE=ENQ"))
 
+    def test_emqx_only_with_sim_root(self) -> None:
+        cikti = io.StringIO()
+        with contextlib.redirect_stdout(cikti):
+            self.assertEqual(fake_mega.main(
+                ["--renkler", "SARI", "--kuru", "--host", "broker.emqx.io", "--kok", "sau/iot/sim/mega/konveyor"]), 0)
+        for kok in ("sau/iot/mega/konveyor", "sau/iot/giyotin", "sim/mega/konveyor", "sau/iot/simx/mega"):
+            with self.assertRaises(SystemExit):
+                fake_mega.hedef_denetle("broker.emqx.io", kok)
+            with self.assertRaises(SystemExit):
+                fake_giyotin.hedef_denetle("broker.emqx.io", kok)
+        with self.assertRaises(SystemExit):
+            fake_mega.hedef_denetle("test.mosquitto.org", "sau/iot/sim/mega/konveyor")
+        self.assertEqual(fake_giyotin.hedef_denetle("broker.emqx.io", "sau/iot/sim/giyotin"), "broker.emqx.io")
+        self.assertEqual(fake_giyotin.hedef_denetle("127.0.0.1", "sau/iot/giyotin"), "127.0.0.1")
+
 
 class FakeGiyotinTests(unittest.TestCase):
     def setUp(self) -> None:

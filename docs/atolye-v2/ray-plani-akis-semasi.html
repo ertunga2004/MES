@@ -178,7 +178,7 @@
   </div>
   <div class="node">
     <h3>SİM kipi</h3>
-    <span class="tech">port 8090 · MQTT kökü sim/... · logs/sim/ · MES_WEB_KIP=sim</span>
+    <span class="tech">port 8090 · MQTT kökü sau/iot/sim/... (broker.emqx.io) · logs/sim/ · MES_WEB_KIP=sim</span>
     <p>Geçmiş günü yeniden oynatır. Gerçek Excel'e, gerçek emre ve ERPNext'e hiçbir şey yazmaz.</p>
     <div class="who"><span class="chip c-zehra">B4.4, B4.5</span></div>
   </div>
@@ -190,7 +190,7 @@
   </div>
   <div class="node">
     <h3>Sahte cihazlar (masa)</h3>
-    <span class="tech">tools/fake_giyotin.py · tools/fake_mega.py · yerel broker 127.0.0.1:18883</span>
+    <span class="tech">tools/fake_giyotin.py · tools/fake_mega.py · yerel broker 127.0.0.1:18883 (SİM kabulünde broker.emqx.io, yalnız sau/iot/sim/ kökü)</span>
     <p>Gerçek cihazların mesaj biçimini basar (<code>fake_mega</code> yalnız <code>logs</code>; <code>fake_giyotin</code> zamanlamayı taklit etmez). Masa kabulleri (B1.6, B3.8) bunlarla yapılır; fiziksel kabul hatta.</p>
     <div class="who"><span class="chip c-atolye">hazır</span></div>
   </div>
@@ -209,7 +209,7 @@
   <tr><td><code>demo</code></td><td>yerel 18883</td><td>konveyöre hayır; giyotin izni açık</td><td><code>logs/demo/</code></td><td>evde ve yapay zekayla deneme</td></tr>
   <tr><td><code>izle</code></td><td>gerçek hat</td><td>hayır (istisna: Arıza Bildir stop)</td><td>gerçek <code>logs/</code></td><td>hattı dinlemek</td></tr>
   <tr><td><code>fiziksel</code></td><td>gerçek hat</td><td>evet</td><td>gerçek <code>logs/</code></td><td>yalnız hat başında, Ertunga ile</td></tr>
-  <tr><td><code>sim</code> (B4.4)</td><td>yerel, <code>sim/</code> kökü</td><td>konveyöre hayır; <code>sim/giyotin/cmd</code>'e izin açık</td><td><code>logs/sim/</code>, port 8090</td><td>geçmiş günü oynatma</td></tr>
+  <tr><td><code>sim</code> (B4.4)</td><td><code>broker.emqx.io</code>, <code>sau/iot/sim/</code> kökü</td><td>konveyöre hayır (istisna: Arıza Bildir SİM konusuna <code>stop</code>); <code>sau/iot/sim/giyotin/cmd</code>'e izin açık</td><td><code>logs/sim/</code>, port 8090</td><td>geçmiş günü oynatma</td></tr>
   <tr><td><code>... erp</code> (B3.5)</td><td>kipe göre</td><td>kipe göre</td><td>kipe göre</td><td>iş emri ERPNext'ten (8081); <code>sim erp</code> reddedilir</td></tr>
 </table>
 
@@ -277,7 +277,7 @@
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B1.7'de ortak</p></div>
     <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
-      <div class="task"><div><span class="t">O4 acil durdurma, O3 yerel Mosquitto</span></div><div class="d">Hat hazırlığı; yerel broker B5.5'in ön koşulu değil.</div></div>
+      <div class="task"><div><span class="t">O4 acil durdurma</span></div><div class="d">Hat hazırlığı. Hat her zaman <code>broker.emqx.io</code> ile çalışır; yerel broker yalnız masa denemesi içindir.</div></div>
     </div>
   </div>
 </div>

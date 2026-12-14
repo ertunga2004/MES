@@ -11,7 +11,7 @@ Ayar komutlari (giyotin-erpnext-tasarim.md 2.2; yanitlar `<kok>/log`'a): `UST <0
 Ayar yalniz izin kapaliyken: aksi `ERR|IZIN_ACIK`. Sinir disi ya da |UST-ALT| < 10: `ERR|ARALIK`.
 Bilinmeyen komut: `ERR|KOMUT`. `ARM`/`DISARM` = `IZIN 1`/`IZIN 0`.
 
-Kullanim: python tools/fake_giyotin.py [--kok sim/giyotin] [--port 18883]   (q + Enter: cikis)
+Kullanim: python tools/fake_giyotin.py [--kok sau/iot/sim/giyotin --host broker.emqx.io --port 1883] [--port 18883]   (q + Enter: cikis)
 Port varsayilani 18883: Demo kipinin brokeri.
 """
 from __future__ import annotations
@@ -23,6 +23,17 @@ import time
 from typing import Callable
 
 YEREL_HOSTLAR = {"127.0.0.1", "localhost", "::1"}
+SIM_HOST = "broker.emqx.io"
+SIM_KOK_ONEKI = "sau/iot/sim/"
+
+
+def hedef_denetle(host: str, kok: str) -> str:
+    """Yerel broker her zaman serbest; SIM icin broker.emqx.io yalniz `sau/iot/sim/...` kokuyle."""
+    if host in YEREL_HOSTLAR:
+        return host
+    if host == SIM_HOST and kok.rstrip("/").startswith(SIM_KOK_ONEKI):
+        return host
+    raise SystemExit(f"Reddedildi: {host!r}. Yerel broker (127.0.0.1) kullan; {SIM_HOST} yalniz {SIM_KOK_ONEKI}... koku ile.")
 VARSAYILAN_AYAR = {"ust": 150, "alt": 0, "hiz": 250}
 
 
@@ -111,8 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=18883, help="Demo kipiyle ayni (Start-MesKip.ps1)")
     ap.add_argument("--bekci", type=float, default=5.0, help="izin tazelenmezse kapanma suresi (sn); 0 = kapali")
     args = ap.parse_args(argv)
-    if args.host not in YEREL_HOSTLAR:
-        raise SystemExit(f"Yalniz yerel broker: {args.host!r} reddedildi (127.0.0.1 kullan).")
+    hedef_denetle(args.host, args.kok)
     import paho.mqtt.client as mqtt
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"fake-giyotin-{secrets.token_hex(3)}")

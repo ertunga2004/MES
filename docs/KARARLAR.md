@@ -154,7 +154,7 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 
 ### K20. GERCEK ve SIM ayri surec
 - Tarih: 2026-12-10.
-- Karar (E): Simulasyon (once gecmis Excel kaydini oynatma, sonra AnyLogic) ayri surec, ayri port (8090), ayri MQTT koku (`sim/...`), ayri Excel ve durum dosyasi. SIM ERPNext'e yazmaz.
+- Karar (E): Simulasyon (once gecmis Excel kaydini oynatma, sonra AnyLogic) ayri surec, ayri port (8090), ayri MQTT koku (`sau/iot/sim/...`, broker `broker.emqx.io`), ayri Excel ve durum dosyasi. SIM ERPNext'e yazmaz.
 - Kaynak: `son-urun-atolye-v2.md` bolum 4; [../AGENTS.md](../AGENTS.md). Kodda henuz yok.
 
 ### K21. Konveyor sozlesmesi dokunulmaz

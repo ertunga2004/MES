@@ -7,6 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
+
+from mes_web.erpnext.client import ErpNextClient
 from mes_web.erpnext.errors import ErpResponseError, ErpUnavailable
 from mes_web.erpnext.mapper import WorkOrderMappingError, map_work_order, map_work_orders
 from mes_web.oee_state import OeeRuntimeStateManager, default_runtime_state
@@ -68,6 +71,46 @@ class ErpNextMapperTests(unittest.TestCase):
         manager.import_work_orders(mapped, replace_existing=False)
         self.assertEqual(list(manager.read_state()["workOrders"]["ordersById"]), ["VALID"])
 
+    def test_malformed_bom_response_does_not_block_the_next_order(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            name = request.url.path.rsplit("/", 1)[-1]
+            if request.url.path.startswith("/api/resource/Work Order/"):
+                return httpx.Response(200, json={"data": erp_order(name)})
+            data = {
+                "BOM-MISSING-ITEMS": {},
+                "BOM-INVALID-ITEMS": {"items": [False]},
+                "BOM-GOOD": {"items": bom()},
+            }
+            return httpx.Response(200, json={"data": data[name]})
+
+        summaries = [{"name": name} for name in ("MISSING-ITEMS", "INVALID-ITEMS", "GOOD")]
+        with ErpNextClient(transport=httpx.MockTransport(handler)) as client:
+            with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+                mapped = map_work_orders(
+                    summaries, get_work_order=client.get_work_order, get_bom_items=client.get_bom_items
+                )
+
+        for name, log in zip(("MISSING-ITEMS", "INVALID-ITEMS"), logs.output, strict=True):
+            self.assertIn(name, log)
+            self.assertIn("BOM yanıt biçimi geçersiz", log)
+        manager = self.manager()
+        manager.import_work_orders(mapped, replace_existing=False)
+        self.assertEqual(list(manager.read_state()["workOrders"]["ordersById"]), ["GOOD"])
+
+    def test_invalid_order_names_are_logged_without_their_contents(self) -> None:
+        get_work_order = Mock()
+        summaries = [{"name": {"extra": "log-disinda"}}, {"name": "   "}]
+        with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+            mapped = map_work_orders(
+                summaries, get_work_order=get_work_order, get_bom_items=Mock()
+            )
+        get_work_order.assert_not_called()
+        self.assertEqual(mapped, [])
+        self.assertEqual(len(logs.output), len(summaries))
+        for log in logs.output:
+            self.assertIn("adsız emir", log)
+            self.assertNotIn("log-disinda", log)
+
     def test_bom_requires_exact_items_and_quantities_in_stock_units(self) -> None:
         wrong_qty = [bom()[0], {**bom()[1], "stock_qty": 3}]
         invalid = (wrong_qty, [bom()[0], bom()[0]], bom() + [{"item_code": "OTHER", "qty": 1}])
@@ -93,6 +136,8 @@ class ErpNextMapperTests(unittest.TestCase):
                 raise ErpResponseError("not found", status_code=404)
             if name == "BOM-OFFLINE":
                 raise ErpUnavailable("offline")
+            if name == "BOM-DENIED":
+                raise ErpResponseError("forbidden", status_code=403)
             return bom()
 
         with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
@@ -108,6 +153,11 @@ class ErpNextMapperTests(unittest.TestCase):
             map_work_orders(
                 [{"name": "OFFLINE"}], get_work_order=read_order, get_bom_items=read_bom
             )
+        with self.assertRaises(ErpResponseError) as denied:
+            map_work_orders(
+                [{"name": "DENIED"}], get_work_order=read_order, get_bom_items=read_bom
+            )
+        self.assertEqual(denied.exception.status_code, 403)
 
     def test_k1_two_same_color_releases_count_and_survive_reimport(self) -> None:
         manager = self.manager()

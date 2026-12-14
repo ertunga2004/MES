@@ -94,21 +94,28 @@ def map_work_orders(
     """Listeden emir adını alır ve eşleme için ERPNext'teki tam belgeyi okur."""
     result = []
     for summary in order_summaries:
-        name = summary.get("name") if isinstance(summary, Mapping) else None
+        raw_name = summary.get("name") if isinstance(summary, Mapping) else None
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
+        if not name:
+            _LOG.warning("ERPNext adsız emir atlandı. name alanı eksik.")
+            continue
+
         document = "İş emri"
         try:
-            if not isinstance(name, str) or not name.strip():
-                raise WorkOrderMappingError("name alanı eksik.")
-            mapped = _map_fields(get_work_order(name.strip()))
+            mapped = _map_fields(get_work_order(name))
             document = "BOM"
             _validate_bom(get_bom_items(mapped["erpnext"]["bom_no"]), mapped["productColor"])
         except WorkOrderMappingError as exc:
             _LOG.warning("ERPNext iş emri %r atlandı. %s", name, exc)
             continue
         except ErpResponseError as exc:
-            if exc.status_code != 404:
+            if exc.status_code == 404:
+                reason = "bulunamadı."
+            elif exc.status_code is None:
+                reason = "yanıt biçimi geçersiz."
+            else:
                 raise
-            _LOG.warning("ERPNext iş emri %r atlandı. %s bulunamadı.", name, document)
+            _LOG.warning("ERPNext iş emri %r atlandı. %s %s", name, document, reason)
             continue
         result.append(mapped)
     return result

@@ -21,3 +21,5 @@ pio run -d donanim/konveyor-esp32
 ## Nano ayarı
 
 Nano için [depodaki PlatformIO ayarı](../Giyotin_kontrol/platformio.ini) kullanılır. Eski Atölye kopyasındaki `nanoatmega328new_protocol4` ortamı ve kaynak filtreleri bu ayarda yer almaz. Kart `nanoatmega328new`, yükleme hızı `57600` ve Servo bağımlılığı aynıdır.
+
+[Eski giyotin ESP32 ayarı](giyotin-esp32-eski/platformio.ini) arşiv amaçlıdır. B5.3, [konveyör ESP32 ayarını](konveyor-esp32/platformio.ini) temel alır.

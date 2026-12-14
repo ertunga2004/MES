@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import ortam_izolasyonu  # noqa: F401  T0: mes_web içeri aktarımından önce.
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from mes_web.erpnext.errors import ErpResponseError, ErpUnavailable
+from mes_web.erpnext.mapper import WorkOrderMappingError, map_work_order, map_work_orders
+from mes_web.oee_state import OeeRuntimeStateManager, default_runtime_state
+from test_fake_cihazlar import fake_mega
+
+
+def erp_order(name="MFG-WO-1", color="red", qty=3.0):
+    return {"name": name, "production_item": f"ATL-KUTU-{color.upper()}", "item_name": "Atölye kutusu",
+            "mes_color": color, "qty": qty, "bom_no": f"BOM-{name}", "creation": "2026-12-14 14:10:00.000000"}
+
+
+def bom(color="red"):
+    return [{"item_code": "ATL-KUTU-RENKSIZ", "qty": 1}, {"item_code": f"ATL-BANT-{color.upper()}", "qty": 2}]
+
+
+class ErpNextMapperTests(unittest.TestCase):
+    def manager(self) -> OeeRuntimeStateManager:
+        directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(directory.cleanup)
+        manager = OeeRuntimeStateManager(Path(directory.name) / "oee.json")
+        manager.write_state(default_runtime_state())
+        return manager
+
+    def test_imports_one_box_order_and_preserves_erpnext_identity(self) -> None:
+        source = erp_order()
+        mapped = map_work_order(source, bom())
+        self.assertEqual(mapped["requirements"], [{"renk": "red", "qty": 3}])
+        manager = self.manager()
+        manager.import_work_orders([mapped], replace_existing=False)
+        orders = manager.read_state()["workOrders"]["ordersById"]
+        self.assertEqual(list(orders), ["MFG-WO-1"])
+        imported = orders["MFG-WO-1"]
+        self.assertEqual((imported["productColor"], imported["quantity"], imported["materials"]), ("red", 3, []))
+        self.assertEqual(imported["erpnext"], {k: source[k] for k in ("name", "creation", "bom_no")})
+        self.assertEqual((imported["requirements"][0]["color"], imported["requirements"][0]["quantity"]), ("red", 3))
+
+    def test_bad_bom_and_incomplete_order_do_not_block_valid_orders(self) -> None:
+        source = [erp_order("NO-BOM"), erp_order("WRONG-BOM"), erp_order("VALID", "blue")]
+        source[0].pop("bom_no")
+        records = {"BOM-WRONG-BOM": bom("yellow"), "BOM-VALID": bom("blue")}
+        with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+            mapped = map_work_orders(source, records.__getitem__)
+        self.assertEqual([row["orderId"] for row in mapped], ["VALID"])
+        self.assertIn("NO-BOM", logs.output[0])
+        self.assertIn("bom_no", logs.output[0])
+        self.assertIn("WRONG-BOM", logs.output[1])
+        manager = self.manager()
+        manager.import_work_orders(mapped, replace_existing=False)
+        self.assertEqual(list(manager.read_state()["workOrders"]["ordersById"]), ["VALID"])
+
+    def test_bom_requires_exact_items_and_quantities_in_stock_units(self) -> None:
+        wrong_qty = [bom()[0], {**bom()[1], "stock_qty": 3}]
+        invalid = (wrong_qty, [bom()[0], bom()[0]], bom() + [{"item_code": "OTHER", "qty": 1}])
+        for materials in invalid:
+            with self.subTest(materials=materials), self.assertRaisesRegex(WorkOrderMappingError, "BOM"):
+                map_work_order(erp_order(), materials)
+        stock_qty = [{**row, "qty": "0.5", "stock_qty": row["qty"]} for row in bom()]
+        self.assertEqual(map_work_order(erp_order(), stock_qty)["quantity"], 3)
+
+    def test_invalid_box_quantities_do_not_round_into_valid_orders(self) -> None:
+        for qty in (0, -1, 1.5, True, "NaN", None):
+            with self.subTest(qty=qty), self.assertRaisesRegex(WorkOrderMappingError, "qty"):
+                map_work_order(erp_order(qty=qty), bom())
+
+    def test_missing_bom_is_skipped_but_connection_failure_propagates(self) -> None:
+        def read_bom(name):
+            if name == "BOM-NOT-FOUND":
+                raise ErpResponseError("not found", status_code=404)
+            if name == "BOM-OFFLINE":
+                raise ErpUnavailable("offline")
+            return bom()
+
+        with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+            mapped = map_work_orders([erp_order("NOT-FOUND"), erp_order("GOOD")], read_bom)
+        self.assertEqual([row["orderId"] for row in mapped], ["GOOD"])
+        self.assertIn("BOM bulunamadı", logs.output[0])
+        with self.assertRaises(ErpUnavailable):
+            map_work_orders([erp_order("OFFLINE")], read_bom)
+
+    def test_k1_two_same_color_releases_count_and_survive_reimport(self) -> None:
+        manager = self.manager()
+        mapped = map_work_order(erp_order(), bom())
+        manager.import_work_orders([mapped], replace_existing=False)
+        manager.start_work_order("MFG-WO-1", operator_code="OP-1")
+        for index, line in enumerate(fake_mega.uret(["KIRMIZI", "KIRMIZI"], 500)):
+            if "PICKPLACE_DONE" not in line:
+                manager.apply_mega_log(line, f"2026-12-14T09:00:{index:02d}+03:00")
+        before = manager.read_state()["workOrders"]["ordersById"]["MFG-WO-1"]
+        self.assertEqual((before["completedQty"], before["requirements"][0]["completedQty"]), (2, 2))
+        manager.import_work_orders([mapped], replace_existing=False)
+        after = manager.read_state()["workOrders"]["ordersById"]["MFG-WO-1"]
+        self.assertEqual((after["completedQty"], after["requirements"][0]["completedQty"]), (2, 2))

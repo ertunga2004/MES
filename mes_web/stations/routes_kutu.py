@@ -11,13 +11,36 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Any
 
+from fastapi import APIRouter, HTTPException
+
+from . import bantlama
 from .ortam import RayOrtami
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/api/v2/bantlama")
+    def bantlama_durumu() -> dict[str, Any]:
+        return bantlama.progress(ortam.get_manager().read_state())
+
+    @router.post("/api/v2/bantlama/adim")
+    def bantlama_adimi(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        istek = payload or {}
+        request_id = istek.get("request_id")
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise HTTPException(status_code=400, detail="REQUEST_ID_GEREKLI")
+        adim = istek.get("adim")
+        if type(adim) is not int or not 1 <= adim <= len(bantlama.ADIMLAR):
+            raise HTTPException(status_code=400, detail="ADIM_GECERSIZ")
+        try:
+            sonuc = bantlama.adim_kaydi(ortam.kayit, request_id=request_id, adim=adim)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"ok": True, "event": sonuc["olay"], "duplicate": sonuc["yinelenen"]}
+
     return router
 
 

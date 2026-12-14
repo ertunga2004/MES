@@ -34,5 +34,6 @@ network_backups/
 # Secrets (never commit)
 .env
 .env.*
+!erpnext/.env.example
 *.dpapi
 secrets.h

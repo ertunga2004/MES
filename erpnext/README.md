@@ -63,6 +63,30 @@ curl -fsS http://127.0.0.1:8081/api/method/ping
 
 Ping yanıtında `pong` göründüğünde `http://127.0.0.1:8081` adresinde `Administrator` ve `ATL_ADMIN_PASSWORD` değeriyle oturum açın.
 
+## Atölye örnek verileri
+
+ERPNext çalışırken, MES deposunun kökünden önce şirketi, sonra hat verilerini kurun. Betikler parolayı terminal oturumundaki `ATL_ADMIN_PASSWORD` değişkeninden okur. İki betiği tekrar çalıştırdığınızda mevcut kayıtları tanır. `MES-TEST` açıklamalı emir B3.7 canlı denemesi için ayrılmıştır.
+
+Windows PowerShell:
+
+```powershell
+$env:ATL_ADMIN_PASSWORD = (Get-Credential -UserName Administrator -Message 'Yerel Atölye ERPNext').GetNetworkCredential().Password
+.venv\Scripts\python.exe erpnext/seed/01_kurulum_sihirbazi.py
+if ($LASTEXITCODE -eq 0) { .venv\Scripts\python.exe erpnext/seed/03_seed_atolye_hatti.py }
+Remove-Item Env:\ATL_ADMIN_PASSWORD
+```
+
+macOS (zsh veya Bash):
+
+```sh
+printf 'Yerel Atölye ERPNext parolası: '
+IFS= read -rs ATL_ADMIN_PASSWORD
+printf '\n'
+export ATL_ADMIN_PASSWORD
+.venv/bin/python erpnext/seed/01_kurulum_sihirbazi.py && .venv/bin/python erpnext/seed/03_seed_atolye_hatti.py
+unset ATL_ADMIN_PASSWORD
+```
+
 ## Durdurma
 
 ```sh

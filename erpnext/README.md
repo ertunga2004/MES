@@ -4,7 +4,7 @@ Atölye ERPNext, `atolye-erpnext` adlı ayrı Docker Compose projesinde çalış
 
 ## İlk kurulum
 
-Windows’ta Docker Desktop’ı WSL2 arka ucuyla çalıştırın. macOS’ta işlemcinize uygun Docker Desktop sürümünü kullanın. Bilgisayarda en az 8 GB RAM ve 10 GB boş disk alanı olmalı. Komutları MES reposunun kökünde çalıştırın.
+Windows’ta Docker Desktop’ı WSL2 arka ucuyla çalıştırın. Docker Desktop’ı yeni kurduysanız terminali yeniden açın. macOS’ta işlemcinize uygun Docker Desktop sürümünü kullanın. Bilgisayarda en az 8 GB RAM ve 10 GB boş disk alanı olmalı. Komutları MES reposunun kökünde çalıştırın.
 
 Windows PowerShell:
 
@@ -30,12 +30,13 @@ Docker Desktop çalışırken her iki işletim sisteminde aynı komutları kulla
 
 ```sh
 docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env config --quiet
-docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env up -d
+docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env pull --policy missing
+docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env up -d --pull never
 docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env ps -a
 docker compose ls
 ```
 
-İlk başlatmada imajlar indirilir ve `create-site` yaklaşık beş dakika sürebilir. `ps -a` çıktısında tek seferlik `create-site` işleminin `Exited (0)` olduğunu ve `docker compose ls` çıktısında `atolye-erpnext` projesinin göründüğünü kontrol edin. Gerekirse `create-site` günlüklerini bu komutla inceleyin:
+`pull --policy missing`, eksik imajları indirir ve servislerin kullandığı ortak ERPNext imajını tek seferde hazırlar. İlk başlatmada `create-site` yaklaşık beş dakika sürebilir. `ps -a` çıktısında tek seferlik `create-site` işleminin `Exited (0)` olduğunu ve `docker compose ls` çıktısında `atolye-erpnext` projesinin göründüğünü kontrol edin. Gerekirse `create-site` günlüklerini bu komutla inceleyin:
 
 ```sh
 docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env logs --tail 50 create-site
@@ -61,4 +62,4 @@ Ping yanıtında `pong` göründüğünde `http://127.0.0.1:8081` adresinde `Adm
 docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env stop
 ```
 
-`stop` proje verilerini korur. Tekrar açmak için `up -d` komutunu kullanın. Ertunga’nın bilgisayarında Super MES ERPNext’ini yalnız Ertunga durdurur ve başlatır.
+`stop` proje verilerini korur. Tekrar açmak için `up -d --pull never` komutunu kullanın. Ertunga’nın bilgisayarında Super MES ERPNext’ini yalnız Ertunga durdurur ve başlatır.

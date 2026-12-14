@@ -24,6 +24,13 @@ fi
 
 `erpnext/.env` dosyasında `ATL_ADMIN_PASSWORD` ve `ATL_DB_ROOT_PASSWORD` için iki farklı güçlü parola belirleyin. İlk değer web arayüzündeki `Administrator` hesabına, ikincisi yalnız MariaDB yönetimine aittir. `.env` Git tarafından yoksayılır. İlk kurulum parolalarını sonraki başlatmalarda da kullanın.
 
+İki parolayı da **tek tırnak** içinde yazın. Docker Compose tek tırnak içindeki `$VAR` ve `${VAR}` ifadelerini olduğu gibi okur. Aşağıdaki `...` alanlarını kendi parolalarınızla değiştirin.
+
+```dotenv
+ATL_ADMIN_PASSWORD='...'
+ATL_DB_ROOT_PASSWORD='...'
+```
+
 ## Başlatma ve durum
 
 Docker Desktop çalışırken her iki işletim sisteminde aynı komutları kullanın:

@@ -12,6 +12,7 @@ Ogrenciler (Zeynep ve Zehra) bu dalin ustune kendi adim dallarini acar.
 ## Belgeler
 - [ray-plani-atolye-mes-v2.md](ray-plani-atolye-mes-v2.md): ogrenci ray plani (adimlar, "Bitti" olcutleri, is bolumu: Zehra giyotin rayi, Zeynep kutu + ERPNext rayi).
 - [son-urun-atolye-v2.md](son-urun-atolye-v2.md): onayli son urun tanimi (tek dogruluk kaynagi).
+- [ray-plani-akis-semasi.html](ray-plani-akis-semasi.html): sistem akisi, acilis kipleri ve faz x kisi is raylari (gorsel ozet; resmi metin ray plani).
 - [giyotin-erpnext-tasarim.md](giyotin-erpnext-tasarim.md): giyotin izni, kalibrasyon ve ayri ERPNext (`atolye-erpnext`, 8081) tasarimi.
 
 ## Kurallar

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atölye MES v2 · Teknoloji akışı ve iş rayları</title>
+<style>
+  :root{
+    --bg:#f6f5f1; --card:#ffffff; --ink:#1d1d1b; --muted:#5f5e58; --line:#d9d6cc;
+    --zehra:#2f6fb0; --zehra-bg:#eaf2fb; --zeynep:#b5482f; --zeynep-bg:#fbeee9;
+    --ortak:#5b6b2e; --ortak-bg:#eff3e3; --atolye:#6b4d8f; --atolye-bg:#f1ecf7;
+    --hat:#c98a12; --crit:#b3261e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  header{padding:28px 32px 8px;max-width:1400px;margin:0 auto}
+  h1{margin:0 0 4px;font-size:26px}
+  h2{font-size:20px;margin:36px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+  h3{font-size:16px;margin:0 0 8px}
+  main{padding:0 32px 48px;max-width:1400px;margin:0 auto}
+  .sub{color:var(--muted);margin:0}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+  .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent}
+  .c-zehra{background:var(--zehra-bg);color:var(--zehra);border-color:#b9d1ec}
+  .c-zeynep{background:var(--zeynep-bg);color:var(--zeynep);border-color:#efc6b9}
+  .c-ortak{background:var(--ortak-bg);color:var(--ortak);border-color:#cfd9b0}
+  .c-atolye{background:var(--atolye-bg);color:var(--atolye);border-color:#d6c8e8}
+  .c-hat{background:#fdf3dc;color:#8a5d06;border-color:#efd59a}
+  .c-crit{background:#fde8e6;color:var(--crit);border-color:#f2b8b3}
+  .c-cut{background:#eeeeea;color:#6b6a63;border-color:#d4d3cc}
+
+  /* Sistem akışı */
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin-top:8px}
+  .node{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:180px;max-width:230px;flex:1 1 180px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .node h3{font-size:15px;margin-bottom:4px}
+  .node .tech{font-family:Consolas,Menlo,monospace;font-size:12.5px;color:#3c3b36;background:#f2f0ea;border-radius:6px;padding:4px 6px;margin:6px 0;display:block;white-space:normal;word-break:break-word}
+  .node p{margin:4px 0;font-size:13.5px;color:var(--muted)}
+  .node .who{margin-top:6px}
+  .arrow{display:flex;align-items:center;justify-content:center;font-size:24px;color:#9a978c;padding:0 4px;min-width:30px}
+  .row-label{width:100%;font-weight:700;color:var(--muted);font-size:13px;margin:16px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+  .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}
+  .side .node{max-width:none}
+
+  table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:#efede6;font-size:13px}
+  td code,p code,li code{font-family:Consolas,Menlo,monospace;font-size:12.5px;background:#f2f0ea;padding:1px 4px;border-radius:4px}
+
+  /* Raylar */
+  .phase{margin-top:22px}
+  .phase-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .phase-head h3{margin:0;font-size:17px}
+  .phase-head .note{color:var(--muted);font-size:13.5px}
+  .lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .lane{border-radius:12px;padding:10px;min-height:40px}
+  .lane.zehra{background:var(--zehra-bg)} .lane.zeynep{background:var(--zeynep-bg)}
+  .lane.ortak{background:var(--ortak-bg)} .lane.atolye{background:var(--atolye-bg)}
+  .lane-title{font-weight:700;font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+  .zehra .lane-title{color:var(--zehra)} .zeynep .lane-title{color:var(--zeynep)}
+  .ortak .lane-title{color:var(--ortak)} .atolye .lane-title{color:var(--atolye)}
+  .task{background:var(--card);border-radius:10px;padding:9px 11px;margin-bottom:9px;border-left:5px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .zehra .task{border-left-color:var(--zehra)} .zeynep .task{border-left-color:var(--zeynep)}
+  .ortak .task{border-left-color:var(--ortak)} .atolye .task{border-left-color:var(--atolye)}
+  .task .id{font-weight:800;font-size:14px}
+  .task .t{font-weight:600}
+  .task .meta{font-size:12.5px;color:var(--muted);margin:3px 0}
+  .task .d{font-size:13.5px;margin:4px 0 2px}
+  .task .tags{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px}
+  .empty{color:#8d8a80;font-size:13px;font-style:italic}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .box ul{margin:6px 0 0;padding-left:20px}
+  .box li{margin:4px 0}
+  footer{color:var(--muted);font-size:12.5px;margin-top:30px}
+  @media (max-width:1000px){.lanes{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+  @media (max-width:640px){.lanes{grid-template-columns:1fr}.arrow{transform:rotate(90deg);width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Atölye MES v2 · Teknoloji akışı ve iş rayları</h1>
+  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (<code>3b4aaab</code>, 14 Aralık 2026). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
+  <div class="legend">
+    <span class="chip c-zehra">Zehra · giyotin, kesim, ikiz, SİM (≈69 sa)</span>
+    <span class="chip c-zeynep">Zeynep · kutu, konveyör kararı, ERPNext (≈73,5 sa)</span>
+    <span class="chip c-ortak">Ortak · ikisi birlikte</span>
+    <span class="chip c-atolye">Atölye / Ertunga</span>
+    <span class="chip c-hat">HAT günü</span>
+    <span class="chip c-crit">kritik yol / zor</span>
+    <span class="chip c-cut">kesilebilir</span>
+  </div>
+</header>
+
+<main>
+
+<h2>1. Sistem akışı: bir kutunun yolculuğu</h2>
+<p class="sub">Soldan sağa: iş emri ERPNext'ten girer, istasyonlardan geçer, sonuç ERPNext'e döner. Her kutunun altında teknolojisi ve sorumlusu yazıyor.</p>
+
+<div class="row-label">Ana üretim zinciri</div>
+<div class="flow">
+  <div class="node">
+    <h3>1 · ERPNext (iş emri)</h3>
+    <span class="tech">Docker projesi atolye-erpnext · 127.0.0.1:8081 · frappe/erpnext v16.62.0</span>
+    <p>Operasyonsuz BOM: 1 renksiz kutu + 2 bant. Emir submit edilince MES yoklamayla çeker. <code>MES-TEST</code> yalnız B3.7 içindir.</p>
+    <div class="who"><span class="chip c-zeynep">B3.1–B3.5</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>2 · MES çekirdeği</h3>
+    <span class="tech">FastAPI + WebSocket · 127.0.0.1:8080 · mes_web/ · Excel kayıt kapısı kayit.kaydet</span>
+    <p>Emri istasyonlara indirir, tek aktif emir kuralı. Her olay Excel'e tek kapıdan yazılır (olay no 40+).</p>
+    <div class="who"><span class="chip c-atolye">çekirdek kilitli</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>3 · Giyotin (kesim)</h3>
+    <span class="tech">Nano (servo, 2 buton) ⇄ seri 9600 ⇄ ESP32 ⇄ MQTT sau/iot/giyotin/{cmd,evt,status,log}</span>
+    <p>MES izni <code>IZIN|1</code> verir; operatör iki elle keser. ESP32 her 500 ms <code>HB</code>; 4 sn susarsa Nano izni düşürür. Ağ bekçisi 10 sn.</p>
+    <div class="who"><span class="chip c-zehra">B5.1–B5.5</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>4 · Kesim tableti</h3>
+    <span class="tech">/istasyon/kesim · istasyon.js · GET /api/v2/giyotin, /api/v2/istasyonlar</span>
+    <p>Adet / minimum (kutu × 2), fazla kesim ara stoğa. "İşi bitir" minimumda açılır. İptalde kırmızı şerit.</p>
+    <div class="who"><span class="chip c-zehra">B2.1</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>5 · Bantlama tableti</h3>
+    <span class="tech">/istasyon/bantlama · istasyon.bantlama.js · stations/bantlama.py</span>
+    <p>1 renksiz kutu + 2 bant, 5 adım. Kutu kimliği burada doğar (<code>&lt;emir&gt;-K001</code>), 5. adımda konveyöre teslim.</p>
+    <div class="who"><span class="chip c-zeynep">B2.7, B2.2, B2.5</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>6 · Konveyör + renk sensörü</h3>
+    <span class="tech">Mega (karar otoritesi, değişmez) ⇄ ESP32 ⇄ MQTT sau/iot/mega/konveyor · ENQ → PICKPLACE_DONE</span>
+    <p>Mega rengi okur, robot kol yerleştirir. MES konveyörün <code>item_id</code>'sini sırayla kutu kimliğine bağlar.</p>
+    <div class="who"><span class="chip c-zeynep">B2.3</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>7 · Onay / hurda</h3>
+    <span class="tech">stations/izleyici.py · olay 48 onay, 49 hurda · P-hurda prizi</span>
+    <p>Renk uyarsa onay, uymazsa hurda (fiziksel olarak hurda kabına). Sonucu gelmeyen kutu: konveyör boşken tek düğmeyle kayıp hurdası.</p>
+    <div class="who"><span class="chip c-zeynep">B2.8</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>8 · Paketleme</h3>
+    <span class="tech">main'in mevcut paket emri yapısı · tools/paket_emri_yukle.py</span>
+    <p>Kutu emri kapandıktan sonra ayrı paket emri. Paket emri ERPNext'e bildirilmez.</p>
+    <div class="who"><span class="chip c-zeynep">B3.5 (yükleyici)</span></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node">
+    <h3>9 · ERPNext'e sonuç</h3>
+    <span class="tech">erpnext/hooks.report → outbox → tek Manufacture Stock Entry (+ eksikse Close)</span>
+    <p>Yalnız iyi adet yazılır, aynı bildirim iki kez kayıt üretmez. Yalnız dolu ERPNext kimliği olan emir raporlanır.</p>
+    <div class="who"><span class="chip c-zeynep">B3.6</span></div>
+  </div>
+</div>
+
+<div class="row-label">Yan sistemler</div>
+<div class="side">
+  <div class="node">
+    <h3>Babylon dijital ikiz</h3>
+    <span class="tech">/ikiz · digital-twin.js · WS /ws/modules/konveyor_main</span>
+    <p>Hattı canlı gösterir; GERÇEK ya da SİM rozeti uçtan okunur, tahmin edilmez.</p>
+    <div class="who"><span class="chip c-zehra">B4.2, B4.3</span></div>
+  </div>
+  <div class="node">
+    <h3>SİM kipi</h3>
+    <span class="tech">port 8090 · MQTT kökü sim/... · logs/sim/ · MES_WEB_KIP=sim</span>
+    <p>Geçmiş günü yeniden oynatır. Gerçek Excel'e, gerçek emre ve ERPNext'e hiçbir şey yazmaz.</p>
+    <div class="who"><span class="chip c-zehra">B4.4, B4.5</span></div>
+  </div>
+  <div class="node">
+    <h3>Elle komut kutusu</h3>
+    <span class="tech">giyotin UST/ALT/HIZ/KAYDET/AYAR? → POST /api/v2/giyotin/komut → EEPROM</span>
+    <p>Açı ve hız ayarı; izin kapalıyken. Yeni arayüz yok, mevcut kutu.</p>
+    <div class="who"><span class="chip c-zehra">B5.4c</span></div>
+  </div>
+  <div class="node">
+    <h3>Sahte cihazlar (masa)</h3>
+    <span class="tech">tools/fake_giyotin.py · tools/fake_mega.py · yerel broker 127.0.0.1:18883</span>
+    <p>Gerçek cihazların mesajlarının aynısını basar; evde denemek için. Kabul yalnız hatta.</p>
+    <div class="who"><span class="chip c-atolye">hazır</span></div>
+  </div>
+  <div class="node">
+    <h3>AnyLogic (opsiyonel)</h3>
+    <span class="tech">sim_hat.py köprüsü → SİM MES</span>
+    <p>Süre kalırsa. Kesme sırasında ilk çıkanlardan.</p>
+    <div class="who"><span class="chip c-cut">B4.1, B4.6, B4.7</span></div>
+  </div>
+</div>
+
+<h2>2. Açılış kipleri: kod aynı, yalnız ortam değişir</h2>
+<table>
+  <tr><th>Kip</th><th>Broker</th><th>Komut gönderir mi</th><th>Kayıt</th><th>Ne için</th></tr>
+  <tr><td>çift tık (günlük)</td><td>gerçek hat</td><td>evet</td><td>gerçek <code>logs/</code></td><td>Atölye günlük kullanım</td></tr>
+  <tr><td><code>demo</code></td><td>yerel 18883</td><td>konveyöre hayır; giyotin izni açık</td><td><code>logs/demo/</code></td><td>evde ve yapay zekayla deneme</td></tr>
+  <tr><td><code>izle</code></td><td>gerçek hat</td><td>hayır (istisna: Arıza Bildir stop)</td><td>gerçek <code>logs/</code></td><td>hattı dinlemek</td></tr>
+  <tr><td><code>fiziksel</code></td><td>gerçek hat</td><td>evet</td><td>gerçek <code>logs/</code></td><td>yalnız hat başında, Ertunga ile</td></tr>
+  <tr><td><code>sim</code> (B4.4)</td><td>yerel, <code>sim/</code> kökü</td><td>hayır</td><td><code>logs/sim/</code>, port 8090</td><td>geçmiş günü oynatma</td></tr>
+  <tr><td><code>... erp</code> (B3.5)</td><td>kipe göre</td><td>kipe göre</td><td>kipe göre</td><td>iş emri ERPNext'ten (8081)</td></tr>
+</table>
+
+<h2>3. İş rayları: kim, ne zaman, neyi yapar</h2>
+<p class="sub">Satırlar zaman sırası, sütunlar kişi. Her kartta süre, ön koşul ve kısa açıklama var. Bir kart ancak ön koşulunun "Bitti" ölçütü sağlanınca başlar; her kart ayrı dal ve ayrı PR.</p>
+
+<!-- Faz 0 -->
+<div class="phase">
+  <div class="phase-head"><h3>İlk 48 saat · masa</h3><span class="note">Ortam kurulur, ERPNext modeli (K6) erken doğrulanır, kritik yol başlar. Gerçek süreler kaydedilir.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B1.9</span> <span class="t">PlatformIO ayarları repoya</span></div>
+        <div class="meta">~0,5 sa (B1.6 içinde) · ön koşul B1.6</div>
+        <div class="d">Bütün <code>platformio.ini</code> dosyaları <code>donanim/</code> altına; kaynak <code>CPP/</code>'de kalır. Yalnız derleme, yükleme yok.</div></div>
+      <div class="task"><div><span class="id">B5.4a</span> <span class="t">Giyotin olaylarını dinle</span></div>
+        <div class="meta">4 sa · ön koşul B1.6 · ilk oturum Ertunga ile</div>
+        <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code>; her <code>UP</code> bir kesim (olay 40). <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
+        <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
+      <div class="task"><div><span class="id">B2.1</span> <span class="t">Kesim tableti</span></div>
+        <div class="meta">4 sa · ön koşul B1.6</div>
+        <div class="d">İzin rozeti, adet/minimum, son 10 giyotin olayı, Başla / İşi bitir; iptal şeridi.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B1.6</span> <span class="t">Ortam provası</span></div>
+        <div class="meta">1,5 sa × 2 · her biri kendi bilgisayarında</div>
+        <div class="d">Klon, Python 3.11, 305 test OK, <code>MISSING = 0</code>, kilit 0, demo kipi, sahte giyotinle 3 kesim. K4, K5, K17 ölçümleri. İlk PR.</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p>
+      <div class="task"><div><span class="id">B3.1</span> <span class="t">ERPNext kurulumu</span></div>
+        <div class="meta">4 sa · ön koşul B1.6</div>
+        <div class="d">Ayrı Docker projesi <code>atolye-erpnext</code>, 8081; <code>pwd.yml</code> frappe_docker <code>d2593e8</code>'den; parolalar <code>.env</code>'de.</div></div>
+      <div class="task"><div><span class="id">B3.2</span> <span class="t">ERPNext verileri + K6</span></div>
+        <div class="meta">5 sa · ön koşul B3.1</div>
+        <div class="d">Şirket, ürünler, BOM, örnek emirler. K6: elle bir emirde tek Manufacture kabul ediliyor mu? Kabul edilmezse dur, Ertunga karar verir.</div>
+        <div class="tags"><span class="chip c-crit">erken risk</span></div></div>
+      <div class="task"><div><span class="id">B3.3</span> <span class="t">ERPNext okuma istemcisi</span></div>
+        <div class="meta">6 sa · ön koşul B1.6 (sahte sunucuyla)</div>
+        <div class="d"><code>client.py</code>: ping, açık emirler (<code>ATL-%</code>, <code>MES-TEST</code> hariç), BOM, Item. API anahtarı kodda yok.</div></div>
+    </div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">PR onayları</span></div><div class="d">Her kart PR'ı Ertunga onayıyla birleşir (dal korumalı).</div></div>
+      <div class="task"><div><span class="t">B5.4a ilk oturum</span></div><div class="d">Zehra ile giyotin dinleyicisinin başlangıcı.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- H1 -->
+<div class="phase">
+  <div class="phase-head"><h3>H1 · hat günü <span class="chip c-hat">HAT</span></h3><span class="note">Ön koşul: iki makinede B1.6. Her hat günü önce <code>logs/oee_runtime_state.json</code> yedeklenir.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B5.1</span> <span class="t">Giyotin kartında ne var</span></div>
+        <div class="meta">1 sa · yükleme yok, EEPROM yok</div>
+        <div class="d">Açılış satırı, buton sayısı (iki el mi), bağlantılar, güvenli açılar; <code>giyotin-mevcut.md</code>. Tek buton çıkarsa Ertunga ile konuşulur.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B1.7</span> <span class="t">Saha tabanı</span></div>
+        <div class="meta">1,5 sa × 2 · <code>fiziksel</code> kip, Ertunga gözetiminde</div>
+        <div class="d">Ek A'nın 10 maddesi; mevcut konveyörün bugünkü davranışı kayda geçer (sonra B6.2 bununla karşılaştırır).</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B1.7'de ortak</p></div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">O4 acil durdurma, O3 yerel Mosquitto</span></div><div class="d">Hat hazırlığı; yerel broker B5.5'in ön koşulu değil.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Hafta 1 masa -->
+<div class="phase">
+  <div class="phase-head"><h3>Hafta 1 · masa</h3><span class="note">İki zincir paralel: donanım (B5.1 → B5.2 → B5.3) ve MES (B5.4a → B5.4b → B5.4c); kutu tarafı B2.7 → B2.3 → B2.8.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B5.2</span> <span class="t">Nano izin + ayar yazılımı</span></div>
+        <div class="meta">6 sa · ön koşul B5.1 · yalnız derleme</div>
+        <div class="d">94 satırlık koddan kopya (<code>Giyotin_kontrol/izin/</code>): <code>IZIN 1/0</code> mandalı, UST/ALT/HIZ + EEPROM, <code>HB</code> 4 sn bekçisi, iki el. Kart denemesi B5.5'te.</div></div>
+      <div class="task"><div><span class="id">B5.3</span> <span class="t">ESP32 köprüsü</span></div>
+        <div class="meta">6 sa · ön koşul B5.2, B1.9</div>
+        <div class="d">Konveyör köprüsünden kopya. Seri, <code>HB</code> (500 ms) ve bekçi ayrı FreeRTOS görevinde; ağ çağrıları beklemez. Açılışta önce <code>IZIN|0</code>.</div></div>
+      <div class="task"><div><span class="id">B5.4b</span> <span class="t">Giyotin izni</span></div>
+        <div class="meta">6 sa · ön koşul B5.4a · ilk oturum Ertunga ile</div>
+        <div class="d">İzin = vardiya açık + kesim başladı + emir iptal değil + cihaz taze. Yetki yoksa sıfır yayın. Kural yanlışken 2 sn'de bir <code>IZIN|0</code>.</div>
+        <div class="tags"><span class="chip c-crit">en zor (5)</span></div></div>
+      <div class="task"><div><span class="id">B4.2</span> <span class="t">İkiz sayfası</span></div>
+        <div class="meta">5 sa · ön koşul B1.6</div>
+        <div class="d">Babylon modeli arşivden ayrı <code>/ikiz</code> sayfasına; ana panel değişmez.</div></div>
+      <div class="task"><div><span class="id">B4.3</span> <span class="t">Kip rozeti ve olaylar</span></div>
+        <div class="meta">3 sa · ön koşul B4.2 (kesim kabulü için B5.4a)</div>
+        <div class="d">GERÇEK/SİM rozeti uçtan; kesim lambası, kutu ENQ/RELEASED canlı.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p><p class="empty">—</p></div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p>
+      <div class="task"><div><span class="id">B2.7</span> <span class="t">Bantlama mantığı</span></div>
+        <div class="meta">5 sa · ön koşul B1.6, K6 (Windows)</div>
+        <div class="d">5 adım, kutu kimliği 1. adımda doğar, 5. adımda teslim. Ara stok bakiyesi kuralı.</div></div>
+      <div class="task"><div><span class="id">B2.3</span> <span class="t">Konveyöre devir</span></div>
+        <div class="meta">6 sa · ön koşul B5.4a, Ek B</div>
+        <div class="d">Konveyör öğesini (<code>item_id</code> + <code>queued_at</code>) sırayla kutuya bağlar; yeniden başlatma ve fazladan ENQ vakaları.</div>
+        <div class="tags"><span class="chip c-crit">zor (4)</span></div></div>
+      <div class="task"><div><span class="id">B3.4</span> <span class="t">Eşleyici</span></div>
+        <div class="meta">5 sa · ön koşul B3.2, B3.3</div>
+        <div class="d">ERPNext emri → MES emri; ERPNext bilgisi emrin <code>erpnext</code> alanına.</div></div>
+      <div class="task"><div><span class="id">B2.8</span> <span class="t">Onay / hurda</span></div>
+        <div class="meta">5 sa · ön koşul B2.3 · P-hurda hazır</div>
+        <div class="d">Renk karşılaştırması → olay 48/49; hurdada önce priz, sonra kayıt. Kayıp kutu düğmesi ucu. İptalde kapanış.</div>
+        <div class="tags"><span class="chip c-crit">zor (4)</span></div></div>
+    </div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">FreeRTOS iskeleti</span></div><div class="d">B5.3'ten önce seri görev, kuyruklar ve <code>HB</code> örneğini gösterir.</div></div>
+      <div class="task"><div><span class="t">B5.4b ilk oturum</span></div><div class="d">İzin kuralının yazımına eşlik.</div></div>
+      <div class="task"><div><span class="t"><code>pwd.yml</code> kilidi</span></div><div class="d">B3.1 birleşince kilit listesine eklenir.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- H2 -->
+<div class="phase">
+  <div class="phase-head"><h3>H2 · hat günü <span class="chip c-hat">HAT</span></h3><span class="note">Ara regresyon ve kabul sayılmayan erken giyotin denemesi; sonra kapasite yeniden hesaplanır.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="t">Erken giyotin denemesi</span></div>
+        <div class="meta">kabul değil · B5.2, B5.3 derlendiyse ve B5.4a hazırsa</div>
+        <div class="d">Ertunga yedek alır, yükler; bıçaksız birkaç kesim B5.4a ile dinlenir; sorunlar not edilir; eski yazılım geri yüklenir.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (ara)</span></div>
+        <div class="meta">2 sa · o güne kadar birleşenler</div>
+        <div class="d">Ek A tekrarı; sayılar B1.7 tabanıyla aynı mı? 10/10 ve Ertunga imzası.</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B6.2'de ortak</p></div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">Yedek + yükleme, elle izin</span></div><div class="d">B5.4b birleşmediyse hat brokerına elle izni yalnız Ertunga gönderir. H2 sonunda ilk 48 saat kayıtlarıyla kalan iş yeniden hesaplanır.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Hafta 2 masa -->
+<div class="phase">
+  <div class="phase-head"><h3>Hafta 2 · masa</h3><span class="note">Tabletler, ERPNext çift yön, SİM ve başlatıcılar tamamlanır; iki bilgisayarda masa provası. Ortak başlatıcı sırası: B5.4b → B4.4 → B3.5 → B6.1.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B5.4c</span> <span class="t">Elle komut → giyotin ayarı</span></div>
+        <div class="meta">3 sa · ön koşul B5.4b</div>
+        <div class="d">Mevcut serbest komut kutusundan <code>giyotin UST 140</code> vb.; <code>IZIN</code> gönderilemez; eşzamanlı istek 409.</div></div>
+      <div class="task"><div><span class="id">B4.4</span> <span class="t">SİM kipi (8090)</span></div>
+        <div class="meta">4 sa · ön koşul B4.3 (başlatıcı B5.4b'den sonra)</div>
+        <div class="d">Aynı başlatıcıya <code>sim</code> kipi; bütün yazılabilir yollar <code>logs/sim/</code>; iki işletim sisteminde.</div></div>
+      <div class="task"><div><span class="id">B4.5</span> <span class="t">Geçmiş kaydı oynatma</span></div>
+        <div class="meta">6 sa · ön koşul B4.4</div>
+        <div class="d">Bir günün Mega satırlarını SİM'de oynatır (±%2); gerçek ve demo dosyaları değişmez.</div></div>
+      <div class="task"><div><span class="id">B3.1-k</span> <span class="t">ERPNext Mac kabulü</span></div>
+        <div class="meta">2 sa · ön koşul B3.1 birleşti · B3.8'den önce</div>
+        <div class="d">README ile Mac'te kurulum, ping, B3.2 verileri aynı mı.</div></div>
+      <div class="task"><div><span class="id">B6.1</span> <span class="t">Başlatıcı kipleri + demo bilgisayarı provası</span></div>
+        <div class="meta">3,5 sa · ön koşul B3.5, B4.4, B5.4b</div>
+        <div class="d">Kip tablosu iki işletim sisteminde; Ertunga'nın bilgisayarında <code>fiziksel erp</code> provası.</div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B3.8</span> <span class="t">Masa başında uçtan uca</span></div>
+        <div class="meta">3 sa × 2 · ön koşul B3.7, B2.5</div>
+        <div class="d"><code>demo erp</code>: ERPNext emri → sahte kesim → bantlama → sahte konveyör (1 yanlış renk) → eksik kapama → ERPNext'te tek Stock Entry. İptal şeridinin görsel kanıtı.</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p>
+      <div class="task"><div><span class="id">B2.2</span> <span class="t">Bantlama tableti</span></div>
+        <div class="meta">4 sa · ön koşul B2.1, B2.7, B5.4a</div>
+        <div class="d">Kalan bant, ara stok, kutu kimliği büyük yazıyla, sıradaki adım düğmesi; iptal şeridi.</div></div>
+      <div class="task"><div><span class="id">B2.5</span> <span class="t">Eksik kapama düğmesi + Excel kanıtı</span></div>
+        <div class="meta">2 sa · ön koşul B2.2, B2.8</div>
+        <div class="d">Hurda uyarısı, "Kalan kutuları kayıp say" ve "İş emrini eksik kapat" düğmeleri; olay sırası Excel'de.</div></div>
+      <div class="task"><div><span class="id">B3.5</span> <span class="t">Çekme + <code>erp</code> argümanı</span></div>
+        <div class="meta">6 sa · ön koşul B3.4</div>
+        <div class="d">Yoklama (<code>replace_existing=False</code>), paket emri yükleyici, ERPNext iptalinde uyarı ve izin kapanışı.</div></div>
+      <div class="task"><div><span class="id">B3.6</span> <span class="t">Geri yazım</span></div>
+        <div class="meta">6 sa · ön koşul B3.5, B2.8</div>
+        <div class="d">Outbox, tek Manufacture, eksikte Close; aynı bildirim ikinci kayıt üretmez; iptal emri <code>rejected</code>.</div></div>
+      <div class="task"><div><span class="id">B3.7</span> <span class="t">Canlı deneme</span></div>
+        <div class="meta">3 sa · ön koşul B3.6</div>
+        <div class="d">Yalnız <code>MES-TEST</code> emrine <code>erpnext_smoke.py</code>.</div>
+        <div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
+    </div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">Super MES ERPNext</span></div><div class="d">B6.1 provasında yalnız Ertunga durdurur ve geri başlatır.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- H3 -->
+<div class="phase">
+  <div class="phase-head"><h3>H3 · hat günü <span class="chip c-hat">HAT</span></h3><span class="note">Ön koşul: B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B5.5</span> <span class="t">Yükle + kabul testi</span></div>
+        <div class="meta">3 sa · Ertunga ile · <code>fiziksel</code> kip</div>
+        <div class="d">Yedek, yükleme, <code>BOOT</code> satırı ve HB masa denemesi; bıçaksız: izinsiz hareket yok, 20 kesim, Wi-Fi/MES kopması, vardiya, ayar + EEPROM, kablo koşuları. 8/8, video, imza.</div>
+        <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B5.6</span> <span class="t">Hat provası</span></div>
+        <div class="meta">1,5 sa × 2 · B5.5'ten sonra</div>
+        <div class="d">3 kutu: 7 kesim, 3 bantlama, 1 yanlış renk, eksik kapama. Kesim sayısı = Excel = tablet.</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B5.6'da ortak</p></div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">Yedek + yükleme, imza</span></div><div class="d">Nano ve ESP32 yedeği; başarısızsa yedekten geri yükleme.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- H4 -->
+<div class="phase">
+  <div class="phase-head"><h3>H4 · hat günü <span class="chip c-hat">HAT</span></h3><span class="note">Demo günü kod değişmez. B5.5 H3'te başarısızsa H4'ün ilk 3 saati tekrar + 1,5 saat B5.6 (≈7,5 sa).</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p><p class="empty">ortak kartlarda</p></div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p>
+      <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (son)</span></div>
+        <div class="meta">2 sa · ön koşul B3.8, B5.6</div>
+        <div class="d">Giyotin ve tabletler açık ve kapalı; sayılar B1.7 ile aynı.</div></div>
+      <div class="task"><div><span class="id">B6.3</span> <span class="t">Uçtan uca demo</span></div>
+        <div class="meta">2 sa × 2 · ön koşul B6.1, B6.2, B4.5 · Ertunga'nın bilgisayarında</div>
+        <div class="d">ERPNext emri → kesim → bantlama → konveyör → kapanış → paketleme → ERPNext'te 1 Stock Entry; aynı anda 8090'da SİM. Kesintisiz video.</div></div>
+      <div class="task"><div><span class="id">B6.4</span> <span class="t">Belgeler ve sözlü hakimiyet</span></div>
+        <div class="meta">Zeynep 5 + Zehra 1 sa · ön koşul B6.3</div>
+        <div class="d">Güvenlik, regresyon, demo belgeleri; tasarım raporuna girdi.</div></div>
+    </div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">ortak kartlarda</p></div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
+      <div class="task"><div><span class="t">Yedek demo kararı (§8/7)</span></div><div class="d">B5.5 ya da B5.6 yetişmezse: önce masada <code>demo erp</code> tam zincir, sonra hatta B6.2 (giyotin kapalı).</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Kesilebilir -->
+<div class="phase">
+  <div class="phase-head"><h3>Kesilebilir / süre kalırsa</h3><span class="note">Kesme sırası ray planı bölüm 8'de.</span></div>
+  <div class="lanes">
+    <div class="lane zehra"><p class="lane-title">Zehra</p>
+      <div class="task"><div><span class="id">B4.1 · B4.6 · B4.7</span> <span class="t">AnyLogic</span></div><div class="meta">1,5 + 8 + 3 sa</div><div class="d">Dosyaları taşı, hat diline çevir, SİM koşusu.</div><div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
+    </div>
+    <div class="lane ortak"><p class="lane-title">Ortak</p><p class="empty">—</p></div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p>
+      <div class="task"><div><span class="id">B2.4</span> <span class="t">Kutu izleme ucu</span></div><div class="meta">4 sa</div><div class="d"><code>id-zinciri.md</code> kalır.</div><div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
+      <div class="task"><div><span class="id">B2.6</span> <span class="t">5. istasyon provası</span></div><div class="meta">1 sa</div><div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
+    </div>
+    <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p><p class="empty">—</p></div>
+  </div>
+</div>
+
+<h2>4. Bilmeniz gerekenler</h2>
+<div class="grid2">
+  <div class="box">
+    <h3>Her kartta</h3>
+    <ul>
+      <li>Ayrı dal <code>v2/&lt;ad&gt;/&lt;kart&gt;</code>, ayrı PR, Ertunga onayı. Güncellemek için <code>git merge origin/atolye-mes-v2</code>; rebase ve zorla push yok.</li>
+      <li>Testler OK, test sayısı azalmaz; <code>check_launchers</code> → <code>MISSING = 0</code>; kilit denetimi → <code>KILITLI_DEGISIKLIK = 0</code>.</li>
+      <li>Yapay zekaya önce <code>AGENTS.md</code> çerçevesi ve kartın "AI'ye ekle" satırı verilir. Kipe göre farklı kod yazılmaz.</li>
+      <li>Sahte cihazla hiçbir kart "bitti" sayılmaz; kabul hatta.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Bilinen sınırlar (kabul edildi)</h3>
+    <ul>
+      <li>Herkese açık broker (<code>broker.emqx.io</code>): oyuncak ölçekli hat için kabul.</li>
+      <li>Paketleme tampona bakmaz: hurda kutu fiziksel olarak hurda kabına ayrılır.</li>
+      <li>Kayıp kutu sonradan çıkarsa bir adet sapma ya da kimlik karışması olabilir; önceki kutu konveyörde görünmeden sonrakini teslim etme.</li>
+      <li><code>izle</code> kipinde kiosk "Arıza Bildir" hatta <code>stop</code> gönderir.</li>
+    </ul>
+  </div>
+</div>
+
+<footer>Süreler: tam temel senaryo ≈142,5 sa (Zehra ≈69, Zeynep ≈73,5); kesme sırasının 4. ve 6. maddeleriyle ≈137,5 sa; her şey dahil ≈160 sa. Ayrıntı ve resmî "Dokun / Bitti" alanları için ray planı esastır.</footer>
+</main>
+</body>
+</html>

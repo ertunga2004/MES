@@ -86,15 +86,21 @@ def map_work_order(order: Mapping[str, Any], bom_items: Sequence[Mapping[str, An
 
 
 def map_work_orders(
-    orders: Iterable[Mapping[str, Any]],
+    order_summaries: Iterable[Mapping[str, Any]],
+    *,
+    get_work_order: Callable[[str], Mapping[str, Any]],
     get_bom_items: Callable[[str], Sequence[Mapping[str, Any]]],
 ) -> list[dict[str, Any]]:
-    """Geçerli emirleri toplar. Bozuk emrin kimliğini ve nedenini günlüğe yazar."""
+    """Listeden emir adını alır ve eşleme için ERPNext'teki tam belgeyi okur."""
     result = []
-    for order in orders:
-        name = order.get("name") if isinstance(order, Mapping) else None
+    for summary in order_summaries:
+        name = summary.get("name") if isinstance(summary, Mapping) else None
+        document = "İş emri"
         try:
-            mapped = _map_fields(order)
+            if not isinstance(name, str) or not name.strip():
+                raise WorkOrderMappingError("name alanı eksik.")
+            mapped = _map_fields(get_work_order(name.strip()))
+            document = "BOM"
             _validate_bom(get_bom_items(mapped["erpnext"]["bom_no"]), mapped["productColor"])
         except WorkOrderMappingError as exc:
             _LOG.warning("ERPNext iş emri %r atlandı. %s", name, exc)
@@ -102,7 +108,7 @@ def map_work_orders(
         except ErpResponseError as exc:
             if exc.status_code != 404:
                 raise
-            _LOG.warning("ERPNext iş emri %r atlandı. BOM bulunamadı.", name)
+            _LOG.warning("ERPNext iş emri %r atlandı. %s bulunamadı.", name, document)
             continue
         result.append(mapped)
     return result

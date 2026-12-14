@@ -111,6 +111,32 @@ class ErpNextMapperTests(unittest.TestCase):
             self.assertIn("adsız emir", log)
             self.assertNotIn("log-disinda", log)
 
+    def test_invalid_document_names_do_not_block_the_next_order(self) -> None:
+        bad_boms = {"DOT-BOM": ".", "DOT-DOT-BOM": ".."}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.startswith("/api/resource/Work Order/"):
+                name = request.url.path.rsplit("/", 1)[-1]
+                order = erp_order(name)
+                if name in bad_boms:
+                    order["bom_no"] = bad_boms[name]
+                return httpx.Response(200, json={"data": order})
+            self.assertEqual(request.url.path, "/api/resource/BOM/BOM-GOOD")
+            return httpx.Response(200, json={"data": {"items": bom()}})
+
+        bad_orders = (".", "..", *bad_boms)
+        summaries = [{"name": name} for name in (*bad_orders, "GOOD")]
+        with ErpNextClient(transport=httpx.MockTransport(handler)) as client:
+            with self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+                mapped = map_work_orders(
+                    summaries, get_work_order=client.get_work_order, get_bom_items=client.get_bom_items
+                )
+        for name, log in zip(bad_orders, logs.output, strict=True):
+            self.assertIn(f"{name!r} atlandı. Belge adı geçersiz.", log)
+        manager = self.manager()
+        manager.import_work_orders(mapped, replace_existing=False)
+        self.assertEqual(list(manager.read_state()["workOrders"]["ordersById"]), ["GOOD"])
+
     def test_bom_requires_exact_items_and_quantities_in_stock_units(self) -> None:
         wrong_qty = [bom()[0], {**bom()[1], "stock_qty": 3}]
         invalid = (wrong_qty, [bom()[0], bom()[0]], bom() + [{"item_code": "OTHER", "qty": 1}])

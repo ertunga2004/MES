@@ -105,7 +105,7 @@ def map_work_orders(
             mapped = _map_fields(get_work_order(name))
             document = "BOM"
             _validate_bom(get_bom_items(mapped["erpnext"]["bom_no"]), mapped["productColor"])
-        except WorkOrderMappingError as exc:
+        except ValueError as exc:
             _LOG.warning("ERPNext iş emri %r atlandı. %s", name, exc)
             continue
         except ErpResponseError as exc:

@@ -12,7 +12,7 @@ from weakref import WeakKeyDictionary
 from ..stations import bridge
 from ..stations.kayit import Kayit, section
 from ..stations.table import STATIONS
-from . import client
+from . import client, outbox, reporter
 from .errors import ErpResponseError, ErpUnavailable
 from .mapper import WorkOrderMappingError, map_work_orders
 
@@ -57,17 +57,19 @@ def _read_document(fetch, name: str):
 
 
 class ErpNextSource:
-    def __init__(self) -> None:
+    def __init__(self, state_path: Path) -> None:
+        self._outbox = outbox.folder(state_path)
         self._status = {"durum": "offline", "son_yoklama": None, "son_basarili_yoklama": None}
         self.kayit: Kayit | None = None
 
     def status(self) -> dict:
-        return dict(self._status)
+        return {**self._status, "hatalar": outbox.errors(self._outbox)}
 
     def poll(self, manager, config) -> bool:
         at = datetime.now().astimezone().isoformat(timespec="milliseconds")
         try:
-            with client.ErpNextClient(base_url=config.erpnext_url, api_token=_api_token(config.erpnext_url)) as erp:
+            token = _api_token(config.erpnext_url)
+            with client.ErpNextClient(base_url=config.erpnext_url, api_token=token) as erp:
                 changed, degraded = self._pull(manager, erp)
         except ErpUnavailable:
             self._status = {**self._status, "durum": "offline", "son_yoklama": at}
@@ -75,6 +77,7 @@ class ErpNextSource:
         except ErpResponseError:
             self._status = {**self._status, "durum": "degraded", "son_yoklama": at}
             return False
+        degraded = reporter.flush(self._outbox, config.erpnext_url, token) or degraded
         self._status = {
             "durum": "degraded" if degraded else "connected",
             "son_yoklama": at,
@@ -193,5 +196,5 @@ _sources_lock = Lock()
 def for_manager(manager) -> ErpNextSource:
     with _sources_lock:
         if manager not in _sources:
-            _sources[manager] = ErpNextSource()
+            _sources[manager] = ErpNextSource(manager.path)
         return _sources[manager]

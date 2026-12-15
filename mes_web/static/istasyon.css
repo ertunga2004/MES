@@ -1,0 +1,57 @@
+.istasyon {
+  width: min(48rem, calc(100% - 2rem));
+  margin: 1.5rem auto;
+  display: grid;
+  gap: 1rem;
+}
+.istasyon [hidden] { display: none; }
+.istasyon-baslik, .istasyon-eylemler, .istasyon-sayac {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.istasyon-baslik { justify-content: space-between; }
+.istasyon-panel {
+  display: grid;
+  gap: .85rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow);
+}
+.istasyon-panel h2 { font-size: 1.1rem; }
+.istasyon-kip, .istasyon-renk, .istasyon-izin {
+  display: inline-block;
+  padding: .35rem .7rem;
+  border-radius: .5rem;
+  font-weight: 700;
+}
+.istasyon-kip { background: var(--accent-soft); color: var(--accent); }
+.istasyon-renk, .istasyon-izin { background: #e3e4e0; color: #34413b; }
+.istasyon-izin { font-size: clamp(1.2rem, 4vw, 1.6rem); }
+.istasyon-izin[data-durum="acik"] { background: var(--accent-soft); color: var(--accent); }
+.istasyon-izin[data-durum="kapali"], .istasyon-uyari { background: var(--danger-soft); color: #812d21; }
+.istasyon-uyari { padding: .75rem; border-radius: .5rem; }
+.istasyon-ikincil, .istasyon-sayac p { color: var(--muted); }
+.istasyon-sayac { align-items: baseline; justify-content: space-between; }
+.istasyon-sayac strong { font-size: clamp(1.4rem, 5vw, 2rem); color: var(--text); }
+.istasyon-secim { display: grid; gap: .35rem; }
+.istasyon-secim select, .istasyon-eylemler button {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: .55rem .85rem;
+}
+.istasyon-secim select { width: 100%; background: white; color: var(--text); }
+.istasyon-eylemler button {
+  flex: 1 1 9rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: white;
+}
+.istasyon-eylemler button:disabled { background: #e3e4e0; color: #515951; }
+.istasyon :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.istasyon-olaylar { margin: 0; padding-inline-start: 1.3rem; }
+.istasyon-olaylar li + li { margin-top: .35rem; }

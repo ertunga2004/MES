@@ -71,6 +71,7 @@
   .task.done .id,.task.done .t{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:#2e7d32;color:#5b6b5b}
   .task.done .meta,.task.done .d{color:#8a9a8a}
   .stamp{display:inline-block;margin:4px 0 2px;padding:2px 9px;border-radius:999px;background:#2e7d32;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.01em}
+  .stamp.part{background:#c98a12}
   .empty{color:#8d8a80;font-size:13px;font-style:italic}
 
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -85,7 +86,7 @@
 <body>
 <header>
   <h1>Atölye MES v2 · Teknoloji akışı ve iş rayları</h1>
-  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 8 kart tamam). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
+  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 8 kart tamam, B3.5 yarı). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
   <div class="legend">
     <span class="chip c-zehra">Zehra · giyotin, kesim, ikiz, SİM (≈69 sa)</span>
     <span class="chip c-zeynep">Zeynep · kutu, konveyör kararı, ERPNext (≈73,5 sa)</span>
@@ -387,6 +388,7 @@
         <div class="meta">2 sa · ön koşul B2.2, B2.8</div>
         <div class="d">Hurda uyarısı, "Kalan kutuları kayıp say" ve "İş emrini eksik kapat" düğmeleri; olay sırası Excel'de.</div></div>
       <div class="task"><div><span class="id">B3.5</span> <span class="t">Çekme + <code>erp</code> argümanı</span></div>
+        <div class="stamp part">◐ Python kısmı tamam · PR #25 · 15 Ara 14:33 · başlatıcı satırları B5.4b ve B4.4 sonrası</div>
         <div class="meta">6 sa · ön koşul B3.4</div>
         <div class="d">Yoklama (<code>replace_existing=False</code>), paket emri yükleyici, ERPNext iptalinde uyarı ve izin kapanışı.</div></div>
       <div class="task"><div><span class="id">B3.6</span> <span class="t">Geri yazım</span></div>

@@ -7,7 +7,14 @@
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/digital-twin.css">
-    <style>.mes-sim-panel { display: none; }</style>
+    <style>
+      .digital-twin .mes-sim-panel,
+      #tab-digital-twin:not([data-ikiz-ready]) > :not(.digital-twin-heading),
+      #tab-digital-twin:not([data-ikiz-ready]) [data-twin-physical-analysis] { display: none; }
+      [data-ikiz-kip="gercek"] { color: var(--green); }
+      [data-ikiz-kip="sim"] { color: var(--accent); }
+      [data-ikiz-kip="bilinmiyor"] { color: var(--red); }
+    </style>
   </head>
   <body>
     <main class="app-shell">
@@ -17,7 +24,8 @@
             <div class="digital-twin-heading-actions">
               <a class="tab-button" href="#digital-twin-kpi-title" data-twin-physical-analysis>Analize geç</a>
               <a class="tab-button mes-sim-panel" href="#twin-anylogic-control">Simülasyon kontrolüne geç</a>
-              <span class="runtime-badge digital-twin-badge" data-twin-source-badge data-twin-nonmodel>ÖRNEK VERİ</span>
+              <span class="runtime-badge digital-twin-badge" data-ikiz-kip role="status">Kip okunuyor…</span>
+              <span class="runtime-badge digital-twin-badge" data-twin-source-badge hidden></span>
               <span class="runtime-badge digital-twin-badge is-live mes-sim-panel">ANYLOGIC</span>
             </div>
           </div>
@@ -62,11 +70,11 @@
               </dl>
               <p class="panel-note digital-twin-note" data-twin-status data-twin-nonmodel role="status"></p>
 
-              <div class="digital-twin-controls" data-twin-nonmodel>
+              <div class="digital-twin-controls" data-twin-nonmodel hidden>
                 <label for="digital-twin-source">Veri kaynağı</label>
                 <select id="digital-twin-source">
                   <option value="demo">Örnek simülasyon</option>
-                  <option value="live" disabled>Fiziksel hat · MES</option>
+                  <option value="live">Fiziksel hat · MES</option>
                   <option value="anylogic" disabled hidden>AnyLogic simülasyonu</option>
                 </select>
                 <div class="digital-twin-demo-controls" data-twin-demo-controls>
@@ -113,6 +121,11 @@
               </div>
             </section>
           </div>
+
+          <section class="panel" data-ikiz-paket aria-labelledby="ikiz-paket-title" hidden>
+            <h3 id="ikiz-paket-title">Paketleme</h3>
+            <ul aria-label="Stok"></ul>
+          </section>
 
           <section id="twin-anylogic-control" class="panel mes-sim-panel" aria-labelledby="twin-anylogic-title">
             <div class="panel-head">
@@ -179,6 +192,6 @@
           </div>
         </section>
     </main>
-    <script type="module" src="/static/digital-twin.js"></script>
+    <script type="module" src="/static/ikiz-olaylar.js"></script>
   </body>
 </html>

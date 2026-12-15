@@ -113,6 +113,8 @@ function setGiyotinStatus(active, waiting = source.value === "anylogic" ? "Kesim
   model?.setGiyotinLights(state);
 }
 
+export function acceptGiyotinCycle(active) { if (source.value === "live") setGiyotinStatus(active); }
+
 function updateLive() {
   const now = Date.now();
   const stamp = Date.parse(dashboard?.timestamps?.snapshot_at);

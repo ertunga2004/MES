@@ -17,6 +17,10 @@ _LOCK = Lock()
 _ERRORS: dict[Path, deque] = {}
 
 
+class InvalidJob(ValueError):
+    """Diskteki kayıt ERPNext'e güvenle gönderilemez."""
+
+
 def folder(state_path: Path) -> Path:
     return Path(state_path).parent / "erpnext_outbox"
 
@@ -51,12 +55,36 @@ def write_job(path: Path, job: dict) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _read_job(path: Path) -> dict:
+    try:
+        job = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise InvalidJob() from None
+    if not isinstance(job, dict) or not all(
+        isinstance(job.get(field), str) and job[field].strip()
+        for field in ("id", "name", "creation")
+    ):
+        raise InvalidJob()
+    good, qty = job.get("good_qty"), job.get("qty")
+    if type(good) is not int or type(qty) is not int or qty <= 0 or not 0 <= good <= qty:
+        raise InvalidJob()
+    if (
+        job["name"].strip() in (".", "..")
+        or type(job.get("short")) is not bool
+        or job.get("status") not in ("queued", "sent", "rejected")
+        or job.get("fg") not in (("pending", "sent") if good else ("skipped",))
+        or job.get("close") not in (("pending", "sent") if good < qty else ("skipped",))
+    ):
+        raise InvalidJob()
+    return job
+
+
 def enqueue(directory: Path, job: dict) -> dict:
     digest = hashlib.sha256(job["id"].encode()).hexdigest()
     path = directory / f"{digest}.json"
     with _LOCK:
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            return _read_job(path)
         write_job(path, job)
     return job
 
@@ -64,8 +92,9 @@ def enqueue(directory: Path, job: dict) -> dict:
 def pending(directory: Path):
     for path in sorted(directory.glob("*.json")):
         try:
-            job = json.loads(path.read_text(encoding="utf-8"))
-            if job["status"] == "queued":
-                yield path, job
-        except (KeyError, ValueError, TypeError, OSError):
+            job = _read_job(path)
+        except (InvalidJob, OSError):
             add_error(directory, "outbox_kaydi_okunamadi", path.stem)
+            continue
+        if job["status"] == "queued":
+            yield path, job

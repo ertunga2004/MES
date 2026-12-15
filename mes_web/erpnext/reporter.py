@@ -64,12 +64,13 @@ class ErpNextWriter(ErpNextClient):
         _check_stock_entry(created, name, qty)
         return created
 
-    def submit_manufacture(self, name: str) -> None:
+    def submit_manufacture(self, name: str, job: dict) -> None:
         document = self._document("Stock Entry", name)
         if document.get("docstatus") == 1:
             return
         if document.get("docstatus") != 0:
             raise Rejected("manufacture_iptal")
+        _require_open(_read_order(self, job))
         result = self._write("POST", "/api/method/frappe.client.submit", {"doc": document}).get("message")
         if not isinstance(result, dict) or result.get("docstatus") != 1:
             raise ErpResponseError("ERPNext Manufacture onayı doğrulanamadı.")
@@ -120,7 +121,10 @@ def enqueue(result: dict, config) -> dict:
     directory = outbox.folder(config.oee_runtime_state_path)
     try:
         saved = outbox.enqueue(directory, job)
-    except (OSError, ValueError):
+    except outbox.InvalidJob:
+        outbox.add_error(directory, "outbox_kaydi_okunamadi", name)
+        return {"status": "error", "reason": "outbox_kaydi_okunamadi"}
+    except OSError:
         outbox.add_error(directory, "outbox_yazilamadi", name)
         return {"status": "error", "reason": "outbox_yazilamadi"}
     return {"status": saved["status"], "notification_id": saved["id"]}
@@ -151,10 +155,9 @@ def _send(erp: ErpNextWriter, path: Path, job: dict) -> None:
             entry = erp.create_manufacture(name, good, identity)
         _check_stock_entry(entry, name, good)
         if entry.get("docstatus") != 1:
-            _require_open(order)
             if entry.get("docstatus") != 0:
                 raise Rejected("manufacture_iptal")
-            erp.submit_manufacture(entry["name"])
+            erp.submit_manufacture(entry["name"], job)
         job["fg"] = "sent"
         outbox.write_job(path, job)
 

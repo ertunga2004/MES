@@ -29,6 +29,7 @@ class FakeErpNext:
         self.stock = None
         self.writes = []
         self.close_fails = False
+        self.cancel_after_draft = False
         self.lose_create_reply = False
         self.lose_submit_reply = False
         self.lose_close_reply = False
@@ -56,6 +57,8 @@ class FakeErpNext:
             if self.stock is not None:
                 raise AssertionError("Yinelenen Stock Entry")
             self.stock = {**body, "name": "STOCK-1"}
+            if self.cancel_after_draft:
+                self.order.update(docstatus=2, status="Cancelled")
             if self.lose_create_reply:
                 raise httpx.ReadTimeout("lost")
             return httpx.Response(200, json={"data": self.stock})
@@ -158,6 +161,56 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(self.erp.writes.count(("POST", "/api/method/frappe.client.submit")), 1)
         self.assertEqual(sum(path.endswith(".close_work_order") for _, path in self.erp.writes), 1)
 
+    def test_poll_resumes_existing_draft_after_mes_restart(self) -> None:
+        manager = self._start(2)
+        kapi.kapat_kisa(manager, "eksik", expected_order_id=NAME, config=self.config)
+        self.erp.lose_create_reply = True
+        self.assertFalse(hooks.poll(manager, self.config))
+        self.assertEqual((self._job()["status"], self._job()["fg"]), ("queued", "pending"))
+        self.assertEqual(self.erp.stock["docstatus"], 0)
+
+        restarted = OeeRuntimeStateManager(manager.path)
+        self.assertIsNot(source.for_manager(restarted), source.for_manager(manager))
+        self.assertFalse(hooks.poll(restarted, self.config))
+        self.assertEqual((self._job()["status"], self._job()["fg"], self._job()["close"]),
+                         ("sent", "sent", "sent"))
+        self.assertEqual(self.erp.stock["docstatus"], 1)
+        self.assertEqual(self.erp.order["status"], "Closed")
+        self.assertEqual(self.erp.writes.count(("POST", "/api/resource/Stock Entry")), 1)
+
+    def test_poll_skips_malformed_job_and_sends_the_following_job(self) -> None:
+        manager = self._start(3)
+        kapi.rapor_ver(manager.accept_active_work_order(), self.config)
+        [valid_path] = self.directory.glob("*.json")
+        finished = {**self._job(), "id": "MES-previous", "status": "sent", "fg": "sent"}
+        outbox.write_job(self.directory / "00-previous.json", finished)
+        invalid_path = self.directory / "01-broken.json"
+        outbox.write_job(invalid_path, {"status": "queued"})
+        self.assertEqual(sorted(self.directory.glob("*.json"))[1], invalid_path)
+
+        with self.assertLogs("mes_web.erpnext.outbox", level="ERROR"):
+            self.assertFalse(hooks.poll(manager, self.config))
+        self.assertEqual(json.loads(valid_path.read_text(encoding="utf-8"))["status"], "sent")
+        self.assertEqual(self.erp.stock["docstatus"], 1)
+        self.assertEqual(source.for_manager(manager).status()["hatalar"],
+                         [{"neden": "outbox_kaydi_okunamadi", "emir": invalid_path.stem}])
+
+    def test_rereport_of_corrupt_job_returns_a_controlled_error(self) -> None:
+        manager = self._start(3)
+        result = manager.accept_active_work_order()
+        self.assertEqual(kapi.rapor_ver(result, self.config)["status"], "queued")
+        [path] = self.directory.glob("*.json")
+        job = self._job()
+        for contents in ('{"status":', '{"status":"queued"}', json.dumps({**job, "good_qty": "3"})):
+            with self.subTest(contents=contents):
+                path.write_text(contents, encoding="utf-8")
+                self.assertEqual(kapi.rapor_ver(result, self.config),
+                                 {"status": "error", "reason": "outbox_kaydi_okunamadi"})
+                self.assertEqual(path.read_text(encoding="utf-8"), contents)
+        self.assertEqual(source.for_manager(manager).status()["hatalar"],
+                         [{"neden": "outbox_kaydi_okunamadi", "emir": NAME}])
+        self.assertEqual(self.erp.writes, [])
+
     def test_zero_good_only_closes_order(self) -> None:
         self.assertEqual(self._short(0)["erpnext_report"]["status"], "queued")
         self.assertFalse(self._flush())
@@ -172,6 +225,17 @@ class ReporterTests(unittest.TestCase):
         self.assertFalse(self._flush())
         self.assertEqual(self._job()["status"], "rejected")
         self.assertEqual(self.erp.writes, [])
+
+    def test_order_cancelled_after_draft_is_never_submitted_or_closed(self) -> None:
+        self._short(2)
+        self.erp.cancel_after_draft = True
+        self.assertFalse(self._flush())
+        self.assertEqual((self._job()["status"], self._job()["reason"]), ("rejected", "erpnext_iptal"))
+        self.assertEqual(self.erp.stock["docstatus"], 0)
+        self.assertEqual(self.erp.writes, [
+            ("POST", "/api/method/erpnext.manufacturing.doctype.work_order.work_order.make_stock_entry"),
+            ("POST", "/api/resource/Stock Entry"),
+        ])
 
     def test_non_erp_orders_sim_and_disk_failure(self) -> None:
         for product in ("BOX-RED", "PKT-A"):

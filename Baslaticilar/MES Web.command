@@ -45,6 +45,7 @@ cd "$REPO_ROOT"
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 
+unset MES_WEB_GIYOTIN_IZIN
 if [ -z "$KIP" ]; then
   if [ -x "$VENV_PY" ]; then
     PY="$VENV_PY"
@@ -80,6 +81,7 @@ fi
 for name in $(compgen -e | grep '^MES_WEB_' || true); do
   unset "$name"
 done
+case "$MODE" in Demo|Physical) export MES_WEB_GIYOTIN_IZIN=acik ;; esac
 export MES_WEB_HOST=127.0.0.1
 export MES_WEB_PORT="$PORT"
 export MES_WEB_TOPIC_ROOT=sau/iot/mega/konveyor

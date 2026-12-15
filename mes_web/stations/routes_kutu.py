@@ -11,12 +11,18 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
 from . import bantlama
+from .izleyici import KutuIzleyici
 from .ortam import RayOrtami
+
+
+_LOG = logging.getLogger(__name__)
+_izleyici: KutuIzleyici | None = None
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
@@ -45,8 +51,17 @@ def build_router(ortam: RayOrtami) -> APIRouter:
 
 
 def baslat(ortam: RayOrtami) -> None:
-    return None
+    global _izleyici
+    _izleyici = KutuIzleyici(ortam)
+    try:
+        _izleyici.baslat()
+    except (OSError, RuntimeError):
+        _LOG.exception("Kutu izleyicisi başlatılamadı.")
+        durdur()
 
 
 def durdur() -> None:
-    return None
+    global _izleyici
+    izleyici, _izleyici = _izleyici, None
+    if izleyici is not None:
+        izleyici.durdur()

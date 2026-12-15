@@ -6,6 +6,25 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
   const basla = find("basla");
   const bitir = find("bitir");
   const hata = find("hata");
+  const hurdaUyarisi = document.createElement("p");
+  hurdaUyarisi.className = "istasyon-uyari";
+  hurdaUyarisi.setAttribute("role", "alert");
+  hurdaUyarisi.hidden = true;
+  panel.prepend(hurdaUyarisi);
+
+  const kaliteButonlari = document.createElement("div");
+  kaliteButonlari.className = "istasyon-eylemler";
+  kaliteButonlari.hidden = true;
+  const kayip = document.createElement("button");
+  kayip.type = "button";
+  kayip.id = "bantlama-kayip";
+  kayip.textContent = "Kalan kutuları kayıp say";
+  const eksikKapat = document.createElement("button");
+  eksikKapat.type = "button";
+  eksikKapat.id = "bantlama-eksik-kapat";
+  eksikKapat.textContent = "İş emrini eksik kapat";
+  kaliteButonlari.append(kayip, eksikKapat);
+  hata.before(kaliteButonlari);
   const renkler = {red: "kırmızı", yellow: "sarı", blue: "mavi"};
   const hatalar = {
     ACIK_KUTU: "Önce açık kutuyu tamamlayın.",
@@ -14,14 +33,18 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
     ERP_IPTAL: "İş emri ERPNext’te iptal edildi.",
     KESIM_BITMEDI: "Önce kesimi tamamlayın.",
     VARDIYA_KAPALI: "Önce vardiyayı açın.",
+    KUTULAR_BITMEDI: "Önce kutuları teslim edin.",
+    ACTIVE_ORDER_MISMATCH: "Aktif iş emri değişti.",
+    EKSIK_KAPAMA_HAZIR_DEGIL: "Eksik kapama için konveyör kararlarının tamamlanması gerekiyor.",
   };
   let istasyon = null;
   let bantlama = null;
+  let kalite = null;
   let gonderiliyor = false;
   let tur = 0;
 
   function uyar(element, message) {
-    element.textContent = message;
+    if (element.textContent !== message) element.textContent = message;
     element.hidden = !message;
   }
 
@@ -62,6 +85,14 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
     basla.disabled = !kullanilabilir || !istasyon.vardiya_acik || emir.erp_iptal ||
       emir.istasyonlar.kesim?.durum !== "bitti" || satir?.durum !== "bekliyor";
     bitir.disabled = !kullanilabilir || !satir?.bitir_acik || Boolean(kutu);
+    const kaliteAyniEmir = ayniEmir && kalite?.order_id === emir.order_id;
+    const uyarilar = kaliteAyniEmir ? kalite.kutular.map(box => box.uyari).filter(Boolean) : [];
+    uyar(hurdaUyarisi, uyarilar.join(" · "));
+    kayip.hidden = !kaliteAyniEmir || !kalite.kayip_acik;
+    eksikKapat.hidden = !kaliteAyniEmir || !kalite.eksik_kapat_acik;
+    kaliteButonlari.hidden = kayip.hidden && eksikKapat.hidden;
+    kayip.disabled = kayip.hidden || gonderiliyor;
+    eksikKapat.disabled = eksikKapat.hidden || gonderiliyor;
   }
 
   async function getir(url) {
@@ -72,13 +103,15 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
 
   async function yenile() {
     const kimlik = ++tur;
-    const [table, bant] = await Promise.allSettled([
+    const [table, bant, karar] = await Promise.allSettled([
       getir("/api/v2/istasyonlar"),
       getir("/api/v2/bantlama"),
+      getir("/api/v2/kalite"),
     ]);
     if (kimlik !== tur) return;
     istasyon = table.status === "fulfilled" ? table.value : null;
     bantlama = bant.status === "fulfilled" ? bant.value : null;
+    kalite = karar.status === "fulfilled" ? karar.value : null;
     if (istasyon && !bantlama) {
       hata.dataset.baglanti = "kesik";
       uyar(hata, "Bantlama durumuna ulaşılamıyor.");
@@ -105,6 +138,7 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
         uyar(hata, hatalar[detail] || "Bantlama işlemi tamamlanamadı.");
       } else {
         bantlama = null;
+        kalite = null;
       }
     } catch {
       uyar(hata, "İşlem için MES’e ulaşılamadı.");
@@ -121,6 +155,16 @@ if (panel && location.pathname.split("/").filter(Boolean).pop() === "bantlama") 
   });
   basla.addEventListener("click", () => gonder("/api/v2/istasyonlar/bantlama/basla", {}));
   bitir.addEventListener("click", () => gonder("/api/v2/istasyonlar/bantlama/bitir", {}));
+  kayip.addEventListener("click", () => {
+    if (!kayip.disabled && window.confirm("Konveyör boş mu?")) {
+      gonder("/api/v2/kalite/kayip", {order_id: kalite.order_id});
+    }
+  });
+  eksikKapat.addEventListener("click", () => {
+    if (!eksikKapat.disabled && window.confirm("İş emrini eksik kapatmak istiyor musunuz?")) {
+      gonder("/api/v2/is-emri/kapat-eksik", {order_id: kalite.order_id});
+    }
+  });
   document.getElementById("basla").parentElement.hidden = true;
   panel.hidden = false;
 

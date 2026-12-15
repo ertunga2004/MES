@@ -55,3 +55,20 @@
 .istasyon :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .istasyon-olaylar { margin: 0; padding-inline-start: 1.3rem; }
 .istasyon-olaylar li + li { margin-top: .35rem; }
+
+.bantlama-ozet { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
+.bantlama-ozet strong { display: block; font-size: clamp(1.35rem, 4vw, 2rem); overflow-wrap: anywhere; }
+.bantlama-adimlar { display: grid; gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.bantlama-adimlar button {
+  width: 100%;
+  min-height: 48px;
+  padding: .55rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  text-align: start;
+  font-weight: 700;
+  color: white;
+  background: var(--accent);
+}
+.bantlama-adimlar button:disabled { background: #e3e4e0; color: #515951; }
+.bantlama-stok-notu { padding: .55rem .85rem; background: var(--accent-soft); border-radius: .5rem; }

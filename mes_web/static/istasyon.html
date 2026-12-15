@@ -37,6 +37,21 @@
       <p id="hata" class="istasyon-uyari" role="alert" hidden></p>
     </section>
 
+    <section id="bantlama-panel" class="istasyon-panel bantlama-panel" aria-label="Bantlama" hidden>
+      <div class="bantlama-ozet">
+        <p>Kalan bant <strong id="bantlama-kalan">—</strong></p>
+        <p>Etkin kutu <strong id="bantlama-kutu" aria-live="polite">—</strong></p>
+      </div>
+      <p>Ara stok <span id="bantlama-stok">—</span></p>
+      <ol id="bantlama-adimlar" class="bantlama-adimlar"></ol>
+      <p id="bantlama-stok-notu" class="bantlama-stok-notu" hidden></p>
+      <div class="istasyon-eylemler">
+        <button id="bantlama-basla" type="button" disabled>Başla</button>
+        <button id="bantlama-bitir" type="button" disabled>İşi bitir</button>
+      </div>
+      <p id="bantlama-hata" class="istasyon-uyari" role="alert" hidden></p>
+    </section>
+
     <section class="istasyon-panel">
       <h2 id="olay-baslik">Son olaylar</h2>
       <p id="olay-bos" class="istasyon-ikincil">Henüz olay yok.</p>
@@ -44,5 +59,6 @@
     </section>
   </main>
   <script src="/static/istasyon.js"></script>
+  <script type="module" src="/static/istasyon.bantlama.js"></script>
 </body>
 </html>

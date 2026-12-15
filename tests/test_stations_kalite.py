@@ -10,7 +10,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mes_web.erpnext import hooks
+from mes_web.erpnext import hooks, kapi
 from mes_web.oee_state import OeeRuntimeStateManager, default_runtime_state
 from mes_web.stations import routes_kutu
 from mes_web.stations.izleyici import Kalite
@@ -94,8 +94,10 @@ class KaliteTests(unittest.TestCase):
 
     def test_same_hurda_resumes_after_buffer_decrement_before_excel_record(self) -> None:
         self._teslim(1)
-        self._mega(["KIRMIZI"])
+        self._mega(["KIRMIZI"] * 3)
+        self.assertEqual(self.manager.read_state()["station1"]["componentBuffer"]["byColor"]["red"], 3)
         write = self.kayit.kaydet
+        repeat_results = []
 
         def interrupted(olay, apply=None):
             if olay.get("kod") == "konveyor_hurda":
@@ -104,12 +106,22 @@ class KaliteTests(unittest.TestCase):
 
         with patch.object(self.kayit, "kaydet", side_effect=interrupted), self.assertRaises(OSError):
             self.kalite.tur()
-        with patch.object(self.manager, "hurda_tampondan_dus", wraps=self.manager.hurda_tampondan_dus) as drop:
+        self.assertEqual(self.manager.read_state()["station1"]["componentBuffer"]["byColor"]["red"], 2)
+        drop_once = self.manager.hurda_tampondan_dus
+
+        def replay(*args, **kwargs):
+            result = drop_once(*args, **kwargs)
+            repeat_results.append(result)
+            return result
+
+        with patch.object(self.manager, "hurda_tampondan_dus", side_effect=replay) as drop:
             self.kalite.tur()
             self.kalite.tur()
         drop.assert_called_once_with("red", anahtar="WO-K001", adet=1)
+        [repeat] = repeat_results
+        self.assertEqual((repeat["yinelenen"], repeat["dusen"]), (True, 0))
         state = self.manager.read_state()
-        self.assertEqual(state["station1"]["componentBuffer"]["byColor"]["red"], 0)
+        self.assertEqual(state["station1"]["componentBuffer"]["byColor"]["red"], 2)
         self.assertEqual(state["stations"]["hurda_tampon"], ["WO-K001"])
         self.assertEqual([event["event_type_id"] for event in self._events()], [49])
 
@@ -127,7 +139,9 @@ class KaliteTests(unittest.TestCase):
         self.assertEqual([event["okunan"] for event in self._events() if event["event_type_id"] == 49],
                          ["yok", "yok"])
         self.assertEqual(self.manager.read_state()["stations"].get("hurda_tampon", []), [])
-        self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").json()["order"]["goodQty"], 1)
+        closed = self._post("/api/v2/is-emri/kapat-eksik")
+        self.assertEqual(closed.status_code, 200)
+        self.assertEqual((closed.json()["status"], closed.json()["order"]["goodQty"]), ("completed", 1))
 
     def test_kayip_does_not_overwrite_a_result_arriving_during_the_request(self) -> None:
         self._teslim(3)
@@ -150,19 +164,32 @@ class KaliteTests(unittest.TestCase):
         self.assertEqual(approved["box_id"], "WO-K001")
 
     def _cancel_requires_operator(self, *, enq: bool) -> None:
-        self._teslim(1, iptal=True, bantlama_bitti=True)
+        self._teslim(1, iptal=True)
         if enq:
             self._mega(["MAVI"], only_enq=True)
-        with patch.object(hooks, "report", return_value={"status": "rejected"}) as report:
+        with (
+            patch.object(hooks, "report", return_value={"status": "rejected"}) as report,
+            patch.object(kapi, "kapat_kisa", wraps=kapi.kapat_kisa) as close,
+        ):
             self.kalite.tur()
             self.assertEqual(self._events(), [])
             self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "WO")
-            self.assertEqual(self._post("/api/v2/kalite/kayip").json()["kayip"], ["WO-K001"])
+            early = self._post("/api/v2/kalite/kayip")
+            self.assertEqual((early.status_code, early.json()["detail"]), (409, "KUTULAR_BITMEDI"))
+            close.assert_not_called()
+            self._teslim(1, iptal=True, bantlama_bitti=True)
+            lost = self._post("/api/v2/kalite/kayip")
+            self.assertEqual((lost.status_code, lost.json()["kayip"]), (200, ["WO-K001"]))
             self.kalite.tur()
             self.kalite.tur()
+        close.assert_called_once()
+        self.assertEqual(close.call_args.args, (self.manager, "erp_iptal"))
+        self.assertEqual(close.call_args.kwargs["expected_order_id"], "WO")
         report.assert_called_once()
         self.assertTrue(report.call_args.args[0]["kisa_kapama"])
-        self.assertEqual([event["event_type_id"] for event in self._events()], [49, 47])
+        events = self._events()
+        self.assertEqual([event["event_type_id"] for event in events], [49, 47])
+        self.assertEqual(events[0]["neden"], "kayip")
         self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "")
         self.assertTrue(self._post("/api/v2/kalite/kayip").json()["duplicate"])
         self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
@@ -172,6 +199,40 @@ class KaliteTests(unittest.TestCase):
 
     def test_cancel_with_unfinished_enq_requires_operator_then_auto_closes_once(self) -> None:
         self._cancel_requires_operator(enq=True)
+
+    def test_previous_order_does_not_finish_again_after_receipt_expires(self) -> None:
+        self._teslim(3)
+        self._mega(["MAVI", "MAVI", "KIRMIZI"])
+        self.kalite.tur()
+        self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").json()["status"], "completed")
+        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
+
+        def expire_previous_order(state):
+            data = section(state)
+            del data["orders"]["WO"]
+            del data["receipts"]["konveyor-bitti-WO"]
+            return None, True
+
+        self.manager.edit_stations(expire_previous_order)
+        snapshot = self.manager.read_state()
+        self.assertEqual(snapshot["workOrders"]["activeOrderId"], "NEXT")
+        self.assertIn("WO-K001", snapshot["stations"]["kutular"])
+        self.kalite.tur()
+        completions = [event["order_id"] for event in self._events() if event["event_type_id"] == 47]
+        self.assertEqual(completions, ["WO"])
+
+    def test_endpoints_reject_missing_empty_and_nonstring_request_fields(self) -> None:
+        for path in ("/api/v2/kalite/kayip", "/api/v2/is-emri/kapat-eksik"):
+            for field, detail in (("request_id", "REQUEST_ID_GEREKLI"), ("order_id", "IS_EMRI_SECILMEDI")):
+                for value in (None, "", " ", 12):
+                    with self.subTest(path=path, field=field, value=value):
+                        payload = {"request_id": "operator-1", "order_id": "WO"}
+                        if value is None:
+                            del payload[field]
+                        else:
+                            payload[field] = value
+                        response = self.client.post(path, json=payload)
+                        self.assertEqual((response.status_code, response.json()["detail"]), (400, detail))
 
     def test_all_good_preserves_main_approval(self) -> None:
         self._teslim(3)

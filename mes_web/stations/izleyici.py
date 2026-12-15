@@ -200,29 +200,30 @@ class Kalite:
 
     def _istasyonlari_bitir(self, manager) -> None:
         state = manager.read_state()
-        orders = {box["order_id"] for box in (state.get("stations") or {}).get("kutular", {}).values()}
-        for oid in sorted(orders):
-            if not self._bitise_hazir(state, oid):
-                continue
+        oid = bridge.active_order_id(state)
+        if not self._bitise_hazir(state, oid):
+            return
 
-            def uygula(current, event):
-                if not self._bitise_hazir(current, oid):
-                    raise _KararHazir()
-                count, _ = _sayim(_kutular(current, oid))
-                row = bridge.station_row(current, oid, "konveyor")
-                row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
-                event["adet"] = count
+        def uygula(current, event):
+            if not self._bitise_hazir(current, oid):
+                raise _KararHazir()
+            count, _ = _sayim(_kutular(current, oid))
+            row = bridge.station_row(current, oid, "konveyor")
+            row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
+            event["adet"] = count
 
-            try:
-                self._ortam.kayit.kaydet({
-                    "kod": "operasyon_tamamlandi", "request_id": f"konveyor-bitti-{oid}",
-                    "istasyon": "konveyor", "order_id": oid, "erp_op": "Renk Ayirma", "fazla": 0,
-                }, uygula)
-            except _KararHazir:
-                continue
+        try:
+            self._ortam.kayit.kaydet({
+                "kod": "operasyon_tamamlandi", "request_id": f"konveyor-bitti-{oid}",
+                "istasyon": "konveyor", "order_id": oid, "erp_op": "Renk Ayirma", "fazla": 0,
+            }, uygula)
+        except _KararHazir:
+            return
 
     @staticmethod
     def _bitise_hazir(state: dict, oid: str) -> bool:
+        if not oid or bridge.active_order_id(state) != oid:
+            return False
         order = bridge.order_by_id(state, oid)
         rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
         if order is None or rows.get("konveyor", {}).get("durum") == bridge.BITTI:

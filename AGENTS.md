@@ -36,6 +36,8 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Gercek kipler (bo
 
 8080 doluysa ikinci sunucu acma; kullaniciya sor. Isin bitince yalniz kendi actigin sureci kapat.
 
+**Isletim sistemi siniri (zaman ve limit kaybini onler):** Baska isletim sistemine ait baslatici dosyalarini (Windows `.cmd` ve `.ps1`, macOS `.command`) calistirmaya, o isletim sistemini taklit etmeye ya da kurmaya calisma (Mac'te PowerShell, Windows'ta bash/Wine vb. kurma). Bu dosyalara yalniz METIN olarak satir eklenir; dogrulamayi `python tools/check_launchers.py` ve baslatici metinlerini okuyan testler yapar. Gercek calistirma denemesi yalniz kendi isletim sisteminde yapilir. Digeri icin PR'a "yalniz metin, <isletim sistemi>'nde denenmedi" yaz: `check_launchers.py` (MISSING = 0) calisma kaniti degildir; o isletim sisteminin sahibi ogrenci (Windows: Zeynep, macOS: Zehra) birlesmeden once kendi makinesinde dener ve PR'a ekran goruntusu ekler (plan kural 10).
+
 ## Test
 - `atolye-mes-v2`: testler gercek `logs/`'a yazmaz (T0, `tests/ortam_izolasyonu.py`; [docs/BILINEN-SORUNLAR.md](docs/BILINEN-SORUNLAR.md) S1). `mes_web` kullanan her yeni `tests/test_*.py` ilk satirlarda `import ortam_izolasyonu` tasir; `tests/test_ortam_izolasyonu.py` denetler. Aralikli Windows kirmizisi icin S20.
 - Windows: `.venv\Scripts\python.exe -m unittest discover -s tests`

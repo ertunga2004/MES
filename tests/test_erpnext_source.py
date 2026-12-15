@@ -161,6 +161,52 @@ class ErpNextSourceTests(unittest.TestCase):
         self.assertEqual(code, "erpnext_emir_iptal")
         self.assertIn(bridge.ERP_IPTAL_UYARISI, excel["note"])
 
+    def test_queued_order_403_does_not_block_confirmed_active_cancellation(self) -> None:
+        self._start_cutting(0)
+        self.manager.import_work_orders(
+            [{**BOX, "orderId": "DENIED", "erpnext": {"name": "DENIED"}}], replace_existing=False
+        )
+
+        def read(name):
+            if name == "DENIED":
+                raise ErpResponseError("denied", status_code=403)
+            return self.documents[name]
+
+        self.erp.get_work_order.side_effect = read
+        self.assertTrue(hooks.poll(self.manager, self.config))
+        self.assertFalse(hooks.poll(self.manager, self.config))
+        state = self.manager.read_state()
+        self.assertEqual(state["workOrders"]["orderSequence"], ["ERP", "DENIED"])
+        self.assertEqual(state["workOrders"]["ordersById"]["DENIED"]["status"], "queued")
+        self.assertEqual(state["workOrders"]["activeOrderId"], "ERP")
+        self.assertTrue(state["stations"]["orders"]["ERP"]["erp_iptal"])
+        self.assertEqual(sum(event["event_type_id"] == 53 for event in state["stations"]["events"]), 1)
+        self.assertEqual(source.for_manager(self.manager).status()["durum"], "degraded")
+
+    def test_new_order_or_bom_403_does_not_block_other_documents(self) -> None:
+        self._start_cutting(0)
+        self.documents.update({name: {**erp_order(name), "docstatus": 1} for name in ("DENIED-BOM", "GOOD")})
+        self.erp.list_open_work_orders.return_value = [{"name": name} for name in ("DENIED-ORDER", "DENIED-BOM", "GOOD")]
+
+        def read_order(name):
+            if name == "DENIED-ORDER":
+                raise ErpResponseError("denied", status_code=403)
+            return self.documents[name]
+
+        def read_bom(name):
+            if name == "BOM-DENIED-BOM":
+                raise ErpResponseError("denied", status_code=403)
+            return bom()
+
+        self.erp.get_work_order.side_effect = read_order
+        self.erp.get_bom_items.side_effect = read_bom
+        with self.assertLogs("mes_web.erpnext.mapper", level="WARNING"):
+            self.assertTrue(hooks.poll(self.manager, self.config))
+        state = self.manager.read_state()
+        self.assertEqual(state["workOrders"]["orderSequence"], ["ERP", "GOOD"])
+        self.assertTrue(state["stations"]["orders"]["ERP"]["erp_iptal"])
+        self.assertEqual(source.for_manager(self.manager).status()["durum"], "degraded")
+
     def test_cancelled_cut_waits_for_new_live_idle_and_counted_state(self) -> None:
         self._start_cutting(3)
         self.assertTrue(hooks.poll(self.manager, self.config))
@@ -192,6 +238,26 @@ class ErpNextSourceTests(unittest.TestCase):
         bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
         self.assertFalse(hooks.poll(self.manager, self.config))
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"], {"red": 3})
+
+    def test_cancelled_cut_returns_all_seven_cuts_once(self) -> None:
+        self._start_cutting(7)
+        self.assertTrue(hooks.poll(self.manager, self.config))
+        self.assertEqual(self.manager.read_state()["stations"]["ara_stok"].get("red", 0), 0)
+
+        def settle(state):
+            cancelled = datetime.fromisoformat(state["stations"]["orders"]["ERP"]["erp_iptal_at"])
+            state["stations"]["giyotin_durum"] = {
+                "canli": {"izin": 0, "busy": 0, "boot": "B1", "n": 7,
+                          "at": (cancelled + timedelta(seconds=1)).isoformat()},
+                "sayilan_boot": "B1", "sayilan_n": 7,
+            }
+            return None, True
+
+        self.manager.edit_stations(settle)
+        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish-seven"})
+        self.assertEqual(self.manager.read_state()["stations"]["ara_stok"]["red"], 7)
+        self.assertFalse(hooks.poll(self.manager, self.config))
+        self.assertEqual(self.manager.read_state()["stations"]["ara_stok"]["red"], 7)
 
     def test_cancelled_cut_with_no_up_can_finish_at_new_boot_baseline(self) -> None:
         self._start_cutting(0)

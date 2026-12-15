@@ -14,7 +14,7 @@ from ..stations.kayit import Kayit, section
 from ..stations.table import STATIONS
 from . import client
 from .errors import ErpResponseError, ErpUnavailable
-from .mapper import map_work_orders
+from .mapper import WorkOrderMappingError, map_work_orders
 
 
 _CLOSED = ("Closed", "Stopped", "Completed")
@@ -45,6 +45,15 @@ def _listed_as_new(summary: dict, existing: dict) -> bool:
 
 def _is_closed(detail: dict) -> bool:
     return detail.get("docstatus") == 2 or detail.get("status") in _CLOSED
+
+
+def _read_document(fetch, name: str):
+    try:
+        return fetch(name)
+    except ErpResponseError as exc:
+        if exc.status_code != 403:
+            raise
+        raise WorkOrderMappingError("ERPNext belge erişimini reddetti (403).") from None
 
 
 class ErpNextSource:
@@ -80,13 +89,16 @@ class ErpNextSource:
         details = {}
 
         def read_order(name: str) -> dict:
-            detail = erp.get_work_order(name)
+            detail = _read_document(erp.get_work_order, name)
             if detail.get("name") != name:
                 raise ErpResponseError("ERPNext yanlış iş emri belgesi döndürdü.")
             details[name] = detail
             return detail
 
-        mapped = map_work_orders(new_summaries, get_work_order=read_order, get_bom_items=erp.get_bom_items)
+        mapped = map_work_orders(
+            new_summaries, get_work_order=read_order,
+            get_bom_items=lambda name: _read_document(erp.get_bom_items, name),
+        )
         degraded = len(mapped) < len(new_summaries)
         incoming = []
         for row in mapped:

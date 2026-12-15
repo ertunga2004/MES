@@ -11,13 +11,27 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
+from ..config import AppConfig
 from .ortam import RayOrtami
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/ikiz", response_class=FileResponse)
+    async def ikiz(request: Request) -> Response:
+        if request.query_params.get("twin") != "live":
+            query = request.url.include_query_params(twin="live").query
+            return RedirectResponse(f"/ikiz?{query}")
+        return FileResponse(ortam.static_dir / "ikiz.html")
+
+    @router.get("/api/v2/kip")
+    async def kip() -> dict[str, str]:
+        return {"kip": AppConfig.from_env().kip}
+
     return router
 
 

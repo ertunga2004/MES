@@ -86,7 +86,7 @@
 <body>
 <header>
   <h1>Atölye MES v2 · Teknoloji akışı ve iş rayları</h1>
-  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 8 kart tamam, B3.5 yarı). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
+  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 13 kart tamam, B3.5 yarı). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
   <div class="legend">
     <span class="chip c-zehra">Zehra · giyotin, kesim, ikiz, SİM (≈69 sa)</span>
     <span class="chip c-zeynep">Zeynep · kutu, konveyör kararı, ERPNext (≈73,5 sa)</span>
@@ -226,7 +226,8 @@
         <div class="stamp">✓ Tamamlandı · PR #16 · 14 Ara 16:47</div>
         <div class="meta">~0,5 sa (B1.6 içinde) · ön koşul B1.6</div>
         <div class="d">Bütün <code>platformio.ini</code> dosyaları <code>donanim/</code> altına; kaynak <code>CPP/</code>'de kalır. Yalnız derleme, yükleme yok.</div></div>
-      <div class="task"><div><span class="id">B5.4a</span> <span class="t">Giyotin olaylarını dinle</span></div>
+      <div class="task done"><div><span class="id">B5.4a</span> <span class="t">Giyotin olaylarını dinle</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #23 · 15 Ara 18:14 · kritik yol açıldı</div>
         <div class="meta">4 sa · ön koşul B1.6 · ilk oturum Ertunga ile</div>
         <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code> ve <code>heartbeat</code>; her <code>UP</code> bir kesim (olay 40), aynı <code>UP</code> bir kez sayılır, kesim başlamadan gelen <code>UP</code> sayılmaz, kayıp <code>UP</code> yalnız aynı <code>boot</code> içinde sayaç ilerlemişse ve <code>busy=0</code> olan <code>STATE</code> gelince telafi edilir (ilk <code>STATE</code> ve her yeni <code>boot</code> taban alınır). <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
@@ -299,10 +300,12 @@
         <div class="meta">6 sa · ön koşul B5.4a · ilk oturum Ertunga ile</div>
         <div class="d">İzin = vardiya açık + kesim başladı + emir iptal değil + cihaz taze. Yetki yoksa sıfır yayın. Kural yanlışken 2 sn'de bir <code>IZIN|0</code>.</div>
         <div class="tags"><span class="chip c-crit">en zor (5)</span></div></div>
-      <div class="task"><div><span class="id">B4.2</span> <span class="t">İkiz sayfası</span></div>
+      <div class="task done"><div><span class="id">B4.2</span> <span class="t">İkiz sayfası</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #26 · 15 Ara 17:58</div>
         <div class="meta">5 sa · ön koşul B1.6</div>
         <div class="d">Babylon modeli arşivden ayrı <code>/ikiz</code> sayfasına; ana panel değişmez.</div></div>
-      <div class="task"><div><span class="id">B4.3</span> <span class="t">Kip rozeti ve olaylar</span></div>
+      <div class="task done"><div><span class="id">B4.3</span> <span class="t">Kip rozeti ve olaylar</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #27 · 15 Ara 18:17</div>
         <div class="meta">3 sa · ön koşul B4.2 (kesim kabulü için B5.4a)</div>
         <div class="d">GERÇEK/SİM rozeti uçtan; kesim lambası, kutu ENQ/RELEASED canlı.</div></div>
     </div>
@@ -312,7 +315,8 @@
         <div class="stamp">✓ Tamamlandı · PR #21 · 14 Ara 21:55</div>
         <div class="meta">5 sa · ön koşul B1.6, K6 (Windows)</div>
         <div class="d">5 adım, kutu kimliği 1. adımda doğar, 5. adımda teslim. Ara stok bakiyesi kuralı.</div></div>
-      <div class="task"><div><span class="id">B2.3</span> <span class="t">Konveyöre devir</span></div>
+      <div class="task done"><div><span class="id">B2.3</span> <span class="t">Konveyöre devir</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #29 · 15 Ara 19:49</div>
         <div class="meta">6 sa · ön koşul B5.4a, Ek B</div>
         <div class="d">Konveyör öğesini (<code>item_id</code> + <code>queued_at</code>) sırayla kutuya bağlar; yeniden başlatma ve fazladan ENQ vakaları.</div>
         <div class="tags"><span class="chip c-crit">zor (4)</span></div></div>
@@ -381,7 +385,8 @@
         <div class="d"><code>demo erp</code>: ERPNext emri → sahte kesim → bantlama → sahte konveyör (1 yanlış renk) → eksik kapama → ERPNext'te tek Stock Entry. İptal şeridinin görsel kanıtı.</div></div>
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p>
-      <div class="task"><div><span class="id">B2.2</span> <span class="t">Bantlama tableti</span></div>
+      <div class="task done"><div><span class="id">B2.2</span> <span class="t">Bantlama tableti</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #28 · 15 Ara 19:49</div>
         <div class="meta">4 sa · ön koşul B2.1, B2.7, B5.4a</div>
         <div class="d">Kalan bant, ara stok, kutu kimliği büyük yazıyla, sıradaki adım düğmesi; iptal şeridi.</div></div>
       <div class="task"><div><span class="id">B2.5</span> <span class="t">Eksik kapama düğmesi + Excel kanıtı</span></div>

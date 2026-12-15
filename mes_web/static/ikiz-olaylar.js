@@ -22,7 +22,7 @@ function showPackage(workOrders) {
   // The dashboard projection omits materials on this branch.
   const isPackage = order && (
     order.materials?.length > 0 ||
-    /^PKT-/i.test(order.product_code || order.stock_code || "") ||
+    [order.product_code, order.stock_code].some(code => /^PKT-/i.test(code || "")) ||
     /paket/i.test(order.erp_type || "") ||
     /^packaging$/i.test(order.operation_code || "")
   );
@@ -86,6 +86,12 @@ function pollStationEvents(acceptGiyotinCycle, signal) {
   let initialized = false;
   let cutting;
   let timer;
+  let pulseTimer;
+
+  function clearPulse() {
+    clearTimeout(pulseTimer);
+    pulseTimer = undefined;
+  }
 
   async function poll() {
     const started = performance.now();
@@ -96,37 +102,48 @@ function pollStationEvents(acceptGiyotinCycle, signal) {
       });
       if (!reply.ok) throw new Error("Station events unavailable");
       const { events } = await reply.json();
-      const changes = [];
+      if (signal.aborted) return;
+
+      let latest;
+      let sawStart = false;
       for (const event of events) {
         if (event.seq <= seq) continue;
         seq = event.seq;
-        if (event.event_type_id === 42) changes.push(true);
-        if (event.event_type_id === 40) changes.push(false);
-      }
-
-      if (!initialized) {
-        cutting = changes.at(-1);
-        initialized = true;
-      } else {
-        for (const [index, active] of changes.entries()) {
-          cutting = active;
-          if (signal.aborted) return;
-          acceptGiyotinCycle(cutting);
-          // A fast cycle can start and end between two polls.
-          if (active && changes[index + 1] === false) {
-            await new Promise(resolve => setTimeout(resolve, 500));
-          }
+        if (event.event_type_id === 42) {
+          sawStart = true;
+          latest = true;
+        } else if (event.event_type_id === 40) {
+          latest = false;
         }
       }
-      if (!signal.aborted) acceptGiyotinCycle(cutting);
+
+      if (latest !== undefined) {
+        clearPulse();
+        cutting = latest;
+      }
+      if (initialized && sawStart && latest === false) {
+        // Show one pulse for cycles that started and ended between polls.
+        acceptGiyotinCycle(true);
+        pulseTimer = setTimeout(() => {
+          pulseTimer = undefined;
+          acceptGiyotinCycle(cutting);
+        }, 500);
+      } else if (pulseTimer === undefined) {
+        acceptGiyotinCycle(cutting);
+      }
+      initialized = true;
     } catch {
+      clearPulse();
       if (!signal.aborted) acceptGiyotinCycle(undefined);
     } finally {
       if (!signal.aborted) timer = setTimeout(poll, Math.max(0, 1000 - (performance.now() - started)));
     }
   }
 
-  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+    clearPulse();
+  }, { once: true });
   void poll();
 }
 

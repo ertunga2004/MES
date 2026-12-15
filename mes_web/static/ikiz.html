@@ -11,6 +11,11 @@
       .digital-twin .mes-sim-panel,
       #tab-digital-twin:not([data-ikiz-ready]) > :not(.digital-twin-heading),
       #tab-digital-twin:not([data-ikiz-ready]) [data-twin-physical-analysis] { display: none; }
+      [data-ikiz-paket] {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--panel-border);
+      }
       [data-ikiz-kip="gercek"] { color: var(--green); }
       [data-ikiz-kip="sim"] { color: var(--accent); }
       [data-ikiz-kip="bilinmiyor"] { color: var(--red); }
@@ -119,13 +124,13 @@
               <div class="mes-sim-links mes-sim-panel">
                 <button class="tab-button" type="button" data-sim-tab="anylogic">AnyLogic kontrollerine git</button>
               </div>
+
+              <section data-ikiz-paket aria-labelledby="ikiz-paket-title" hidden>
+                <h3 id="ikiz-paket-title">Paketleme</h3>
+                <ul aria-label="Stok"></ul>
+              </section>
             </section>
           </div>
-
-          <section class="panel" data-ikiz-paket aria-labelledby="ikiz-paket-title" hidden>
-            <h3 id="ikiz-paket-title">Paketleme</h3>
-            <ul aria-label="Stok"></ul>
-          </section>
 
           <section id="twin-anylogic-control" class="panel mes-sim-panel" aria-labelledby="twin-anylogic-title">
             <div class="panel-head">

@@ -11,19 +11,39 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter
 
+from .giyotin import GiyotinDinleyici
 from .ortam import RayOrtami
+
+_LOG = logging.getLogger(__name__)
+_dinleyici: GiyotinDinleyici | None = None
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/api/v2/giyotin")
+    def giyotin_durumu() -> dict:
+        return (_dinleyici or GiyotinDinleyici(ortam)).ozet()
+
     return router
 
 
 def baslat(ortam: RayOrtami) -> None:
-    return None
+    global _dinleyici
+    _dinleyici = GiyotinDinleyici(ortam)
+    try:
+        _dinleyici.baslat()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        _LOG.exception("Giyotin MQTT dinleyicisi başlatılamadı")
+        durdur()
 
 
 def durdur() -> None:
-    return None
+    global _dinleyici
+    dinleyici, _dinleyici = _dinleyici, None
+    if dinleyici is not None:
+        dinleyici.durdur()

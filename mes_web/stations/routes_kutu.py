@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from . import bantlama
-from .izleyici import KutuIzleyici
+from .izleyici import Kalite, KutuIzleyici, kalite_ozeti
 from .ortam import RayOrtami
 
 
@@ -27,6 +27,16 @@ _izleyici: KutuIzleyici | None = None
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+    kalite = Kalite(ortam)
+
+    def istek_alanlari(payload: dict[str, Any]) -> tuple[str, str]:
+        request_id = payload.get("request_id")
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise HTTPException(status_code=400, detail="REQUEST_ID_GEREKLI")
+        order_id = payload.get("order_id")
+        if not isinstance(order_id, str) or not order_id.strip():
+            raise HTTPException(status_code=400, detail="IS_EMRI_SECILMEDI")
+        return request_id.strip(), order_id.strip()
 
     @router.get("/api/v2/bantlama")
     def bantlama_durumu() -> dict[str, Any]:
@@ -46,6 +56,30 @@ def build_router(ortam: RayOrtami) -> APIRouter:
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"ok": True, "event": sonuc["olay"], "duplicate": sonuc["yinelenen"]}
+
+    @router.get("/api/v2/kalite")
+    def kalite_durumu() -> dict[str, Any]:
+        return kalite_ozeti(ortam.get_manager().read_state())
+
+    @router.post("/api/v2/kalite/kayip")
+    def kalite_kayip(payload: dict[str, Any]) -> dict[str, Any]:
+        request_id, order_id = istek_alanlari(payload)
+        try:
+            return kalite.kayip(order_id, request_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @router.post("/api/v2/is-emri/kapat-eksik")
+    def kapat_eksik(payload: dict[str, Any]) -> dict[str, Any]:
+        _, order_id = istek_alanlari(payload)
+        try:
+            result = kalite.eksik_kapat(order_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "status": "already_closed" if result.get("already_closed") else "completed",
+            "order": result["order"], "erpnext_report": result["erpnext_report"],
+        }
 
     return router
 

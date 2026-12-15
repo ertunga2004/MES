@@ -85,7 +85,7 @@
 <body>
 <header>
   <h1>Atölye MES v2 · Teknoloji akışı ve iş rayları</h1>
-  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 7 kart tamam). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
+  <p class="sub">Kaynak: <code>docs/atolye-v2/ray-plani-atolye-mes-v2.md</code>, dal <code>atolye-mes-v2</code> (14 Aralık 2026 akşamı: 8 kart tamam). İş bölümü: Öneri B, dikey dilim. Teslim 25 Aralık; son günler tasarım raporu.</p>
   <div class="legend">
     <span class="chip c-zehra">Zehra · giyotin, kesim, ikiz, SİM (≈69 sa)</span>
     <span class="chip c-zeynep">Zeynep · kutu, konveyör kararı, ERPNext (≈73,5 sa)</span>
@@ -229,7 +229,8 @@
         <div class="meta">4 sa · ön koşul B1.6 · ilk oturum Ertunga ile</div>
         <div class="d">MQTT'den <code>BTN/DOWN/UP/STATE</code> ve <code>heartbeat</code>; her <code>UP</code> bir kesim (olay 40), aynı <code>UP</code> bir kez sayılır, kesim başlamadan gelen <code>UP</code> sayılmaz, kayıp <code>UP</code> yalnız aynı <code>boot</code> içinde sayaç ilerlemişse ve <code>busy=0</code> olan <code>STATE</code> gelince telafi edilir (ilk <code>STATE</code> ve her yeni <code>boot</code> taban alınır). <code>giyotin_durum</code> sözleşmesini yazar. Komut yayınlamaz.</div>
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
-      <div class="task"><div><span class="id">B2.1</span> <span class="t">Kesim tableti</span></div>
+      <div class="task done"><div><span class="id">B2.1</span> <span class="t">Kesim tableti</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #24 · 15 Ara 11:40</div>
         <div class="meta">4 sa · ön koşul B1.6</div>
         <div class="d">İzin rozeti, adet/minimum, son 10 giyotin olayı, Başla / İşi bitir; iptal şeridi.</div></div>
     </div>

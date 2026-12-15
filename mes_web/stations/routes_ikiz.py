@@ -12,12 +12,18 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 from __future__ import annotations
 
 from fastapi import APIRouter
+from fastapi.responses import FileResponse
 
 from .ortam import RayOrtami
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/ikiz", response_class=FileResponse)
+    async def ikiz() -> FileResponse:
+        return FileResponse(ortam.static_dir / "ikiz.html")
+
     return router
 
 

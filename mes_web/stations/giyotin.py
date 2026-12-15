@@ -114,8 +114,8 @@ class GiyotinDinleyici:
             self._boot, self._sayilan_n = boot, n
             self._sicrama_adayi = None
             self._ileride_sayilan.clear()
-        else:
-            self._sayaci_guncelle(n, busy, retained)
+        elif not retained:
+            self._sayaci_guncelle(n, busy)
 
         durum = {"izin": izin, "busy": busy, "n": n, "boot": boot}
         ayarlar = {alan: _sayi(alanlar.get(alan, "")) for alan in _AYARLAR}
@@ -132,17 +132,14 @@ class GiyotinDinleyici:
                 self._son_gorulme = at
                 self._son_durum_zamani = alindi
 
-    def _sayaci_guncelle(self, n: int, busy: int, retained: bool) -> None:
+    def _sayaci_guncelle(self, n: int, busy: int) -> None:
         if self._sira_gecerli(n):
-            if not retained and n >= self._sayilan_n:
+            if n >= self._sayilan_n:
                 self._sicrama_adayi = None
             if busy == 0:
                 for eksik in range(self._sayilan_n + 1, n + 1):
                     self._kesim_kaydet(eksik, "durum")
             return
-        if retained:
-            return
-
         ilk = self._sicrama_adayi
         if ilk is None or not 0 <= n - ilk <= _MAKS_SAYAC_SICRAMASI:
             self._sicrama_adayi = n

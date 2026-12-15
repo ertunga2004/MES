@@ -128,6 +128,30 @@ class GiyotinTests(unittest.TestCase):
         self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "durum")])
         self.assertEqual(self.saklanan_durum()["sayilan_n"], 11)
 
+    def test_ayni_boot_retained_mesaj_yalniz_son_alani_gunceller(self):
+        self.basla()
+        self.durum(10)
+        onceki = self.saklanan_durum()
+        self.durum(11, retain=True)
+        durum = self.saklanan_durum()
+        self.assertEqual(durum["son"]["n"], 11)
+        for alan in ("canli", "sayilan_boot", "sayilan_n"):
+            self.assertEqual(durum[alan], onceki[alan], alan)
+        self.assertEqual(self.olaylar(), [])
+        self.durum(11)
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "durum")])
+
+    def test_ayni_boot_retained_mesaj_sicrama_adayini_korur(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        self.durum(11, retain=True)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING"):
+            self.durum(5001)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 5001)
+        self.assertEqual(self.olaylar(), [])
+
     def test_yalniz_iki_tutarli_canli_state_yeni_taban_olur(self):
         self.basla()
         self.durum(10)

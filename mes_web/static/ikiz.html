@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Üretim hattı ikizi · Atölye MES</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/digital-twin.css">
+    <style>.mes-sim-panel { display: none; }</style>
+  </head>
+  <body>
+    <main class="app-shell">
+        <section id="tab-digital-twin" class="digital-twin tab-panel" aria-labelledby="digital-twin-title">
+          <div class="panel-head digital-twin-heading">
+            <h2 id="digital-twin-title">Hat modeli ve analiz</h2>
+            <div class="digital-twin-heading-actions">
+              <a class="tab-button" href="#digital-twin-kpi-title" data-twin-physical-analysis>Analize geç</a>
+              <a class="tab-button mes-sim-panel" href="#twin-anylogic-control">Simülasyon kontrolüne geç</a>
+              <span class="runtime-badge digital-twin-badge" data-twin-source-badge data-twin-nonmodel>ÖRNEK VERİ</span>
+              <span class="runtime-badge digital-twin-badge is-live mes-sim-panel">ANYLOGIC</span>
+            </div>
+          </div>
+
+          <div class="digital-twin-layout">
+            <section class="panel digital-twin-diagram-panel" aria-labelledby="digital-twin-diagram-title">
+              <div class="panel-head">
+                <h3 id="digital-twin-diagram-title">3B üretim hattı</h3>
+                <span class="panel-note" data-twin-line></span>
+              </div>
+              <div class="digital-twin-viewport">
+                <canvas id="digital-twin-canvas" tabindex="0" aria-label="Döndürülebilen 3B Giyotin, konveyör, robot, sensörler ve paketleme hattı" hidden></canvas>
+                <figure class="digital-twin-diagram" data-twin-diagram>
+                  <figcaption>Konveyör</figcaption>
+                  <ol>
+                    <li>Sensör <small>SENS-01</small></li>
+                    <li>Ara stok <small>BUF-01</small></li>
+                    <li>Robot <small>ARM-01</small></li>
+                  </ol>
+                </figure>
+              </div>
+              <div class="digital-twin-views" role="group" aria-label="Kamera açıları" hidden>
+                <button class="tab-button" data-twin-view="overview" type="button" aria-pressed="true">Genel</button>
+                <button class="tab-button" data-twin-view="front" type="button" aria-pressed="false">Ön</button>
+                <button class="tab-button" data-twin-view="top" type="button" aria-pressed="false">Üst</button>
+                <button class="tab-button" data-twin-view="robot" type="button" aria-pressed="false">Robot</button>
+                <button class="tab-button" data-twin-view="giyotin" type="button" aria-pressed="false">Giyotin</button>
+              </div>
+              <p class="panel-note digital-twin-note" data-twin-scene-status role="status">3B model yükleniyor…</p>
+            </section>
+
+            <section class="panel digital-twin-sidebar" aria-labelledby="digital-twin-telemetry-title">
+              <h3 id="digital-twin-telemetry-title">Telemetri</h3>
+              <dl class="digital-twin-metrics" data-twin-nonmodel>
+                <div><dt>Hız</dt><dd data-twin-value="speed">—</dd></div>
+                <div><dt>Sıcaklık</dt><dd data-twin-value="temperature">—</dd></div>
+                <div><dt>Doluluk</dt><dd data-twin-value="fillLevel">—</dd></div>
+                <div><dt>Sayaç</dt><dd data-twin-value="count">—</dd></div>
+              </dl>
+              <dl class="digital-twin-metrics" data-twin-giyotin>
+                <div><dt>Giyotin</dt><dd role="status" aria-atomic="true" data-twin-giyotin-status>Kesim verisi bekleniyor</dd></div>
+              </dl>
+              <p class="panel-note digital-twin-note" data-twin-status data-twin-nonmodel role="status"></p>
+
+              <div class="digital-twin-controls" data-twin-nonmodel>
+                <label for="digital-twin-source">Veri kaynağı</label>
+                <select id="digital-twin-source">
+                  <option value="demo">Örnek simülasyon</option>
+                  <option value="live">Fiziksel hat · MES</option>
+                  <option value="anylogic" hidden>AnyLogic simülasyonu</option>
+                </select>
+                <div class="digital-twin-demo-controls" data-twin-demo-controls>
+                  <label for="digital-twin-scenario">Senaryo</label>
+                  <select id="digital-twin-scenario" disabled>
+                    <option value="">Senaryolar</option>
+                  </select>
+                  <fieldset class="digital-twin-playback" disabled>
+                    <legend>Zaman kontrolü</legend>
+                    <button class="tab-button" type="button" data-twin-play>Oynat</button>
+                    <button class="tab-button" type="button" data-twin-pause disabled>Duraklat</button>
+                    <button class="tab-button" type="button" data-twin-restart>Başa dön</button>
+                    <label class="digital-twin-rate" for="digital-twin-speed">
+                      Hız
+                      <select id="digital-twin-speed">
+                        <option value="1">1×</option>
+                        <option value="5">5×</option>
+                        <option value="10">10×</option>
+                        <option value="20">20×</option>
+                      </select>
+                    </label>
+                    <input id="digital-twin-timeline" class="digital-twin-timeline" type="range" min="0" max="1" value="0" aria-label="Senaryo zaman çizelgesi" />
+                  </fieldset>
+                  <div class="digital-twin-time" hidden>
+                    <span class="panel-note" data-twin-playback-status role="status"></span>
+                    <span class="panel-note" data-twin-time aria-label="Senaryo süresi"></span>
+                  </div>
+                  <details data-twin-pose hidden>
+                    <summary>Robot poz simülasyonu</summary>
+                    <form class="digital-twin-pose">
+                      <label>S1 · Taban (°)<input name="s1" type="number" min="0" max="180" value="90" required></label>
+                      <label>S2 · Omuz (°)<input name="s2" type="number" min="0" max="180" value="90" required></label>
+                      <label>S3 · Dirsek (°)<input name="s3" type="number" min="0" max="180" value="90" required></label>
+                      <label>S4 · Kavrayıcı (°)<input name="s4" type="number" min="0" max="180" value="90" required></label>
+                      <button class="tab-button" type="submit">Modelde göster</button>
+                      <p class="panel-note" data-twin-pose-note role="status"></p>
+                    </form>
+                  </details>
+                </div>
+              </div>
+              <div class="mes-sim-panel" data-sim-view="digital-twin" aria-label="Dijital ikiz model telemetrisi"></div>
+              <div class="mes-sim-links mes-sim-panel">
+                <button class="tab-button" type="button" data-sim-tab="anylogic">AnyLogic kontrollerine git</button>
+              </div>
+            </section>
+          </div>
+
+          <section id="twin-anylogic-control" class="panel mes-sim-panel" aria-labelledby="twin-anylogic-title">
+            <div class="panel-head">
+              <h3 id="twin-anylogic-title">AnyLogic simülasyon kontrolü</h3>
+              <span class="plant-led" data-twin-sim-state></span>
+            </div>
+            <dl class="digital-twin-metrics" data-twin-sim-connections></dl>
+            <div class="anylogic-actions">
+              <button type="button" class="tab-button is-active" data-twin-sim-action="start" disabled>Başlat</button>
+              <button type="button" class="tab-button" data-twin-sim-action="pause" disabled>Duraklat</button>
+              <button type="button" class="tab-button" data-twin-sim-action="resume" disabled>Devam et</button>
+              <button type="button" class="tab-button" data-twin-sim-action="stop" disabled>Durdur</button>
+              <button type="button" class="tab-button" data-twin-sim-action="reset" disabled>Sıfırla</button>
+            </div>
+            <p class="panel-note" data-twin-sim-feedback role="status"></p>
+          </section>
+
+          <section class="panel" aria-labelledby="digital-twin-kpi-title" data-twin-physical-analysis>
+            <div class="panel-head">
+              <h3 id="digital-twin-kpi-title">Performans göstergeleri</h3>
+              <p class="panel-note" data-twin-analysis-time></p>
+            </div>
+            <dl class="digital-twin-kpis">
+              <div><dt>OEE</dt><dd data-twin-kpi="oee">—</dd><small data-twin-availability>Kullanılabilirlik —</small></div>
+              <div><dt>Verimlilik</dt><dd data-twin-kpi="performance">—</dd><small data-twin-performance-note>İdeal çevrime göre üretim</small></div>
+              <div><dt>Kalite</dt><dd data-twin-kpi="quality">—</dd><small>İlk seferde sağlam ürün oranı</small></div>
+              <div><dt>Enerji</dt><dd data-twin-kpi="energyKwh">—</dd><small data-twin-energy-note></small></div>
+            </dl>
+            <p class="panel-note digital-twin-note" data-twin-analysis-source></p>
+          </section>
+          <section class="panel" aria-labelledby="digital-twin-equipment-title" data-twin-physical-analysis>
+            <div class="panel-head"><h3 id="digital-twin-equipment-title">Robot ve konveyör süreleri</h3></div>
+            <dl class="digital-twin-equipment">
+              <div><dt>Robot kol çalışması</dt><dd data-twin-kpi="robotWork">—</dd><small data-twin-robot-share>Çalışma oranı —</small></div>
+              <div><dt>Robot kol boşta</dt><dd data-twin-kpi="robotIdle">—</dd><small>İki çalışma arasındaki gözlenen süre</small></div>
+              <div><dt>Konveyör çalışması</dt><dd data-twin-kpi="beltRun">—</dd><small data-twin-belt-share>Hareket oranı —</small></div>
+              <div><dt>Konveyör duruşu</dt><dd data-twin-kpi="beltStop">—</dd><small>Gözlenen toplam duruş süresi</small></div>
+              <div><dt>Ürünün bantta kalışı</dt><dd data-twin-kpi="dwell">—</dd><small data-twin-dwell-note></small></div>
+              <div><dt>Ürünün duruşta beklemesi</dt><dd data-twin-kpi="stopped">—</dd><small data-twin-stop-note></small></div>
+            </dl>
+          </section>
+          <div class="digital-twin-analysis-grid" data-twin-physical-analysis>
+            <section class="panel" data-twin-chart="kpi">
+              <h3>OEE ve bileşenlerinin seyri</h3>
+              <canvas aria-hidden="true"></canvas><p class="panel-note" data-twin-chart-status></p>
+              <div class="digital-twin-legend" data-twin-legend></div>
+            </section>
+            <section class="panel" data-twin-chart="crossings">
+              <h3>Ürün bazında konveyör süreleri</h3>
+              <canvas aria-hidden="true"></canvas><p class="panel-note" data-twin-chart-status></p>
+              <div class="digital-twin-legend" data-twin-legend></div>
+            </section>
+            <section class="panel" data-twin-chart="output">
+              <h3>Zamana göre üretim çıkışı</h3>
+              <canvas aria-hidden="true"></canvas><p class="panel-note" data-twin-chart-status></p>
+              <div class="digital-twin-legend" data-twin-legend></div>
+            </section>
+            <section class="panel">
+              <h3>Robot zaman dağılımı ve bant duruşları</h3>
+              <div class="digital-twin-distribution" aria-hidden="true"><span data-twin-robot-bar></span></div>
+              <p class="panel-note" data-twin-robot-breakdown></p>
+              <ul class="digital-twin-stops" data-twin-stops></ul>
+            </section>
+          </div>
+        </section>
+    </main>
+    <script type="module" src="/static/digital-twin.js"></script>
+  </body>
+</html>

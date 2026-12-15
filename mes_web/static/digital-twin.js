@@ -33,7 +33,6 @@ let dashboard, dashboardReceivedAt, live, model;
 let previousSource = "demo";
 let anyLogicPacket;
 let giyotinState = "unknown";
-let giyotinRequest;
 const sampleStride = 2000;
 
 lineLabel.textContent = source.value === "anylogic" ? "AnyLogic konveyör modeli" : sourceBasis.line;
@@ -111,26 +110,6 @@ function setGiyotinStatus(active, waiting = source.value === "anylogic" ? "Kesim
   giyotinStatus.dataset.state = state;
   giyotinStatus.textContent = label;
   model?.setGiyotinLights(state);
-}
-
-async function refreshGiyotinStatus() {
-  if (source.value !== "live" || panel.classList.contains("hidden") || document.hidden || giyotinRequest) return;
-  const controller = new AbortController();
-  giyotinRequest = controller;
-  let active;
-  try {
-    const reply = await fetch("/api/workspace/giyotin/cycle", {
-      cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(1200)]),
-    });
-    if (reply.ok) ({ active } = await reply.json());
-  } catch {
-    // A missing response leaves the lamp state unknown.
-  } finally {
-    if (giyotinRequest === controller) {
-      giyotinRequest = undefined;
-      setGiyotinStatus(active);
-    }
-  }
 }
 
 function updateLive() {
@@ -480,8 +459,6 @@ async function mountModel() {
 source.addEventListener("change", () => {
   const isLive = source.value === "live";
   const isAnyLogic = source.value === "anylogic";
-  giyotinRequest?.abort();
-  giyotinRequest = undefined;
   setGiyotinStatus(source.value === "demo" ? false : undefined);
   panel.querySelector("[data-twin-demo-controls]").hidden = source.value !== "demo";
   panel.querySelector("[data-twin-source-badge]").textContent = isLive ? "FİZİKSEL HAT" : isAnyLogic ? "ANYLOGIC SİMÜLASYONU" : "ÖRNEK VERİ";
@@ -491,7 +468,6 @@ source.addEventListener("change", () => {
     live = {start:Date.now(), events:[], history:[], seen:new Map(), kpis:{}, released:new Set()};
     model?.live();
     updateLive();
-    void refreshGiyotinStatus();
   } else if (isAnyLogic) {
     telemetryStatus.textContent = "";
     model?.anylogic();
@@ -502,12 +478,9 @@ source.addEventListener("change", () => {
 const liveTimer = setInterval(() => {
   if (source.value === "live" && !panel.classList.contains("hidden") && !document.hidden) updateLive();
 }, 1000);
-const giyotinTimer = setInterval(refreshGiyotinStatus, 300);
 window.addEventListener("pagehide", event => {
   if (event.persisted) return;
   clearInterval(liveTimer);
-  clearInterval(giyotinTimer);
-  giyotinRequest?.abort();
 });
 
 source.dispatchEvent(new Event("change"));

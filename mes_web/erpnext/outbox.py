@@ -21,7 +21,7 @@ def folder(state_path: Path) -> Path:
     return Path(state_path).parent / "erpnext_outbox"
 
 
-def record_error(directory: Path, reason: str, name: str) -> None:
+def add_error(directory: Path, reason: str, name: str) -> None:
     with _LOCK:
         queue = _ERRORS.setdefault(directory, deque(maxlen=20))
         entry = {"neden": reason, "emir": name}
@@ -35,7 +35,7 @@ def errors(directory: Path) -> list[dict]:
         return list(_ERRORS.get(directory, ()))
 
 
-def save(path: Path, job: dict) -> None:
+def write_job(path: Path, job: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -57,7 +57,7 @@ def enqueue(directory: Path, job: dict) -> dict:
     with _LOCK:
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
-        save(path, job)
+        write_job(path, job)
     return job
 
 
@@ -68,4 +68,4 @@ def pending(directory: Path):
             if job["status"] == "queued":
                 yield path, job
         except (KeyError, ValueError, TypeError, OSError):
-            record_error(directory, "outbox_kaydi_okunamadi", path.stem)
+            add_error(directory, "outbox_kaydi_okunamadi", path.stem)

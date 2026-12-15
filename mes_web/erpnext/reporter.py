@@ -121,7 +121,7 @@ def enqueue(result: dict, config) -> dict:
     try:
         saved = outbox.enqueue(directory, job)
     except (OSError, ValueError):
-        outbox.record_error(directory, "outbox_yazilamadi", name)
+        outbox.add_error(directory, "outbox_yazilamadi", name)
         return {"status": "error", "reason": "outbox_yazilamadi"}
     return {"status": saved["status"], "notification_id": saved["id"]}
 
@@ -156,7 +156,7 @@ def _send(erp: ErpNextWriter, path: Path, job: dict) -> None:
                 raise Rejected("manufacture_iptal")
             erp.submit_manufacture(entry["name"])
         job["fg"] = "sent"
-        outbox.save(path, job)
+        outbox.write_job(path, job)
 
     if job["close"] == "pending":
         order = _read_order(erp, job)
@@ -166,7 +166,7 @@ def _send(erp: ErpNextWriter, path: Path, job: dict) -> None:
             erp.close_work_order(order, identity)
         job["close"] = "sent"
     job["status"] = "sent"
-    outbox.save(path, job)
+    outbox.write_job(path, job)
 
 
 def flush(directory: Path, base_url: str, api_token: str | None) -> bool:
@@ -180,14 +180,14 @@ def flush(directory: Path, base_url: str, api_token: str | None) -> bool:
                 _send(erp, path, job)
             except Rejected as exc:
                 job.update(status="rejected", reason=str(exc))
-                outbox.save(path, job)
-                outbox.record_error(directory, job["reason"], job["name"])
+                outbox.write_job(path, job)
+                outbox.add_error(directory, job["reason"], job["name"])
             except ErpResponseError as exc:
                 if exc.status_code in (None, 409, 429):
                     return True
                 job.update(status="rejected", reason=f"erpnext_http_{exc.status_code}")
-                outbox.save(path, job)
-                outbox.record_error(directory, job["reason"], job["name"])
+                outbox.write_job(path, job)
+                outbox.add_error(directory, job["reason"], job["name"])
             except (ErpUnavailable, OSError):
                 return True
     return False

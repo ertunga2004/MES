@@ -1,61 +1,183 @@
-// Ince istasyon tableti (B1.4 iskeleti): Basla / Isi bitir, 2 sn yoklama.
-// Istasyon kimligi URL'den (/istasyon/<id>). Kesim sayisi tarayicida artirilmaz; giyotin sayar.
-const stationId = location.pathname.split("/").pop();
+const stationId = location.pathname.split("/").filter(Boolean).pop();
+const kesim = stationId === "kesim";
 const $ = (id) => document.getElementById(id);
+const olayAdlari = {40: "Kesim tamamlandı", 42: "Giyotin düğmesine basıldı", 43: "Giyotin indi"};
+const renkAdlari = {red: "Kırmızı", blue: "Mavi", yellow: "Sarı", green: "Yeşil", unknown: "Bilinmiyor"};
+const durumAdlari = {bekliyor: "Bekliyor", basladi: "Başladı", bitti: "Bitti"};
+const mesajlar = {
+  VARDIYA_KAPALI: "Önce vardiyayı açın.",
+  BASKA_IS_EMRI_AKTIF: "Başka bir iş emri etkin.",
+  IS_EMRI_SECILMEDI: "Bir iş emri seçin.",
+  WORK_ORDER_NOT_FOUND: "İş emri bulunamadı.",
+  ZATEN_BASLADI: "İstasyon zaten başladı.",
+  ISTASYON_BITTI: "İstasyon işi zaten bitirdi.",
+  KESIM_BITMEDI: "Önce kesim tamamlanmalı.",
+  IS_EMRI_AKTIF_DEGIL: "İş emri etkin değil.",
+  ISTASYON_BASLAMADI: "Önce istasyonu başlatın.",
+  MINIMUM_ALTINDA: "Gerekli adet tamamlanmadı.",
+  KESIM_BASLAMADI: "Kesim henüz başlamadı.",
+  BANTLAMA_BASLAMADI: "Bantlama henüz başlamadı.",
+  BOX_ID_GEREKLI: "Kutu kimliği gerekli.",
+  KUTU_ZATEN_SAYILDI: "Bu kutu zaten sayıldı.",
+  ERP_IPTAL: "İş emri ERPNext’te iptal edildi.",
+  GIYOTIN_SONUC_BEKLENIYOR: "Giyotinin son durumu bekleniyor.",
+  WORK_ORDER_REASON_REQUIRED: "İş emri geçişi için neden gerekli.",
+  yayin_yetkisi_yok: "Bu kipte giyotine izin gönderilemez.",
+  vardiya_kapali: "Vardiya kapalı.",
+  kesim_baslamadi: "Kesim henüz başlamadı.",
+  is_emri_bitti: "İş emri tamamlandı.",
+  vardiya_kapandi: "Vardiya kapandı.",
+  baglanti_koptu: "Giyotin bağlantısı kesildi.",
+  mes_yeniden_basladi: "MES yeniden başladı.",
+  erp_iptal: "İş emri ERPNext’te iptal edildi.",
+};
+const select = $("emir-sec");
 let sonVeri = null;
+let suAnGonderiliyor = false;
+let yenileme = 0;
+
+function metin(id, value) {
+  const element = $(id);
+  if (element.textContent !== String(value)) element.textContent = value;
+}
+
+function bildir(id, message) {
+  metin(id, message || "");
+  $(id).hidden = !message;
+}
+
+async function json(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+function dugmeleriGuncelle() {
+  const order = sonVeri?.progress.order;
+  const row = order?.istasyonlar[stationId];
+  $("basla").disabled = suAnGonderiliyor || !sonVeri?.vardiya_acik ||
+    (order ? row?.durum !== "bekliyor" : kesim && !select.value);
+  $("bitir").disabled = suAnGonderiliyor || !row?.bitir_acik;
+}
+
+function istasyonuGoster(data) {
+  const order = data.progress.order;
+  const row = order?.istasyonlar[stationId];
+  const queue = data.progress.sirada || [];
+  if (kesim && !order && queue.join("\n") !== Array.from(select.options, option => option.value).join("\n")) {
+    const selected = select.value;
+    select.replaceChildren(...queue.map(id => new Option(id, id)));
+    if (queue.includes(selected)) select.value = selected;
+  }
+  $("emir-alani").hidden = !kesim || Boolean(order) || !queue.length;
+  metin("baslik", kesim ? "Kesim tableti" : data.stations.find(s => s.id === stationId)?.name || stationId);
+  metin("vardiya", data.vardiya_acik ? "Açık" : "Kapalı");
+  metin("emir", order?.order_id || "Aktif iş emri yok");
+  bildir("renk", order?.renk ? renkAdlari[order.renk] || order.renk : "");
+  metin("durum", durumAdlari[row?.durum] || "—");
+  metin("adet", row?.adet ?? 0);
+  metin("minimum", row?.minimum ?? 0);
+  metin("birim", row?.unit || "");
+  metin("fazla", row?.fazla ?? 0);
+  bildir("uyari", order?.uyari);
+  dugmeleriGuncelle();
+}
+
+function izinGoster(cihaz) {
+  const durum = !cihaz?.bagli ? "bagli-degil" : cihaz.izin ? "acik" : "kapali";
+  $("izin").dataset.durum = durum;
+  metin("izin", durum === "bagli-degil" ? "GİYOTİN BAĞLI DEĞİL" : cihaz.izin ? "İZİN AÇIK" : "İZİN KAPALI");
+  bildir("izin-neden", cihaz?.bagli && cihaz.neden ? mesajlar[cihaz.neden] || cihaz.neden : "");
+}
+
+function olaylariGoster(events) {
+  const items = events.filter(e => e.istasyon === stationId && (!kesim || Object.hasOwn(olayAdlari, e.event_type_id)))
+    .slice(-10).reverse().map(e => {
+      const li = document.createElement("li");
+      li.textContent = "#" + e.seq + " · " + e.ts + " · " + (olayAdlari[e.event_type_id] || e.kod);
+      return li;
+    });
+  $("son").replaceChildren(...items);
+  $("son").hidden = !items.length;
+  $("olay-bos").hidden = Boolean(items.length);
+}
 
 async function yenile() {
-  const data = await (await fetch("/api/v2/istasyonlar")).json();
-  sonVeri = data;
-  const st = data.stations.find((s) => s.id === stationId);
-  $("baslik").textContent = st ? st.name : stationId;
-  $("vardiya").textContent = data.vardiya_acik ? "acik" : "kapali";
-  const order = data.progress.order;
-  const row = order && order.istasyonlar[stationId];
-  $("emir").textContent = order ? order.order_id : "aktif is emri yok";
-  $("renk").textContent = order ? order.renk : "";
-  $("durum").textContent = row ? row.durum : "-";
-  $("adet").textContent = row ? row.adet : 0;
-  $("minimum").textContent = row ? row.minimum : 0;
-  $("birim").textContent = row ? row.unit : "";
-  $("fazla").textContent = row ? row.fazla : 0;
-  $("basla").disabled = !data.vardiya_acik || (row && row.durum !== "bekliyor");
-  $("bitir").disabled = !row || !row.bitir_acik;
-  const ev = await (await fetch("/api/v2/olaylar")).json();
-  $("son").innerHTML = ev.events.filter((e) => e.istasyon === stationId).slice(-10).reverse()
-    .map((e) => `<li>#${e.seq} ${e.ts} ${e.kod}</li>`).join("");
+  const current = ++yenileme;
+  const [table, events, device] = await Promise.allSettled([
+    json("/api/v2/istasyonlar"),
+    json("/api/v2/olaylar"),
+    kesim ? json("/api/v2/giyotin") : null,
+  ]);
+  if (current !== yenileme) return;
+  sonVeri = table.status === "fulfilled" ? table.value : null;
+  if (sonVeri) {
+    istasyonuGoster(sonVeri);
+    if ($("hata").dataset.baglanti === "kesik") bildir("hata", "");
+    $("hata").dataset.baglanti = "";
+  } else {
+    dugmeleriGuncelle();
+    bildir("hata", "MES’e ulaşılamıyor.");
+    $("hata").dataset.baglanti = "kesik";
+  }
+  if (events.status === "fulfilled") olaylariGoster(events.value.events);
+  if (kesim) izinGoster(device.value);
 }
 
-// crypto.randomUUID yalniz HTTPS/localhost'ta var; LAN'da duz HTTP tablet icin yedek uretici.
+// LAN tabletlerinde düz HTTP için kimlik üretimine devam et.
 function istekKimligi() {
-  if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-  const rastgele = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0"));
-  return `t-${Date.now().toString(16)}-${rastgele.join("")}`;
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  const words = window.crypto.getRandomValues(new Uint32Array(4));
+  return "t-" + Array.from(words, word => word.toString(16).padStart(8, "0")).join("");
 }
 
-async function gonder(eylem, ek = {}) {
-  $("hata").textContent = "";
-  const body = { request_id: istekKimligi(), device_id: `tablet-${stationId}`, ...ek };
-  // Aktif emir yoksa kesim "Basla" siradaki ilk emri baslatir (secim ekrani B2.1'de).
-  if (eylem === "basla" && !sonVeri?.progress.order && sonVeri?.progress.sirada.length) {
-    body.order_id = sonVeri.progress.sirada[0];
+async function gonder(eylem) {
+  if (suAnGonderiliyor || !sonVeri) return;
+  suAnGonderiliyor = true;
+  dugmeleriGuncelle();
+  bildir("hata", "");
+  const body = {device_id: "tablet-" + stationId};
+  if (eylem === "basla" && !sonVeri.progress.order) {
+    const id = kesim ? select.value : sonVeri.progress.sirada[0];
+    if (id) body.order_id = id;
   }
-  const res = await fetch(`/api/v2/istasyonlar/${stationId}/${eylem}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const detail = (await res.json()).detail;
-    // Tolerans asildiysa main gecis nedeni ister; operatore sor ve yeni istekle tekrar gonder.
-    if (detail && detail.code === "WORK_ORDER_REASON_REQUIRED" && !ek.transition_reason) {
-      const neden = window.prompt(`Onceki emir (${detail.previous_order_id}) ile ara uzun. Gecis nedeni:`);
-      if (neden && neden.trim()) return gonder(eylem, { transition_reason: neden.trim() });
+  try {
+    for (;;) {
+      const res = await fetch("/api/v2/istasyonlar/" + stationId + "/" + eylem, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({...body, request_id: istekKimligi()}),
+      });
+      if (res.ok) break;
+      const {detail} = await res.json();
+      const code = typeof detail === "string" ? detail : detail?.code;
+      if (code === "WORK_ORDER_REASON_REQUIRED" && !body.transition_reason) {
+        const note = window.prompt("Önceki emir (" + detail.previous_order_id + ") ile ara uzun. Geçiş nedeni:")?.trim();
+        if (note) {
+          body.transition_reason = note;
+          continue;
+        }
+      }
+      bildir("hata", mesajlar[code] || "İşlem tamamlanamadı.");
+      break;
     }
-    $("hata").textContent = typeof detail === "string" ? detail : JSON.stringify(detail);
+  } catch {
+    bildir("hata", "İşlem için MES’e ulaşılamadı.");
+  } finally {
+    await yenile();
+    suAnGonderiliyor = false;
+    dugmeleriGuncelle();
   }
-  await yenile();
 }
 
+$("giyotin").hidden = !kesim;
+if (kesim) metin("olay-baslik", "Son giyotin olayları");
+select.addEventListener("change", dugmeleriGuncelle);
 $("basla").addEventListener("click", () => gonder("basla"));
 $("bitir").addEventListener("click", () => gonder("bitir"));
-yenile();
-setInterval(yenile, 2000);
+
+async function yokla() {
+  await yenile();
+  setTimeout(yokla, 2000);
+}
+yokla();

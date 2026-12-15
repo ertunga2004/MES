@@ -17,7 +17,7 @@ _KANALLAR = ("status", "evt", "heartbeat", "log")
 _OLAY_KODLARI = {"BTN": "giyotin_buton", "DOWN": "giyotin_indi"}
 _AYARLAR = ("ust", "alt", "hiz")
 # Brokera gelen tek bir bozuk sayaç değeri sınırsız üretim kaydı üretemez.
-_MAKS_SAYAC_SICRAMASI = 1024
+_MAKS_SAYAC_SICRAMASI = 100
 
 
 def _sayi(deger: str) -> int | None:
@@ -44,6 +44,7 @@ class GiyotinDinleyici:
         # daha ileride gelen UP tekrar sayılmaz ve boşluk bir sonraki STATE ile kapanır.
         self._boot = ""
         self._sayilan_n = 0
+        self._sicrama_adayi: int | None = None
         self._ileride_sayilan: set[int] = set()
 
     def baslat(self) -> None:
@@ -107,16 +108,14 @@ class GiyotinDinleyici:
         if n is None or not boot or izin not in (0, 1) or busy not in (0, 1):
             return
         yeni_boot = self._boot != boot
-        if not yeni_boot and not self._sira_gecerli(n):
-            return
         at = self._ortam.now_text()
         alindi = monotonic()
         if yeni_boot:
             self._boot, self._sayilan_n = boot, n
+            self._sicrama_adayi = None
             self._ileride_sayilan.clear()
-        elif busy == 0:
-            for eksik in range(self._sayilan_n + 1, n + 1):
-                self._kesim_kaydet(eksik, "durum")
+        else:
+            self._sayaci_guncelle(n, busy, retained)
 
         durum = {"izin": izin, "busy": busy, "n": n, "boot": boot}
         ayarlar = {alan: _sayi(alanlar.get(alan, "")) for alan in _AYARLAR}
@@ -133,6 +132,30 @@ class GiyotinDinleyici:
                 self._son_gorulme = at
                 self._son_durum_zamani = alindi
 
+    def _sayaci_guncelle(self, n: int, busy: int, retained: bool) -> None:
+        if self._sira_gecerli(n):
+            if not retained and n >= self._sayilan_n:
+                self._sicrama_adayi = None
+            if busy == 0:
+                for eksik in range(self._sayilan_n + 1, n + 1):
+                    self._kesim_kaydet(eksik, "durum")
+            return
+        if retained:
+            return
+
+        ilk = self._sicrama_adayi
+        if ilk is None or not 0 <= n - ilk <= _MAKS_SAYAC_SICRAMASI:
+            self._sicrama_adayi = n
+            return
+
+        eski_n = self._sayilan_n
+        # busy=1 olan çevrim henüz tamamlanmadı ve ilk UP geldiğinde sayılmalı.
+        self._sayilan_n = n - busy
+        self._sicrama_adayi = None
+        self._ileride_sayilan.clear()
+        _LOG.warning("Giyotin sayaç tabanı güncellendi: boot=%r eski_n=%d yeni_n=%d",
+                     self._boot, eski_n, self._sayilan_n)
+
     def _olay_al(self, yuk: str):
         olay, _, sira = yuk.partition("|")
         n = _sayi(sira)
@@ -148,10 +171,7 @@ class GiyotinDinleyici:
             })
 
     def _sira_gecerli(self, n: int) -> bool:
-        if n - self._sayilan_n <= _MAKS_SAYAC_SICRAMASI:
-            return True
-        _LOG.warning("Giyotin sayacı olağan dışı bir sıçrama bildirdi")
-        return False
+        return n - self._sayilan_n <= _MAKS_SAYAC_SICRAMASI
 
     def _kesim_kaydet(self, n: int, kaynak: str) -> None:
         if n <= self._sayilan_n or n in self._ileride_sayilan:

@@ -93,4 +93,16 @@ unset ATL_ADMIN_PASSWORD
 docker compose -p atolye-erpnext -f erpnext/pwd.yml --env-file erpnext/.env stop
 ```
 
+## MES'te ERPNext iş emri kaynağı
+
+Yoklama için ERPNext kullanıcısının Work Order ve BOM okuma yetkisi olmalı. Anahtar çiftini Git dışında tutulan `erpnext/.env` dosyasında `ATL_API_KEY` ve `ATL_API_SECRET` olarak saklayın. MES aynı değişkenler süreç ortamında tanımlıysa onları okur. Yerel dosyadaki anahtarlar yalnızca yerel ERPNext adresi için kullanılır.
+
+`GET /api/v2/erpnext` son yoklamayı ve bağlantı durumunu gösterir. ERPNext kipinde paneldeki **İş emirlerini yeniden yükle** seçeneğini kullanmayın. Bu seçenek bekleyen ERPNext emirlerinin üzerine dosya kuyruğunu yükler.
+
+Paket emirlerini çalışan yerel MES'e eklemek için repo kökünden aşağıdaki komutu çalıştırın. Betik mevcut kuyruğu korur.
+
+```text
+python tools/paket_emri_yukle.py
+```
+
 `stop` proje verilerini korur. Tekrar açmak için `up -d --pull never` komutunu kullanın. Ertunga’nın bilgisayarında Super MES ERPNext’ini yalnız Ertunga durdurur ve başlatır.

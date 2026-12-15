@@ -57,6 +57,7 @@ OLAYLAR: tuple[Olay, ...] = (
     Olay(49, "konveyor_hurda", "B2.8", ("box_id", "item_id", "okunan", "beklenen")),
     Olay(50, "bantlama_kutu_basladi", "bantlama 1. adim; kutu kimligi dogar", ("box_id",)),
     Olay(51, "bantlama_adim", "bantlama 2-4. adim", ("box_id", "adim")),
+    Olay(53, "erpnext_emir_iptal", "ERPNext'te aktif is emri iptal edildi", ("uyari",)),
 )
 
 FORBIDDEN_IDS = {"station1", "station2"}

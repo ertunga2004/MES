@@ -5,11 +5,14 @@ import ortam_izolasyonu  # noqa: F401
 import tempfile
 import unittest
 from pathlib import Path
+from socket import socketpair
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from paho.mqtt.client import Client as PahoClient
 
 from mes_web.excel_runtime import WorkbookProjector
 from mes_web.stations.routes import build_station_router
@@ -96,22 +99,69 @@ class GiyotinTests(unittest.TestCase):
         self.durum(3, boot="T2")
         self.assertEqual([(e["boot"], e["n"]) for e in self.olaylar()], [("T2", 3)])
 
-    def test_tek_tamamlanmis_state_uzun_boslugun_tamamini_telafi_eder(self):
+    def test_tamamlanmis_state_yuz_adimlik_boslugu_telafi_eder(self):
         self.basla()
         self.durum(0)
-        self.durum(101)
-        self.assertEqual([e["n"] for e in self.olaylar()], list(range(1, 102)))
-        self.assertEqual(self.saklanan_durum()["sayilan_n"], 101)
+        self.durum(100)
+        self.assertEqual([e["n"] for e in self.olaylar()], list(range(1, 101)))
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 100)
 
-    def test_asiri_sayac_sicramasi_uretimi_ve_baglantiyi_degistirmez(self):
+    def test_yuz_bir_adimlik_sicrama_taze_durumu_gosterir_ama_kayit_uretmez(self):
         self.basla()
         self.durum(0)
-        self.mesaj("evt", "UP|1025")
-        self.durum(1025)
-        self.assertEqual(self.olaylar(), [])
-        self.assertEqual(self.client.get("/api/v2/giyotin").json()["n"], 0)
-        self.durum(1)
-        self.assertEqual([e["n"] for e in self.olaylar()], [1])
+        self.mesaj("heartbeat", "online")
+        self.durum(101)
+        for olay in ("BTN|101", "DOWN|101", "UP|101"):
+            self.mesaj("evt", olay)
+        self.assertEqual(len(self.olaylar()), 0)
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["son"]["n"], durum["canli"]["n"], durum["sayilan_boot"], durum["sayilan_n"]),
+                         (101, 101, "T1", 0))
+        uctaki_durum = self.client.get("/api/v2/giyotin").json()
+        self.assertEqual((uctaki_durum["n"], uctaki_durum["bagli"]), (101, True))
+
+    def test_tek_bozuk_state_sonrasi_normal_sayactan_devam_eder(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        self.durum(11)
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "durum")])
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 11)
+
+    def test_yalniz_iki_tutarli_canli_state_yeni_taban_olur(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000, retain=True)
+        self.durum(5000, busy=1)
+        self.durum(5001, retain=True)
+        durum = self.saklanan_durum()
+        self.assertEqual(durum["canli"], {"izin": 1, "busy": 1, "n": 5000, "boot": "T1", "at": ZAMAN})
+        self.assertEqual((durum["son"]["n"], durum["sayilan_n"]), (5001, 10))
+        self.durum(4999)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        self.durum(5100)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING") as uyari:
+            self.durum(5200)
+        self.assertIn("boot='T1' eski_n=10 yeni_n=5200", uyari.output[0])
+        self.assertFalse(self.olaylar())
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["sayilan_boot"], durum["sayilan_n"]), (durum["canli"]["boot"], durum["canli"]["n"]))
+        self.mesaj("evt", "UP|5201")
+        self.mesaj("evt", "UP|5201")
+        self.assertEqual([e["n"] for e in self.olaylar()], [5201])
+
+    def test_yeni_taban_alinirken_surmekte_olan_kesim_up_bekler(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING"):
+            self.durum(5001, busy=1)
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["canli"]["n"], durum["canli"]["busy"], durum["sayilan_n"]), (5001, 1, 5000))
+        self.assertFalse(self.olaylar())
+        self.mesaj("evt", "UP|5001")
+        self.assertEqual([e["n"] for e in self.olaylar()], [5001])
 
     def test_kesim_baslamadan_gelen_up_kaydedilir_ama_sayilmaz(self):
         self.durum(0)
@@ -143,3 +193,35 @@ class GiyotinTests(unittest.TestCase):
             self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
             self.mesaj("heartbeat", "online")
             self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+
+
+class GiyotinBrokerTests(unittest.TestCase):
+    def test_broker_baglantisi_basarisizken_uygulama_acilir(self):
+        hata = Event()
+
+        def baglanti_hatasi_izlenen_istemci(*args, **kwargs):
+            istemci = PahoClient(*args, **kwargs)
+            istemci.on_connect_fail = lambda *_: hata.set()
+            return istemci
+
+        def is_parcacigi_soketleri():
+            # Paho'nun iç uyandırma soketleri için TCP portu açmadan gerçek broker bağlantısını dene.
+            oku, yaz = socketpair()
+            oku.setblocking(False)
+            yaz.setblocking(False)
+            return oku, yaz
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as klasor:
+            manager, sink = _manager(klasor), _Sink()
+            app = FastAPI()
+            app.include_router(build_station_router(lambda: manager, lambda: sink, lambda: ZAMAN, Path(klasor)))
+            with (
+                patch.dict("os.environ", {"MES_WEB_MQTT_HOST": "127.0.0.1", "MES_WEB_MQTT_PORT": "1"}),
+                patch("paho.mqtt.client.Client", side_effect=baglanti_hatasi_izlenen_istemci),
+                patch("paho.mqtt.client._socketpair_compat", side_effect=is_parcacigi_soketleri),
+                TestClient(app) as istemci,
+            ):
+                self.assertTrue(hata.wait(5), "Paho kapalı broker için bağlantı hatası bildirmedi")
+                yanit = istemci.get("/api/v2/giyotin")
+                self.assertEqual(yanit.status_code, 200)
+                self.assertIs(yanit.json()["bagli"], False)

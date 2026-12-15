@@ -25,12 +25,14 @@ Disariya acik eylemler en altta: hepsi `kayit.Kayit.kaydet` uzerinden yazar.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Callable
 
 from .kayit import Kayit, section
 from .table import STATIONS, Station, manual_stations, station_by_id
 
 BEKLIYOR, BASLADI, BITTI = "bekliyor", "basladi", "bitti"
+ERP_IPTAL_UYARISI = "Bu iş emri ERPNext'te iptal edildi"
 
 
 def _work_orders(state: dict[str, Any]) -> dict[str, Any]:
@@ -97,6 +99,9 @@ def basla(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str
     order = order_by_id(state, oid)
     if order is None:
         raise ValueError("WORK_ORDER_NOT_FOUND")
+    order_rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
+    if order_rows.get("erp_iptal"):
+        raise ValueError("ERP_IPTAL")
     durum = _peek_row(state, oid, st.id).get("durum")
     if durum == BASLADI:
         raise ValueError("ZATEN_BASLADI")
@@ -148,6 +153,25 @@ def kutu_say(state: dict[str, Any], *, box_id: str, order_id: str = "", station_
     return {"istasyon": st.id, "order_id": oid, "adet": row["adet"], "box_id": box_id}
 
 
+def _iptal_kesimi_tamamlandi(data: dict[str, Any], iptal_at: str | None) -> bool:
+    giyotin = data.get("giyotin_durum")
+    canli = giyotin.get("canli") if isinstance(giyotin, dict) else None
+    if not isinstance(canli, dict) or not iptal_at:
+        return False
+    try:
+        live_at = datetime.fromisoformat(canli["at"])
+        cancelled_at = datetime.fromisoformat(iptal_at)
+    except (KeyError, TypeError, ValueError):
+        return False
+    boot, n = canli.get("boot"), canli.get("n")
+    return (
+        live_at.tzinfo is not None and cancelled_at.tzinfo is not None and live_at > cancelled_at
+        and canli.get("izin") == 0 and canli.get("busy") == 0
+        and isinstance(boot, str) and bool(boot) and type(n) is int and n >= 0
+        and (giyotin.get("sayilan_boot"), giyotin.get("sayilan_n")) == (boot, n)
+    )
+
+
 def bitir(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str = "",
           stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
     """Isi bitir: adet >= minimum olmali. Olay 47 (ERP kapisi) alanlarini dondurur."""
@@ -161,12 +185,29 @@ def bitir(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str
     row = station_row(state, oid, st.id)
     adet = int(row.get("adet") or 0)
     alt_sinir = minimum(order, st)
-    if adet < alt_sinir:
+    data = section(state)
+    order_rows = data["orders"][oid]
+    iptal = bool(order_rows.get("erp_iptal"))
+    if not iptal and adet < alt_sinir:
         raise ValueError("MINIMUM_ALTINDA")
     fazla = adet - alt_sinir
-    if st.unit == "bant" and fazla > 0:
-        ara_stok = section(state)["ara_stok"]
-        ara_stok[renk(order)] = int(ara_stok.get(renk(order)) or 0) + fazla
+    iade = max(0, fazla) if st.unit == "bant" else 0
+    if iptal and st.id == "kesim":
+        if not _iptal_kesimi_tamamlandi(data, order_rows.get("erp_iptal_at")):
+            raise ValueError("GIYOTIN_SONUC_BEKLENIYOR")
+        fazla = iade = adet
+    elif iptal and st.id == "bantlama":
+        if any(box.get("order_id") == oid and box.get("durum") == "bantlaniyor"
+               for box in (data.get("kutular") or {}).values()):
+            raise ValueError("ACIK_KUTU")
+        kesim = _manual("kesim", stations)
+        iade = max(0, alt_sinir - adet) * kesim.per_box
+        fazla = max(0, fazla)
+    if iade and (not iptal or not order_rows.get("erp_iptal_stok")):
+        ara_stok = data["ara_stok"]
+        ara_stok[renk(order)] = int(ara_stok.get(renk(order)) or 0) + iade
+    if iptal:
+        order_rows["erp_iptal_stok"] = True
     row.update({"durum": BITTI, "bitti_at": at})
     return {"istasyon": st.id, "order_id": oid, "erp_op": st.erpnext_operation, "adet": adet, "fazla": fazla}
 
@@ -181,6 +222,7 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
     out: dict[str, Any] = {"order": None, "ara_stok": dict(raw.get("ara_stok") or {}), "sirada": sirada[:10]}
     if order is None:
         return out
+    iptal = bool(((raw.get("orders") or {}).get(oid) or {}).get("erp_iptal"))
     rows = {}
     for st in manual_stations(stations):
         row = _peek_row(state, oid, st.id)
@@ -189,10 +231,12 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
         rows[st.id] = {
             "durum": row.get("durum") or BEKLIYOR, "adet": adet, "minimum": alt_sinir,
             "fazla": max(0, adet - alt_sinir), "unit": st.unit,
-            "bitir_acik": row.get("durum") == BASLADI and adet >= alt_sinir,
+            "bitir_acik": row.get("durum") == BASLADI and (iptal or adet >= alt_sinir),
         }
     out["order"] = {"order_id": oid, "status": str(order.get("status") or ""), "renk": renk(order),
                     "kutu": max(0, int(order.get("quantity") or 0)), "istasyonlar": rows}
+    if iptal:
+        out["order"].update(erp_iptal=True, uyari=ERP_IPTAL_UYARISI)
     return out
 
 

@@ -13,17 +13,31 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from ..erpnext import source
 from .ortam import RayOrtami
+
+
+_active_source: source.ErpNextSource | None = None
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/api/v2/erpnext")
+    def erpnext_status() -> dict:
+        return source.for_manager(ortam.get_manager()).status()
+
     return router
 
 
 def baslat(ortam: RayOrtami) -> None:
-    return None
+    global _active_source
+    _active_source = source.for_manager(ortam.get_manager())
+    _active_source.kayit = ortam.kayit
 
 
 def durdur() -> None:
-    return None
+    global _active_source
+    if _active_source is not None:
+        _active_source.kayit = None
+        _active_source = None

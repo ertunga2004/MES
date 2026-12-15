@@ -50,7 +50,8 @@ def _kayit(manager: OeeRuntimeStateManager, sink: _Sink | None = None) -> Kayit:
 class StationTableTests(unittest.TestCase):
     def test_table_is_valid_and_avoids_main_names_and_numbers(self) -> None:
         self.assertEqual(validate_table(), [])
-        self.assertEqual(sorted(station_event_type_ids().values()), list(range(40, 52)))
+        self.assertEqual(sorted(no for no in station_event_type_ids().values() if no < 52), list(range(40, 52)))
+        self.assertEqual(station_event_type_ids()["erpnext_emir_iptal"], 53)
         bad = STATIONS + (Station("station1", "x", 9, "manual", "x", "x"),)
         self.assertEqual(validate_table(bad), ["station1: station1/station2 adi kullanilamaz"])
         self.assertIn("ayni olay numarasi iki kez", validate_table(STATIONS, OLAYLAR + (OLAYLAR[0],)))

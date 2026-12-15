@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+import ortam_izolasyonu  # noqa: F401
+
+import tempfile
+import unittest
+from pathlib import Path
+from socket import socketpair
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import call, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from paho.mqtt.client import Client as PahoClient
+
+from mes_web.excel_runtime import WorkbookProjector
+from mes_web.stations.routes import build_station_router
+from test_stations import _Sink, _manager
+
+KOK = "sau/iot/sim/giyotin"
+ZAMAN = "2026-12-15T10:00:00.000+03:00"
+
+
+class GiyotinTests(unittest.TestCase):
+    def setUp(self):
+        klasor = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
+        self.manager, self.sink = _manager(klasor, qty=3), _Sink()
+        app = FastAPI()
+        app.include_router(build_station_router(lambda: self.manager, lambda: self.sink, lambda: ZAMAN, Path(klasor)))
+        self.enterContext(patch.dict("os.environ", {"MES_WEB_GIYOTIN_KOK": KOK}))
+        self.paho_factory = self.enterContext(patch("paho.mqtt.client.Client"))
+        self.paho = self.paho_factory.return_value
+        self.client = self.enterContext(TestClient(app))
+        self.assertEqual(self.client.get("/api/v2/giyotin").status_code, 200)
+
+    def mesaj(self, kanal, yuk, retain=False):
+        self.paho.on_message(self.paho, None, SimpleNamespace(topic=f"{KOK}/{kanal}", payload=yuk.encode(), retain=retain))
+
+    def durum(self, n, *, busy=0, boot="T1", retain=False):
+        self.mesaj("status", f"STATE|izin=1|busy={busy}|n={n}|boot={boot}|ust=150|alt=0|hiz=250|yeni=alan", retain)
+
+    def basla(self):
+        res = self.client.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b1", "order_id": "WO-1"})
+        self.assertEqual(res.status_code, 200, res.text)
+
+    def olaylar(self):
+        return [e for e in self.client.get("/api/v2/olaylar").json()["events"] if e["event_type_id"] in (40, 42, 43)]
+
+    def saklanan_durum(self):
+        return self.manager.read_state()["stations"]["giyotin_durum"]
+
+    def test_ayri_istemci_yalniz_dort_konuyu_dinler(self):
+        self.paho.connect_async.assert_called_once_with("127.0.0.1", 1, 60)
+        self.assertTrue(self.paho_factory.call_args.kwargs["client_id"].startswith("mes-web-giyotin-"))
+        self.paho.on_connect(self.paho, None, {}, 0, None)
+        self.assertEqual(self.paho.subscribe.call_args_list, [call(f"{KOK}/{kanal}") for kanal in ("status", "evt", "heartbeat", "log")])
+        self.paho.publish.assert_not_called()
+
+    def test_excel_42_43_40_ve_tekrarlanan_up_tek_kesim(self):
+        self.basla()
+        self.durum(0, retain=True)
+        for olay in ("BTN|1", "DOWN|1", "UP|1", "UP|1"):
+            self.mesaj("evt", olay)
+        self.assertEqual([e["event_type_id"] for e in self.olaylar()], [42, 43, 40])
+        projector = WorkbookProjector()
+        satirlar = [projector.consume_kiosk_event({**payload, "event_type": kod}, ZAMAN)["1_Olay_Logu"][0]
+                    for kod, payload in self.sink.events if kod.startswith("giyotin_")]
+        self.assertEqual([satir["event_type_id"] for satir in satirlar], [42, 43, 40])
+        kesim = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]["istasyonlar"]["kesim"]
+        self.assertEqual(kesim["adet"], 1)
+
+    def test_yarim_cevrim_sayilmaz_ve_status_kayip_up_boslugunu_kapatir(self):
+        self.basla()
+        self.durum(10)
+        self.durum(11, busy=1)
+        self.assertEqual(self.olaylar(), [])
+        self.mesaj("evt", "UP|11")
+        self.durum(12, busy=1)
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "giyotin")])
+        self.mesaj("evt", "UP|13")
+        self.durum(13)
+        self.mesaj("evt", "UP|12")
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "giyotin"), (13, "giyotin"), (12, "durum")])
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 13)
+
+    def test_retained_ve_yeni_boot_taban_alinir_canli_kayit_korunur(self):
+        self.basla()
+        self.durum(9, retain=True)
+        ilk = self.saklanan_durum()
+        self.assertEqual((ilk["sayilan_boot"], ilk["sayilan_n"]), ("T1", 9))
+        self.assertFalse(ilk.get("canli"))
+        self.durum(9)
+        self.durum(2, boot="T2", retain=True)
+        kayit = self.saklanan_durum()
+        self.assertEqual(kayit["canli"], {"izin": 1, "busy": 0, "n": 9, "boot": "T1", "at": ZAMAN})
+        self.assertEqual((kayit["son"]["boot"], kayit["sayilan_boot"], kayit["sayilan_n"]), ("T2", "T2", 2))
+        self.assertEqual(self.olaylar(), [])
+        self.durum(3, boot="T2")
+        self.assertEqual([(e["boot"], e["n"]) for e in self.olaylar()], [("T2", 3)])
+
+    def test_tamamlanmis_state_yuz_adimlik_boslugu_telafi_eder(self):
+        self.basla()
+        self.durum(0)
+        self.durum(100)
+        self.assertEqual([e["n"] for e in self.olaylar()], list(range(1, 101)))
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 100)
+
+    def test_yuz_bir_adimlik_sicrama_taze_durumu_gosterir_ama_kayit_uretmez(self):
+        self.basla()
+        self.durum(0)
+        self.mesaj("heartbeat", "online")
+        self.durum(101)
+        for olay in ("BTN|101", "DOWN|101", "UP|101"):
+            self.mesaj("evt", olay)
+        self.assertEqual(len(self.olaylar()), 0)
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["son"]["n"], durum["canli"]["n"], durum["sayilan_boot"], durum["sayilan_n"]),
+                         (101, 101, "T1", 0))
+        uctaki_durum = self.client.get("/api/v2/giyotin").json()
+        self.assertEqual((uctaki_durum["n"], uctaki_durum["bagli"]), (101, True))
+
+    def test_tek_bozuk_state_sonrasi_normal_sayactan_devam_eder(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        self.durum(11)
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "durum")])
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 11)
+
+    def test_ayni_boot_retained_mesaj_yalniz_son_alani_gunceller(self):
+        self.basla()
+        self.durum(10)
+        onceki = self.saklanan_durum()
+        self.durum(11, retain=True)
+        durum = self.saklanan_durum()
+        self.assertEqual(durum["son"]["n"], 11)
+        for alan in ("canli", "sayilan_boot", "sayilan_n"):
+            self.assertEqual(durum[alan], onceki[alan], alan)
+        self.assertEqual(self.olaylar(), [])
+        self.durum(11)
+        self.assertEqual([(e["n"], e["kaynak"]) for e in self.olaylar()], [(11, "durum")])
+
+    def test_ayni_boot_retained_mesaj_sicrama_adayini_korur(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        self.durum(11, retain=True)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING"):
+            self.durum(5001)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 5001)
+        self.assertEqual(self.olaylar(), [])
+
+    def test_yalniz_iki_tutarli_canli_state_yeni_taban_olur(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000, retain=True)
+        self.durum(5000, busy=1)
+        self.durum(5001, retain=True)
+        durum = self.saklanan_durum()
+        self.assertEqual(durum["canli"], {"izin": 1, "busy": 1, "n": 5000, "boot": "T1", "at": ZAMAN})
+        self.assertEqual((durum["son"]["n"], durum["sayilan_n"]), (5001, 10))
+        self.durum(4999)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        self.durum(5100)
+        self.assertEqual(self.saklanan_durum()["sayilan_n"], 10)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING") as uyari:
+            self.durum(5200)
+        self.assertIn("boot='T1' eski_n=10 yeni_n=5200", uyari.output[0])
+        self.assertFalse(self.olaylar())
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["sayilan_boot"], durum["sayilan_n"]), (durum["canli"]["boot"], durum["canli"]["n"]))
+        self.mesaj("evt", "UP|5201")
+        self.mesaj("evt", "UP|5201")
+        self.assertEqual([e["n"] for e in self.olaylar()], [5201])
+
+    def test_yeni_taban_alinirken_surmekte_olan_kesim_up_bekler(self):
+        self.basla()
+        self.durum(10)
+        self.durum(5000)
+        with self.assertLogs("mes_web.stations.giyotin", level="WARNING"):
+            self.durum(5001, busy=1)
+        durum = self.saklanan_durum()
+        self.assertEqual((durum["canli"]["n"], durum["canli"]["busy"], durum["sayilan_n"]), (5001, 1, 5000))
+        self.assertFalse(self.olaylar())
+        self.mesaj("evt", "UP|5001")
+        self.assertEqual([e["n"] for e in self.olaylar()], [5001])
+
+    def test_kesim_baslamadan_gelen_up_kaydedilir_ama_sayilmaz(self):
+        self.durum(0)
+        self.mesaj("evt", "UP|1")
+        olay, = self.olaylar()
+        self.assertEqual((olay["durum"], olay["sayildi"]), ("izinsiz", False))
+        self.basla()
+        self.durum(1)
+        self.assertEqual(len(self.olaylar()), 1)
+
+    def test_uc_taze_durumu_ve_son_yaniti_gosterir(self):
+        with patch("mes_web.stations.giyotin.monotonic", return_value=20) as saat:
+            self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+            self.mesaj("heartbeat", "online")
+            self.durum(0, retain=True)
+            self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+            self.durum(0)
+            self.mesaj("log", "AYAR|UST=150")
+            for kanal, yuk in (("log", "BILINMEYEN"), ("status", "STATE|n=bozuk"), ("evt", "UP|x"), ("cmd", "UP|3")):
+                self.mesaj(kanal, yuk)
+            self.assertEqual(self.client.get("/api/v2/giyotin").json(), {
+                "bagli": True, "izin": False, "kural": False, "neden": "", "n": 0, "boot": "T1",
+                "ust": 150, "alt": 0, "hiz": 250, "son_yanit": "AYAR|UST=150", "son_gorulme": ZAMAN,
+            })
+            saat.return_value = 30.001
+            self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+            self.durum(0)
+            self.mesaj("heartbeat", "offline")
+            self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+            self.mesaj("heartbeat", "online")
+            self.assertFalse(self.client.get("/api/v2/giyotin").json()["bagli"])
+
+
+class GiyotinBrokerTests(unittest.TestCase):
+    def test_broker_baglantisi_basarisizken_uygulama_acilir(self):
+        hata = Event()
+
+        def baglanti_hatasi_izlenen_istemci(*args, **kwargs):
+            istemci = PahoClient(*args, **kwargs)
+            istemci.on_connect_fail = lambda *_: hata.set()
+            return istemci
+
+        def is_parcacigi_soketleri():
+            # Paho'nun iç uyandırma soketleri için TCP portu açmadan gerçek broker bağlantısını dene.
+            oku, yaz = socketpair()
+            oku.setblocking(False)
+            yaz.setblocking(False)
+            return oku, yaz
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as klasor:
+            manager, sink = _manager(klasor), _Sink()
+            app = FastAPI()
+            app.include_router(build_station_router(lambda: manager, lambda: sink, lambda: ZAMAN, Path(klasor)))
+            with (
+                patch.dict("os.environ", {"MES_WEB_MQTT_HOST": "127.0.0.1", "MES_WEB_MQTT_PORT": "1"}),
+                patch("paho.mqtt.client.Client", side_effect=baglanti_hatasi_izlenen_istemci),
+                patch("paho.mqtt.client._socketpair_compat", side_effect=is_parcacigi_soketleri),
+                TestClient(app) as istemci,
+            ):
+                self.assertTrue(hata.wait(5), "Paho kapalı broker için bağlantı hatası bildirmedi")
+                yanit = istemci.get("/api/v2/giyotin")
+                self.assertEqual(yanit.status_code, 200)
+                self.assertIs(yanit.json()["bagli"], False)

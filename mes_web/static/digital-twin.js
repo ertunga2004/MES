@@ -24,7 +24,8 @@ const telemetryStatus = panel.querySelector("[data-twin-status]");
 const selector = panel.querySelector("#digital-twin-scenario");
 const source = panel.querySelector("#digital-twin-source");
 const giyotinStatus = panel.querySelector("[data-twin-giyotin-status]");
-const liveRequested = new URLSearchParams(location.search).get("twin") === "live";
+const liveRequested = new URLSearchParams(location.search).get("twin") === "live"
+  && source.querySelector('option[value="live"]:enabled') !== null;
 source.value = document.body.dataset.mesSource === "anylogic" ? "anylogic" : liveRequested ? "live" : "demo";
 const lineLabel = panel.querySelector("[data-twin-line]");
 const initialScenario = normalRun ?? scenarios[0];

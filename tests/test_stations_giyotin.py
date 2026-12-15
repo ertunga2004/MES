@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import ortam_izolasyonu  # noqa: F401
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from socket import socketpair
-from threading import Event, Lock
+from threading import Event, Lock, Thread
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
@@ -315,12 +316,15 @@ class GiyotinYetkiliGonderimTests(unittest.TestCase):
         self.saat.return_value = zaman
         self.dinleyici._izin_turu()
 
-    def kesimi_baslat(self):
+    def kesimi_hazirla(self):
         self.manager.apply_control("shift_start")
         yanit = self.http.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b1", "order_id": "WO-1"})
         self.assertEqual(yanit.status_code, 200, yanit.text)
         self.mesaj("heartbeat", "online")
         self.mesaj("status", "STATE|izin=0|busy=0|n=0|boot=T1")
+
+    def kesimi_baslat(self):
+        self.kesimi_hazirla()
         self.tur(100.25)
         ozet = self.http.get("/api/v2/giyotin").json()
         self.assertEqual((ozet["izin"], ozet["kural"], ozet["neden"]), (True, True, ""))
@@ -465,7 +469,7 @@ class GiyotinYetkiliGonderimTests(unittest.TestCase):
             self.dinleyici._kilit.release()
             self.paho.on_disconnect(self.paho, None, {}, 0, None)
             self.paho.on_connect(self.paho, None, {}, 0, None)
-            return SimpleNamespace(rc=0)
+            return self.paho.publish.return_value
 
         with patch.object(self.paho.publish, "side_effect", yayin_yeniden_baglan):
             self.tur(102)
@@ -478,13 +482,121 @@ class GiyotinYetkiliGonderimTests(unittest.TestCase):
     def test_normal_kapanis_kapama_yayini_dener_ve_acma_yapmaz(self):
         self.tur(100)
         self.kesimi_baslat()
-        self.dinleyici._izin_dur.set()
-        self.dinleyici._kapanis_izni()
+        self.dinleyici.durdur()
         self.assertEqual(self.gonderilen()[-1], (f"{KOK}/cmd", "IZIN|0"))
         self.paho.publish.return_value.wait_for_publish.assert_called_once()
         self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
         self.tur(101)
         self.assertEqual(self.gonderilen()[-1], (f"{KOK}/cmd", "IZIN|0"))
+
+
+    def test_gercek_durum_okumasi_attributeerror_verirse_izin_kapanir(self):
+        self.tur(100)
+        self.kesimi_baslat()
+        state = self.manager.read_state()
+        state["counts"]["byColor"]["red"] = [1]
+        self.manager.path.write_text(json.dumps(state), encoding="utf-8")
+        with self.assertRaises(AttributeError):
+            self.manager.read_state()
+        with self.assertLogs(giyotin.__name__, level="ERROR"):
+            self.tur(100.35)
+        self.assertEqual(self.gonderilen()[-1], (f"{KOK}/cmd", "IZIN|0"))
+        self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
+
+    def test_beklenmedik_hesap_hatasi_durumunda_kapama_denenir(self):
+        self.tur(100)
+        self.kesimi_baslat()
+        with (patch.object(giyotin, "izin_hesapla", side_effect=RuntimeError("beklenmedik hesap hatası")),
+              self.assertLogs(giyotin.__name__, level="ERROR")):
+            self.tur(100.35)
+        self.assertEqual(self.gonderilen()[-1], (f"{KOK}/cmd", "IZIN|0"))
+
+    def test_acma_oncesi_ikinci_okumada_vardiya_kapaliysa_kapama_yayinlar(self):
+        self.tur(100)
+        self.kesimi_hazirla()
+        acik = self.manager.read_state()
+        kapali = {**acik, "shift": {**acik["shift"], "active": False}}
+        okumalar = iter((acik, kapali))
+        with patch.object(self.manager, "read_state", side_effect=lambda: next(okumalar, kapali)):
+            self.tur(100.25)
+        self.assertEqual(self.gonderilen(), [(f"{KOK}/cmd", "IZIN|0")] * 2)
+
+    def test_takilan_tur_varken_durdur_baglantidan_once_kapama_yayinlar(self):
+        self.tur(100)
+        self.kesimi_baslat()
+        okumada, birak = Event(), Event()
+        adimlar = []
+        state = self.manager.read_state()
+
+        def takilan_okuma():
+            okumada.set()
+            birak.wait(4)
+            return state
+
+        def kapama_yayini(_konu, payload):
+            adimlar.append(payload)
+            return self.paho.publish.return_value
+
+        with (patch.object(self.manager, "read_state", side_effect=takilan_okuma),
+              patch.object(self.paho.publish, "side_effect", kapama_yayini),
+              patch.object(self.paho.disconnect, "side_effect", lambda: adimlar.append("disconnect"))):
+            worker = Thread(target=self.tur, args=(102,), daemon=True)
+            self.dinleyici._izin_is_parcacigi = worker
+            worker.start()
+            try:
+                self.assertTrue(okumada.wait(1))
+                self.dinleyici.durdur()
+                self.assertEqual(adimlar, ["IZIN|0", "disconnect"])
+            finally:
+                birak.set()
+                worker.join(2)
+
+    def test_olay_kaydi_basarisizsa_sonraki_turda_ayni_kimlikle_yeniden_dener(self):
+        self.tur(100)
+        self.kesimi_hazirla()
+        kayit = self.dinleyici._ortam.kayit
+        asil_kaydet = kayit.kaydet
+        with (patch.object(kayit, "kaydet", side_effect=OSError("geçici kayıt hatası")) as kaydet,
+              self.assertLogs(giyotin.__name__, level="ERROR")):
+            self.tur(100.25)
+            ilk_kayit = kaydet.call_args.args[0]
+        with patch.object(kayit, "kaydet", wraps=asil_kaydet) as tekrar:
+            self.tur(100.35)
+            self.assertEqual(tekrar.call_args.args[0]["request_id"], ilk_kayit["request_id"])
+        self.assertEqual(self.izin_olaylari(), [(45, "mes_yeniden_basladi"), (44, None)])
+        self.assertEqual(self.gonderilen().count((f"{KOK}/cmd", "IZIN|1|wo=WO-1")), 1)
+
+    def test_birikmis_izin_olaylari_tur_basina_bir_kayitla_sirayla_yazilir(self):
+        kayit = self.dinleyici._ortam.kayit
+        asil_kaydet = kayit.kaydet
+
+        def izin_olayi_hatasi(olay, *args):
+            if olay["kod"] in ("giyotin_izin_acildi", "giyotin_izin_kapandi"):
+                raise OSError("geçici kayıt hatası")
+            return asil_kaydet(olay, *args)
+
+        with (patch.object(kayit, "kaydet", side_effect=izin_olayi_hatasi),
+              self.assertLogs(giyotin.__name__, level="ERROR")):
+            self.tur(100)
+            self.kesimi_baslat()
+        self.assertEqual(self.izin_olaylari(), [])
+        self.tur(100.35)
+        self.assertEqual(self.izin_olaylari(), [(45, "mes_yeniden_basladi")])
+        self.tur(100.45)
+        self.assertEqual(self.izin_olaylari(), [(45, "mes_yeniden_basladi"), (44, None)])
+
+    def test_basarili_acma_yayinindan_sonra_kopusta_olay_kaybolmaz(self):
+        self.tur(100)
+        self.kesimi_hazirla()
+
+        def yayin_ve_kopus(*_):
+            self.paho.on_disconnect(self.paho, None, {}, 0, None)
+            return self.paho.publish.return_value
+
+        with patch.object(self.paho.publish, "side_effect", yayin_ve_kopus):
+            self.tur(100.25)
+        self.assertEqual(self.izin_olaylari()[-1], (44, None))
+        self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
 
 
 class GiyotinBrokerTests(unittest.TestCase):

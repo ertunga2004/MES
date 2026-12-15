@@ -5,8 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import socket
+from collections import deque
 from threading import Event, Lock, Thread
 from time import monotonic
+from uuid import uuid4
 
 from ..config import AppConfig
 from . import bridge
@@ -85,6 +87,8 @@ class GiyotinDinleyici:
         self._baglanti_nesli = 0
         self._yayin_yetkisi = os.getenv("MES_WEB_GIYOTIN_IZIN", "kapali") == "acik"
         self._izin_dur = Event()
+        self._kapanis_yayini_bitti = Event()
+        self._bekleyen_izin_olaylari: deque[dict] = deque()
         self._izin_is_parcacigi: Thread | None = None
         # None: henüz yayınlanmadı, boş dizge: kapalı, emir kimliği: açık.
         self._gonderilen_izin: str | None = None
@@ -118,9 +122,18 @@ class GiyotinDinleyici:
             self._izin_is_parcacigi = is_parcacigi
 
     def durdur(self) -> None:
+        if self._izin_dur.is_set():
+            return
         self._izin_dur.set()
+        son = monotonic() + _IZIN_KAPANIS_SANIYE
+        try:
+            self._kapanis_izni(son)
+        except Exception:
+            _LOG.exception("Giyotin kapanış izni gönderilemedi")
+        finally:
+            self._kapanis_yayini_bitti.set()
         if self._izin_is_parcacigi is not None:
-            self._izin_is_parcacigi.join(timeout=_IZIN_KAPANIS_SANIYE)
+            self._izin_is_parcacigi.join(timeout=max(0.0, son - monotonic()))
         if self._istemci is not None:
             try:
                 self._istemci.disconnect()
@@ -154,30 +167,40 @@ class GiyotinDinleyici:
     def _izin_durumu_oku(self) -> dict | None:
         try:
             return self._ortam.get_manager().read_state()
-        except (OSError, ValueError):
+        except Exception:
             return None
 
     def _izin_dongusu(self) -> None:
-        try:
-            while not self._izin_dur.is_set():
-                try:
-                    self._izin_turu()
-                except Exception:
-                    _LOG.exception("Giyotin izin turu tamamlanamadı")
-                with self._kilit:
-                    kalan = self._sonraki_izin_yayini - monotonic()
-                bekleme = min(_IZIN_KONTROL_SANIYE, kalan) if kalan > 0 else _IZIN_KONTROL_SANIYE
-                self._izin_dur.wait(bekleme)
-        finally:
-            try:
-                self._kapanis_izni()
-            except Exception:
-                _LOG.exception("Giyotin kapanış izni gönderilemedi")
+        while not self._izin_dur.is_set():
+            self._izin_turu()
+            with self._kilit:
+                kalan = self._sonraki_izin_yayini - monotonic()
+            bekleme = min(_IZIN_KONTROL_SANIYE, kalan) if kalan > 0 else _IZIN_KONTROL_SANIYE
+            self._izin_dur.wait(bekleme)
+        self._kapanis_yayini_bitti.wait(timeout=_IZIN_KAPANIS_SANIYE)
+        while self._izin_olayi_kaydet():
+            pass
 
     def _izin_turu(self) -> None:
         if not self._yayin_yetkisi or self._izin_dur.is_set():
             return
 
+        try:
+            self._izin_turu_uygula()
+        except Exception:
+            _LOG.exception("Giyotin izin turu tamamlanamadı, kapama deneniyor")
+            with self._kilit:
+                nesil = self._baglanti_nesli
+                self._kapama_nedeni = self._kapama_nedeni or "durum_gecersiz"
+                neden = self._kapama_nedeni
+            try:
+                self._izin_yayinla(nesil, "", neden, "")
+            except Exception:
+                _LOG.exception("Giyotin izin kapaması sonraki turda tekrar denenecek")
+
+        self._izin_olayi_kaydet()
+
+    def _izin_turu_uygula(self) -> None:
         state = self._izin_durumu_oku()
         with self._kilit:
             if not self._mqtt_bagli:
@@ -194,59 +217,83 @@ class GiyotinDinleyici:
                 neden = self._kapama_nedeni
             nesil = self._baglanti_nesli
 
-        self._izin_yayinla(nesil, hedef, neden, state, oid)
+        self._izin_yayinla(nesil, hedef, neden, oid)
 
-    def _kapanis_izni(self) -> None:
+    def _kapanis_izni(self, son: float) -> None:
         if not self._yayin_yetkisi:
             return
         with self._kilit:
+            if not self._mqtt_bagli:
+                return
             nesil = self._baglanti_nesli
-        self._izin_yayinla(nesil, "", "mes_kapandi", None, "", kapaniyor=True)
+        self._izin_yayinla(nesil, "", "mes_kapandi", "", kapanis_son=son)
 
-    def _izin_yayinla(self, nesil: int, hedef: str, neden: str, state: dict | None,
-                      oid: str, *, kapaniyor: bool = False) -> None:
-        if not self._baglanti_kilidi.acquire(blocking=False):
+    def _izin_yayinla(self, nesil: int, hedef: str, neden: str, oid: str,
+                      *, kapanis_son: float | None = None) -> None:
+        # İkinci disk okuması kilit dışında kalır. Durdur, takılan bir okumayı beklemeden kapatabilir.
+        state = self._izin_durumu_oku() if hedef else None
+        if kapanis_son is None:
+            kilit_alindi = self._baglanti_kilidi.acquire(blocking=False)
+        else:
+            kilit_alindi = self._baglanti_kilidi.acquire(timeout=max(0.0, kapanis_son - monotonic()))
+        if not kilit_alindi:
             return
         try:
             with self._kilit:
                 if not self._mqtt_bagli or nesil != self._baglanti_nesli:
                     return
-                if self._izin_dur.is_set() and not kapaniyor:
+                if self._izin_dur.is_set() and kapanis_son is None:
                     return
                 simdi = monotonic()
-                if hedef and (self._kapama_nedeni is not None
-                              or not izin_hesapla(state, self._cihaz_durumu(), simdi)[0]):
+                if kapanis_son is not None and simdi >= kapanis_son:
                     return
+                if hedef:
+                    kural, guncel_neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
+                    if not kural or bridge.active_order_id(state) != hedef or self._kapama_nedeni is not None:
+                        self._kapama_nedeni = self._kapama_nedeni or guncel_neden or "is_emri_bitti"
+                        hedef, neden = "", self._kapama_nedeni
 
             yuk = f"IZIN|1|wo={hedef}" if hedef else "IZIN|0"
             yayin = self._istemci.publish(f"{self._kok}/cmd", yuk)
+            if yayin.rc != 0:
+                return
+
+            with self._kilit:
+                onceki = self._gonderilen_izin
+                self._gonderilen_izin = hedef
+                if hedef != onceki:
+                    olay = {"kod": "giyotin_izin_acildi" if hedef else "giyotin_izin_kapandi",
+                            "istasyon": "kesim", "order_id": hedef or onceki or oid,
+                            "request_id": uuid4().hex}
+                    if not hedef:
+                        olay["neden"] = neden
+                    self._bekleyen_izin_olaylari.append(olay)
+                if self._mqtt_bagli and nesil == self._baglanti_nesli:
+                    self._sonraki_izin_yayini = simdi + _IZIN_TAZELEME_SANIYE
+                    self._kapama_nedeni = None
+                    if hedef and not _cihaz_guncel(self._online, self._son_durum_zamani, monotonic()):
+                        self._kapama_nedeni = "baglanti_koptu"
         finally:
             self._baglanti_kilidi.release()
-        if yayin.rc != 0:
-            return
-        if kapaniyor:
-            yayin.wait_for_publish(timeout=_IZIN_KAPANIS_SANIYE * 0.75)
-            if not yayin.is_published():
-                return
+        if kapanis_son is not None:
+            yayin.wait_for_publish(timeout=max(0.0, kapanis_son - monotonic()))
 
+    def _izin_olayi_kaydet(self) -> bool:
+        # Normal turda tek kayıt denenir. Birikmiş olaylar izin yayınını geciktirmez.
         with self._kilit:
-            if not self._mqtt_bagli or nesil != self._baglanti_nesli:
-                return
-            onceki = self._gonderilen_izin
-            self._gonderilen_izin = hedef
-            self._sonraki_izin_yayini = simdi + _IZIN_TAZELEME_SANIYE
-            self._kapama_nedeni = None
-            if hedef:
-                hala_acik, son_neden = izin_hesapla(state, self._cihaz_durumu(), monotonic())
-                if not hala_acik:
-                    self._kapama_nedeni = son_neden
-
-        if hedef != onceki:
-            olay = {"kod": "giyotin_izin_acildi" if hedef else "giyotin_izin_kapandi",
-                    "istasyon": "kesim", "order_id": hedef or onceki or oid}
-            if not hedef:
-                olay["neden"] = neden
+            if not self._bekleyen_izin_olaylari:
+                return False
+            olay = self._bekleyen_izin_olaylari[0]
+        try:
+            if "ts" not in olay:
+                olay["ts"] = self._ortam.now_text()
             self._ortam.kayit.kaydet(olay)
+        except Exception:
+            _LOG.exception("Giyotin izin olayı kaydedilemedi, sonraki turda tekrar denenecek")
+            return False
+        with self._kilit:
+            self._bekleyen_izin_olaylari.popleft()
+        return True
 
     def _mesaj(self, _istemci, _veri, mesaj):
         kok, _, kanal = mesaj.topic.rpartition("/")

@@ -45,6 +45,7 @@ cd "$REPO_ROOT"
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 
+unset MES_WEB_GIYOTIN_IZIN
 if [ -z "$KIP" ]; then
   if [ -x "$VENV_PY" ]; then
     PY="$VENV_PY"

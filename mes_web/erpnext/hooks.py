@@ -28,7 +28,11 @@ from typing import Any
 
 
 def poll(manager: Any, config: Any) -> bool:
-    return False
+    if manager is None or config is None or config.kip == "sim" or config.work_order_source != "erpnext":
+        return False
+    from .source import for_manager
+
+    return for_manager(manager).poll(manager, config)
 
 
 def report(result: dict[str, Any], config: Any) -> dict[str, Any]:

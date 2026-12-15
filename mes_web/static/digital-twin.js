@@ -30,11 +30,12 @@ source.value = document.body.dataset.mesSource === "anylogic" ? "anylogic" : liv
 const lineLabel = panel.querySelector("[data-twin-line]");
 const initialScenario = normalRun ?? scenarios[0];
 const updateAnalysis = createAnalysisView(panel);
-let dashboard, dashboardReceivedAt, live, model;
+let dashboard, live, model;
 let previousSource = "demo";
 let anyLogicPacket;
 let giyotinState = "unknown";
 const sampleStride = 2000;
+const MAX_LIVE_RELEASE_IDS = 512;
 
 lineLabel.textContent = source.value === "anylogic" ? "AnyLogic konveyör modeli" : sourceBasis.line;
 selector.replaceChildren(...scenarios.map(({ id }) => new Option(scenarioLabels[id] ?? id, id)));
@@ -61,7 +62,6 @@ function showSample(sample) {
 
 export function acceptDashboardSnapshot(snapshot) {
   dashboard = snapshot;
-  dashboardReceivedAt = Date.now();
   if (source.value === "live" && !panel.classList.contains("hidden")) updateLive();
 }
 
@@ -113,10 +113,16 @@ function setGiyotinStatus(active, waiting = source.value === "anylogic" ? "Kesim
   model?.setGiyotinLights(state);
 }
 
+export function acceptGiyotinCycle(active) { if (source.value === "live") setGiyotinStatus(active); }
+
+function keepRecentReleasedIds(released) {
+  if (released.size > MAX_LIVE_RELEASE_IDS) released.delete(released.values().next().value);
+}
+
 function updateLive() {
-  const now = Date.now();
   const stamp = Date.parse(dashboard?.timestamps?.snapshot_at);
-  const connected = dashboard?.connection?.mqtt?.connected && now - dashboardReceivedAt <= 15000;
+  // Dashboard messages are sent on changes. The socket clears the snapshot on close.
+  const connected = dashboard?.connection?.mqtt?.connected === true;
   if (Number.isFinite(stamp) && connected && live.lastStamp !== stamp) {
     const reconnected = live.connected === false && live.lastStamp != null;
     if (reconnected) live.events.push({at:live.lastStamp, kind:"gap"});
@@ -138,9 +144,17 @@ function updateLive() {
     for (const [id, at] of live.seen) if (at < stamp - WINDOW_MS) live.seen.delete(id);
     live.kpis = liveKpis(dashboard);
     const values = { at:stamp, ...live.kpis };
-    for (const event of additions) if (event.kind === "released") live.released.add(event.id);
+    for (const event of additions) {
+      if (event.kind === "queue") {
+        live.released.delete(event.id);
+      } else if (event.kind === "released" && !live.released.has(event.id)) {
+        live.released.add(event.id);
+        keepRecentReleasedIds(live.released);
+        live.releasedCount++;
+      }
+    }
     if (Number.isFinite(live.kpis.oee)) values.count = dashboard.oee.production?.total;
-    else if (live.released.size) values.count = live.released.size;
+    else if (live.releasedCount) values.count = live.releasedCount;
     if (stamp - (live.history.at(-1)?.at ?? -Infinity) < sampleStride) live.history.pop();
     live.history.push(values);
     live.history = live.history.filter(row => row.at >= stamp - WINDOW_MS);
@@ -373,7 +387,10 @@ async function mountModel() {
     applyLive(events, at) {
       for (const event of events) {
         if (!["departure", "queue", "arrived", "pick", "drop", "released", "returned", "belt-state"].includes(event.kind)) continue;
+        // Mega can reuse an item ID after a restart.
+        if (event.kind === "queue") controller.released.delete(event.id);
         controller.apply(event, Math.max(livePosition, event.at - live.start));
+        if (event.kind === "released") keepRecentReleasedIds(controller.released);
       }
       livePosition = Math.max(livePosition, at);
     },
@@ -466,7 +483,7 @@ source.addEventListener("change", () => {
   panel.querySelector("[data-twin-source-badge]").classList.toggle("is-live", isLive);
   lineLabel.textContent = isAnyLogic ? "AnyLogic konveyör modeli" : sourceBasis.line;
   if (isLive) {
-    live = {start:Date.now(), events:[], history:[], seen:new Map(), kpis:{}, released:new Set()};
+    live = {start:Date.now(), events:[], history:[], seen:new Map(), kpis:{}, released:new Set(), releasedCount:0};
     model?.live();
     updateLive();
   } else if (isAnyLogic) {

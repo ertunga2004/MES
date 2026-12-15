@@ -12,6 +12,7 @@ rem Ajan kullanimi: cmd /c "Baslaticilar\MES Web.cmd" demo
 set "SCRIPT_DIR=%~dp0"
 set "KIP=%~1"
 
+for %%K in (demo fiziksel) do if /I "%KIP%"=="%%K" set "MES_WEB_GIYOTIN_IZIN=acik"
 if "%KIP%"=="" (
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%ps1\Start-MesApp.ps1" -App mes_web -OpenBrowser
 ) else (

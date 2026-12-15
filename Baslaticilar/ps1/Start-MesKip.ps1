@@ -25,6 +25,7 @@ if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
 Get-ChildItem Env: | Where-Object { $_.Name -like 'MES_WEB_*' } | ForEach-Object {
     Remove-Item -LiteralPath ('Env:' + $_.Name)
 }
+if ($Mode -in 'Demo', 'Physical') { $env:MES_WEB_GIYOTIN_IZIN = 'acik' }
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 $env:MES_WEB_HOST = '127.0.0.1'

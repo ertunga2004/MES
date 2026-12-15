@@ -80,6 +80,7 @@ fi
 for name in $(compgen -e | grep '^MES_WEB_' || true); do
   unset "$name"
 done
+case "$MODE" in Demo|Physical) export MES_WEB_GIYOTIN_IZIN=acik ;; esac
 export MES_WEB_HOST=127.0.0.1
 export MES_WEB_PORT="$PORT"
 export MES_WEB_TOPIC_ROOT=sau/iot/mega/konveyor

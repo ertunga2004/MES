@@ -1,11 +1,11 @@
-"""Giyotin MQTT olaylarını dinler ve istasyon kayıtlarına aktarır."""
+"""Giyotin MQTT olaylarını dinler, istasyon kayıtlarına aktarır ve izin kuralını hesaplar."""
 
 from __future__ import annotations
 
 import logging
 import os
 import socket
-from threading import Lock
+from threading import Event, Lock, Thread
 from time import monotonic
 
 from ..config import AppConfig
@@ -16,6 +16,9 @@ _LOG = logging.getLogger(__name__)
 _KANALLAR = ("status", "evt", "heartbeat", "log")
 _OLAY_KODLARI = {"BTN": "giyotin_buton", "DOWN": "giyotin_indi"}
 _AYARLAR = ("ust", "alt", "hiz")
+_DURUM_GECERLILIK_SANIYE = 10
+_IZIN_KONTROL_SANIYE = 0.25
+_IZIN_TAZELEME_SANIYE = 2
 # Brokera gelen tek bir bozuk sayaç değeri sınırsız üretim kaydı üretemez.
 _MAKS_SAYAC_SICRAMASI = 100
 
@@ -28,6 +31,27 @@ def _sayi(deger: str) -> int | None:
     return sayi if sayi >= 0 else None
 
 
+def _cihaz_guncel(online: bool, son_durum_zamani: float | None, simdi: float) -> bool:
+    return online and son_durum_zamani is not None and 0 <= simdi - son_durum_zamani <= _DURUM_GECERLILIK_SANIYE
+
+
+def izin_hesapla(state: dict, cihaz: dict, simdi: float) -> tuple[bool, str]:
+    """MES ve cihaz durumunun anlık görüntüsünden izin kuralını hesaplar."""
+    if (state.get("shift") or {}).get("active") is not True:
+        return False, "vardiya_kapandi"
+
+    oid = bridge.active_order_id(state)
+    emirler = (state.get("stations") or {}).get("orders") or {}
+    emir = emirler.get(oid) or {}
+    if oid and emir.get("erp_iptal"):
+        return False, "erp_iptal"
+    if not oid or (emir.get("kesim") or {}).get("durum") != bridge.BASLADI:
+        return False, "is_emri_bitti"
+    if not _cihaz_guncel(cihaz.get("online", False), cihaz.get("son_durum_zamani"), simdi):
+        return False, "baglanti_koptu"
+    return True, ""
+
+
 class GiyotinDinleyici:
     def __init__(self, ortam: RayOrtami):
         self._ortam = ortam
@@ -35,6 +59,13 @@ class GiyotinDinleyici:
         self._istemci = None
         self._kilit = Lock()
         self._online = False
+        self._mqtt_bagli = False
+        self._yayin_yetkisi = os.getenv("MES_WEB_GIYOTIN_IZIN", "kapali") == "acik"
+        self._izin_dur = Event()
+        self._izin_is_parcacigi: Thread | None = None
+        # None: henüz yayınlanmadı, boş dizge: kapalı, emir kimliği: açık.
+        self._gonderilen_izin: str | None = None
+        self._son_izin_yayini: float | None = None
         self._son_durum_zamani: float | None = None
         self._son_gorulme = ""
         self._son_yanit = ""
@@ -58,8 +89,15 @@ class GiyotinDinleyici:
         self._istemci.on_message = self._mesaj
         self._istemci.connect_async(config.mqtt_host, config.mqtt_port, config.mqtt_keepalive)
         self._istemci.loop_start()
+        if self._yayin_yetkisi:
+            is_parcacigi = Thread(target=self._izin_dongusu, name="giyotin-izin", daemon=True)
+            is_parcacigi.start()
+            self._izin_is_parcacigi = is_parcacigi
 
     def durdur(self) -> None:
+        self._izin_dur.set()
+        if self._izin_is_parcacigi is not None:
+            self._izin_is_parcacigi.join()
         if self._istemci is not None:
             try:
                 self._istemci.disconnect()
@@ -70,11 +108,59 @@ class GiyotinDinleyici:
         if sonuc == 0:
             for kanal in _KANALLAR:
                 istemci.subscribe(f"{self._kok}/{kanal}")
+            with self._kilit:
+                self._mqtt_bagli = True
+                self._son_izin_yayini = None
 
     def _koptu(self, _istemci, _veri, _bayraklar, _sonuc, _ozellikler):
         with self._kilit:
+            self._mqtt_bagli = False
             self._online = False
             self._son_durum_zamani = None
+
+    def _cihaz_durumu(self) -> dict:
+        return {"online": self._online, "son_durum_zamani": self._son_durum_zamani}
+
+    def _izin_dongusu(self) -> None:
+        while not self._izin_dur.is_set():
+            try:
+                self._izin_turu()
+            except Exception:
+                _LOG.exception("Giyotin izin turu tamamlanamadı")
+            self._izin_dur.wait(_IZIN_KONTROL_SANIYE)
+
+    def _izin_turu(self) -> None:
+        if not self._yayin_yetkisi:
+            return
+
+        state = self._ortam.get_manager().read_state()
+        with self._kilit:
+            if not self._mqtt_bagli or self._izin_dur.is_set():
+                return
+
+            simdi = monotonic()
+            onceki = self._gonderilen_izin
+            kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
+            hedef = bridge.active_order_id(state) if kural else ""
+            if onceki is None:
+                hedef, neden = "", "mes_yeniden_basladi"
+            degisti = hedef != onceki
+            if (not degisti and self._son_izin_yayini is not None
+                    and simdi - self._son_izin_yayini < _IZIN_TAZELEME_SANIYE):
+                return
+
+            yuk = f"IZIN|1|wo={hedef}" if hedef else "IZIN|0"
+            if self._istemci.publish(f"{self._kok}/cmd", yuk).rc != 0:
+                return
+            self._gonderilen_izin = hedef
+            self._son_izin_yayini = simdi
+
+        if degisti:
+            olay = {"kod": "giyotin_izin_acildi" if hedef else "giyotin_izin_kapandi",
+                    "istasyon": "kesim", "order_id": hedef or onceki or bridge.active_order_id(state)}
+            if not hedef:
+                olay["neden"] = neden
+            self._ortam.kayit.kaydet(olay)
 
     def _mesaj(self, _istemci, _veri, mesaj):
         kok, _, kanal = mesaj.topic.rpartition("/")
@@ -194,10 +280,13 @@ class GiyotinDinleyici:
         self._ortam.get_manager().edit_stations(guncelle)
 
     def ozet(self) -> dict:
+        state = self._ortam.get_manager().read_state()
         with self._kilit:
-            son = self._son_durum_zamani
-            return {"bagli": self._online and son is not None and monotonic() - son <= 10,
-                    "izin": False, "kural": False, "neden": "",
+            simdi = monotonic()
+            kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
+            return {"bagli": _cihaz_guncel(self._online, self._son_durum_zamani, simdi),
+                    "izin": self._mqtt_bagli and bool(self._gonderilen_izin),
+                    "kural": kural, "neden": neden if self._yayin_yetkisi else "yayin_yetkisi_yok",
                     "n": self._son.get("n", 0), "boot": self._son.get("boot", ""),
                     **{alan: self._son.get(alan) for alan in _AYARLAR},
                     "son_yanit": self._son_yanit, "son_gorulme": self._son_gorulme}

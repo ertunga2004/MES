@@ -4,7 +4,8 @@
 #   "MES Web.command" demo       yerel test brokeri, read_only, yayin kapali
 #   "MES Web.command" izle       gercek hat brokeri, yalniz dinler
 #   "MES Web.command" fiziksel   gercek hat brokeri, komutlar donanimi hareket ettirir
-# Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir. Port her kipte 8080.
+#   "MES Web.command" sim        ayrik SIM broker konulari ve kayitlar (127.0.0.1:8090)
+# Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir. Port 8080, SIM kipi 8090.
 # Ajan kullanimi: "Baslaticilar/MES Web.command" demo
 set -euo pipefail
 
@@ -17,7 +18,7 @@ KIP="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
 fail() {
   echo
   echo "MES Web launcher failed: $1"
-  echo "Gecerli kipler: demo, izle, fiziksel (bos = gunluk kullanim)."
+  echo "Gecerli kipler: demo, izle, fiziksel, sim (bos = gunluk kullanim)."
   exit 1
 }
 
@@ -45,6 +46,7 @@ cd "$REPO_ROOT"
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 
+unset MES_WEB_GIYOTIN_IZIN
 if [ -z "$KIP" ]; then
   if [ -x "$VENV_PY" ]; then
     PY="$VENV_PY"
@@ -69,6 +71,12 @@ case "$KIP" in
   demo) MODE=Demo ;;
   izle) MODE=Observe ;;
   fiziksel) MODE=Physical ;;
+  sim)
+    case "${2:-}" in
+      [eE][rR][pP]) fail "SIM kipi erp argumani ile baslatilamaz." ;;
+    esac
+    MODE=Sim
+    ;;
   *) fail "Bilinmeyen kip: $KIP" ;;
 esac
 
@@ -80,6 +88,7 @@ fi
 for name in $(compgen -e | grep '^MES_WEB_' || true); do
   unset "$name"
 done
+case "$MODE" in Demo|Physical) export MES_WEB_GIYOTIN_IZIN=acik ;; esac
 export MES_WEB_HOST=127.0.0.1
 export MES_WEB_PORT="$PORT"
 export MES_WEB_TOPIC_ROOT=sau/iot/mega/konveyor
@@ -109,6 +118,29 @@ if [ "$MODE" = "Demo" ]; then
   export MES_WEB_FERP_EXPORT_PENDING_DIR="$DEMO_DIR/ferp_exports/pending"
   export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$DEMO_DIR/ferp_exports/examples/ferp_xls_seeded"
   echo "Demo verisi: $DEMO_DIR (gercek veriye dokunulmaz)"
+fi
+
+if [ "$MODE" = "Sim" ]; then
+  PORT=8090
+  export MES_WEB_KIP=sim
+  export MES_WEB_PORT="$PORT"
+  export MES_WEB_HOST=127.0.0.1
+  export MES_WEB_TOPIC_ROOT=sau/iot/sim/mega/konveyor
+  export MES_WEB_GIYOTIN_KOK=sau/iot/sim/giyotin
+  export MES_WEB_GIYOTIN_IZIN=acik
+  export MES_WEB_MQTT_HOST=broker.emqx.io
+  export MES_WEB_MQTT_PORT=1883
+  export MES_WEB_COMMAND_MODE=read_only
+  export MES_WEB_PUBLISH_ENABLED=false
+  export MES_WEB_WORK_ORDER_SOURCE=file
+
+  SIM_DIR="$REPO_ROOT/logs/sim"
+  mkdir -p "$SIM_DIR/ferp_exports/pending"
+  export MES_WEB_OEE_RUNTIME_STATE_PATH="$SIM_DIR/oee_runtime_state.json"
+  export MES_WEB_EXCEL_WORKBOOK_PATH="$SIM_DIR/MES_SIM.xlsx"
+  export MES_WEB_FERP_EXPORT_PENDING_DIR="$SIM_DIR/ferp_exports/pending"
+  export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$SIM_DIR/ferp_exports/examples/ferp_xls_seeded"
+  echo "SIM verisi: $SIM_DIR"
 fi
 
 if [ "$MODE" = "Observe" ] || [ "$MODE" = "Physical" ]; then

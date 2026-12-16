@@ -24,7 +24,7 @@ KILITLI: tuple[str, ...] = (
     "tests/test_contract_*", "tests/test_mega_seal.py", "tests/test_golden_replay.py", "tests/fixtures/*",
     "tests/ortam_izolasyonu.py", "tests/test_ortam_izolasyonu.py", "tests/test_stations_kayit.py",
     "tests/test_stations_table.py", "tests/test_kapi_denetimi.py", "tests/test_hurda_prizi.py", "tests/test_stations_raylar.py",
-    "mes_web/stations/routes.py", "mes_web/stations/ortam.py", "tools/kilit_denetimi.py",
+    "mes_web/stations/routes.py", "mes_web/stations/ortam.py", "tools/kilit_denetimi.py", "erpnext/pwd.yml",
 )
 
 

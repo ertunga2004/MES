@@ -142,6 +142,7 @@ class _KararHazir(ValueError):
 class Kalite:
     def __init__(self, ortam: RayOrtami) -> None:
         self._ortam = ortam
+        self._iptal_log_anahtari: tuple[str, int, int] | None = None
 
     def tur(self) -> None:
         with _KALITE_KILIDI:
@@ -252,6 +253,7 @@ class Kalite:
             order = bridge.order_by_id(state, oid)
             rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
             if order is None or not rows.get("erp_iptal"):
+                self._iptal_log_anahtari = None
                 return None, False
             if any(rows.get(station, {}).get("durum") == bridge.BASLADI
                    for station in ("kesim", "bantlama", "konveyor")):
@@ -263,8 +265,12 @@ class Kalite:
             onay, _ = _sayim(boxes)
             good = build_work_order_snapshot(state, order)["goodQty"]
             if onay != good:
-                _LOG.error("ERPNext iptal kapanışı bekletildi (%r). onay=%d, goodQty=%d", oid, onay, good)
+                key = (oid, onay, good)
+                if key != self._iptal_log_anahtari:
+                    _LOG.error("ERPNext iptal kapanışı bekletildi (%r). onay=%d, goodQty=%d", oid, onay, good)
+                    self._iptal_log_anahtari = key
                 return None, False
+            self._iptal_log_anahtari = None
             try:
                 self._kapat(manager, oid, "erp_iptal")
             except ValueError as exc:

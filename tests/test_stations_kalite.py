@@ -214,6 +214,8 @@ class KaliteTests(unittest.TestCase):
         ):
             with self.assertLogs("mes_web.stations.izleyici", level="ERROR") as logs:
                 self.kalite.tur()
+                self.kalite.tur()
+            self.assertEqual(len(logs.output), 1)
             self.assertIn("WO", logs.output[0])
             self.assertIn("onay=0", logs.output[0])
             self.assertIn("goodQty=1", logs.output[0])

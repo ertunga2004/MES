@@ -92,6 +92,7 @@ class GiyotinDinleyici:
         self._istemci = None
         self._kilit = Lock()
         self._baglanti_kilidi = Lock()
+        self._ayar_acma_kilidi = Lock()
         self._ayar_bekleme = Condition(self._kilit)
         self._ayar_son_tarih: float | None = None
         self._ayar_nesli = 0
@@ -111,6 +112,7 @@ class GiyotinDinleyici:
         self._kapama_nedeni: str | None = None
         self._sonraki_izin_yayini = 0.0
         self._son_durum_zamani: float | None = None
+        self._canli_izin_busy: tuple[int, int] | None = None
         self._son_gorulme = ""
         self._son_yanit = ""
         self._son: dict[str, str | int | None] = {}
@@ -224,7 +226,10 @@ class GiyotinDinleyici:
             simdi = monotonic()
             kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
             oid = bridge.active_order_id(state) if isinstance(state, dict) else ""
-            hedef = oid if kural and self._kapama_nedeni is None else ""
+            ayar_bekleniyor = self._ayar_son_tarih is not None
+            hedef = oid if kural and self._kapama_nedeni is None and not ayar_bekleniyor else ""
+            if ayar_bekleniyor and kural:
+                neden = "ayar_bekleniyor"
             if (hedef == self._gonderilen_izin and self._kapama_nedeni is None
                     and simdi < self._sonraki_izin_yayini):
                 return
@@ -233,7 +238,16 @@ class GiyotinDinleyici:
                 neden = self._kapama_nedeni
             nesil = self._baglanti_nesli
 
-        self._izin_yayinla(nesil, hedef, neden, oid)
+        if not hedef:
+            self._izin_yayinla(nesil, hedef, neden, oid)
+            return
+
+        # Ayar ve açma aynı kilidi kullanır. Kapama bu kilidi beklemez.
+        if self._ayar_acma_kilidi.acquire(blocking=False):
+            try:
+                self._izin_yayinla(nesil, hedef, neden, oid)
+            finally:
+                self._ayar_acma_kilidi.release()
 
     def _kapanis_izni(self, son: float) -> None:
         if not self._yayin_yetkisi:
@@ -321,7 +335,18 @@ class GiyotinDinleyici:
         with self._kilit:
             if (eski := self._ayar_sonuclari.get(request_id)) is not None:
                 return {**eski, "yinelenen": True}
+            if self._gonderilen_izin:
+                raise GiyotinKomutHatasi("IZIN_ACIK")
 
+        if not self._ayar_acma_kilidi.acquire(blocking=False):
+            raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
+        try:
+            return self._ayar_komutunu_gonder(request_id, komut)
+        finally:
+            self._ayar_acma_kilidi.release()
+
+    def _ayar_komutunu_gonder(self, request_id: str, komut: str) -> dict:
+        # Durum, ayar/açma kilidi altında yeniden okunur. Disk okuması MQTT kapamasını engellemez.
         state = self._izin_durumu_oku()
         if not self._baglanti_kilidi.acquire(blocking=False):
             raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
@@ -335,10 +360,18 @@ class GiyotinDinleyici:
                 if not self._mqtt_bagli or self._izin_dur.is_set():
                     raise GiyotinKomutHatasi("GIYOTIN_BAGLI_DEGIL")
                 kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
-                if kural or self._gonderilen_izin or self._son.get("izin") == 1:
+                if kural or self._gonderilen_izin:
                     raise GiyotinKomutHatasi("IZIN_ACIK")
                 if neden == "durum_gecersiz":
                     raise GiyotinKomutHatasi("GIYOTIN_DURUM_GECERSIZ")
+                if (self._canli_izin_busy is None
+                        or not _cihaz_guncel(self._online, self._son_durum_zamani, simdi)):
+                    raise GiyotinKomutHatasi("CIHAZ_DURUMU_YOK")
+                izin, busy = self._canli_izin_busy
+                if izin != 0:
+                    raise GiyotinKomutHatasi("IZIN_ACIK")
+                if busy != 0:
+                    raise GiyotinKomutHatasi("CIHAZ_MESGUL")
                 if self._kapama_nedeni is not None:
                     raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
                 son = simdi + _AYAR_YANIT_SANIYE
@@ -428,6 +461,7 @@ class GiyotinDinleyici:
             if not retained:
                 self._son_gorulme = at
                 self._son_durum_zamani = alindi
+                self._canli_izin_busy = (izin, busy)
 
     def _sayaci_guncelle(self, n: int, busy: int) -> None:
         if self._sira_gecerli(n):

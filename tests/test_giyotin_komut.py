@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ortam_izolasyonu  # noqa: F401
 
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -22,12 +23,16 @@ UC = "/api/v2/giyotin/komut"
 
 
 class GiyotinKomutTests(unittest.TestCase):
-    def istemci(self, *, yetki="acik"):
+    def istemci(self, *, yetki="acik", canli=True):
         klasor = self.enterContext(tempfile.TemporaryDirectory())
         self.manager, sink = _manager(klasor, shift=False), _Sink()
         app = FastAPI()
         app.include_router(build_station_router(lambda: self.manager, lambda: sink, lambda: "t", Path(klasor)))
-        self.enterContext(patch.dict("os.environ", {"MES_WEB_GIYOTIN_KOK": KOK, "MES_WEB_GIYOTIN_IZIN": yetki}))
+        self.enterContext(patch.dict("os.environ", {"MES_WEB_GIYOTIN_KOK": KOK, "MES_WEB_GIYOTIN_IZIN": "acik"}))
+        if yetki is None:
+            os.environ.pop("MES_WEB_GIYOTIN_IZIN")
+        else:
+            os.environ["MES_WEB_GIYOTIN_IZIN"] = yetki
         self.enterContext(patch.object(giyotin.GiyotinDinleyici, "_izin_dongusu"))
         self.paho = self.enterContext(patch.object(giyotin, "_mqtt_istemcisi")).return_value
         self.paho.publish.return_value.rc = 0
@@ -35,6 +40,9 @@ class GiyotinKomutTests(unittest.TestCase):
         self.paho.on_connect(self.paho, None, {}, 0, None)
         routes_giyotin._dinleyici._izin_turu()
         self.paho.publish.reset_mock()
+        if canli:
+            self.mesaj("heartbeat", "online")
+            self.durum()
         return self.http
 
     def komut(self, komut="UST 140", istek="t1"):
@@ -45,6 +53,15 @@ class GiyotinKomutTests(unittest.TestCase):
             topic=f"{KOK}/{kanal}", payload=yanit.encode(), retain=retain,
         ))
 
+    def durum(self, *, izin=0, busy=0, retain=False):
+        self.mesaj("status", f"STATE|izin={izin}|busy={busy}|n=0|boot=T1", retain=retain)
+
+    def kesimi_hazirla(self):
+        self.manager.apply_control("shift_start")
+        self.assertEqual(self.http.post("/api/v2/istasyonlar/kesim/basla", json={
+            "request_id": "basla", "order_id": "WO-1",
+        }).status_code, 200)
+
     @contextmanager
     def yayin_yaniti(self, yanitla):
         self.paho.publish.side_effect = yanitla
@@ -54,7 +71,8 @@ class GiyotinKomutTests(unittest.TestCase):
             self.paho.publish.side_effect = None
 
     def test_yetki_kapaliyken_yayin_yok(self):
-        self.istemci(yetki="kapali")
+        self.istemci(yetki=None)
+        self.assertNotIn("MES_WEB_GIYOTIN_IZIN", os.environ)
         yanit = self.komut()
         self.assertEqual((yanit.status_code, yanit.json()["detail"]), (409, "GIYOTIN_AYAR_KAPALI"))
         self.paho.publish.assert_not_called()
@@ -97,11 +115,85 @@ class GiyotinKomutTests(unittest.TestCase):
         }).status_code, 200)
         self.mesaj("heartbeat", "online")
         self.mesaj("status", "STATE|izin=0|busy=0|n=0|boot=T1")
-        routes_giyotin._dinleyici._izin_turu()
+        dinleyici = routes_giyotin._dinleyici
+        dinleyici._izin_turu()
         self.paho.publish.reset_mock()
-        yanit = self.komut()
+        with patch.object(dinleyici, "_izin_durumu_oku") as oku:
+            yanit = self.komut()
+        oku.assert_not_called()
         self.assertEqual((yanit.status_code, yanit.json()["detail"]), (409, "IZIN_ACIK"))
         self.paho.publish.assert_not_called()
+
+    def test_kural_dogru_ama_izin_henuz_yayinlanmamisken_ayar_engellenir(self):
+        self.istemci()
+        self.kesimi_hazirla()
+        self.assertTrue(self.http.get("/api/v2/giyotin").json()["kural"])
+        self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
+        dinleyici = routes_giyotin._dinleyici
+
+        def kilitli_durum_oku():
+            self.assertTrue(dinleyici._ayar_acma_kilidi.locked())
+            return self.manager.read_state()
+
+        with patch.object(dinleyici, "_izin_durumu_oku", side_effect=kilitli_durum_oku):
+            yanit = self.komut()
+        self.assertEqual((yanit.status_code, yanit.json()["detail"]), (409, "IZIN_ACIK"))
+        self.paho.publish.assert_not_called()
+
+    def test_yalniz_taze_canli_ve_bos_cihazda_ayar_yayinlanir(self):
+        self.istemci(canli=False)
+        self.mesaj("heartbeat", "online")
+
+        def reddedilir(neden):
+            yanit = self.komut()
+            self.assertEqual((yanit.status_code, yanit.json()["detail"]), (409, neden))
+            self.paho.publish.assert_not_called()
+
+        reddedilir("CIHAZ_DURUMU_YOK")
+        self.durum(retain=True)
+        reddedilir("CIHAZ_DURUMU_YOK")
+        self.durum(busy=1)
+        reddedilir("CIHAZ_MESGUL")
+        self.durum(izin=1)
+        self.durum(retain=True)
+        reddedilir("IZIN_ACIK")
+        self.durum()
+        with patch.object(giyotin, "monotonic", return_value=giyotin.monotonic() + 10.01):
+            reddedilir("CIHAZ_DURUMU_YOK")
+        self.paho.on_disconnect(self.paho, None, {}, 0, None)
+        self.paho.on_connect(self.paho, None, {}, 0, None)
+        self.mesaj("heartbeat", "online")
+        self.durum(retain=True)
+        reddedilir("CIHAZ_DURUMU_YOK")
+
+    def test_ayar_yaniti_beklerken_acma_ertelenir_kapama_tazelenir(self):
+        self.istemci()
+        dinleyici = routes_giyotin._dinleyici
+        yayinlandi = Event()
+        sonuc = []
+        baslangic = dinleyici._sonraki_izin_yayini - giyotin._IZIN_TAZELEME_SANIYE
+
+        def yayin(_konu, komut):
+            if komut == "UST 140":
+                yayinlandi.set()
+            return self.paho.publish.return_value
+
+        with self.yayin_yaniti(yayin):
+            istek = Thread(target=lambda: sonuc.append(self.komut()), daemon=True)
+            istek.start()
+            try:
+                self.assertTrue(yayinlandi.wait(1))
+                self.kesimi_hazirla()
+                with patch.object(giyotin, "monotonic", return_value=baslangic + 1.51):
+                    dinleyici._izin_turu()
+                self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
+                self.assertEqual([c.args[1] for c in self.paho.publish.call_args_list], ["UST 140", "IZIN|0"])
+            finally:
+                self.mesaj("log", "OK|UST=140")
+                istek.join(3)
+        self.assertEqual(sonuc[0].json()["yanit"], "OK|UST=140")
+        dinleyici._izin_turu()
+        self.assertEqual(self.paho.publish.call_args.args[1], "IZIN|1|wo=WO-1")
 
     def test_eszamanli_ikinci_istek_yayinlanmaz(self):
         self.istemci()

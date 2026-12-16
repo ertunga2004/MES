@@ -54,7 +54,8 @@ Ogrenci isi bu dosyalara dokunmaz (yalniz Atolye degistirir):
 kapilar: `mes_web/stations/kayit.py` (Excel'e yazan tek kapi), `mes_web/erpnext/kapi.py` (SIM kapisi, eksik uretimle kapama),
 ray iskeleti: `mes_web/stations/routes.py`, `mes_web/stations/ortam.py`,
 denetimler: `tests/ortam_izolasyonu.py`, `tests/test_ortam_izolasyonu.py`, `tests/test_stations_kayit.py`,
-`tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tests/test_hurda_prizi.py`, `tests/test_stations_raylar.py`, `tools/kilit_denetimi.py`.
+`tests/test_stations_table.py`, `tests/test_kapi_denetimi.py`, `tests/test_hurda_prizi.py`, `tests/test_stations_raylar.py`, `tools/kilit_denetimi.py`,
+ERPNext kurulumu: `erpnext/pwd.yml` (proje adi, port ve imaj surumu sabit; parolalar `.env`'de).
 Kilitli dosyalar okunabilir, degistirilemez. Denetim testi kirmiziysa testi degil kodu duzelt.
 `mes_web/stations/table.py` aciktir (yeni istasyon/olay = bir satir), degismezlerini kilitli `tests/test_stations_table.py` denetler
 (benzersiz id, `station1`/`station2` adi yok, olay no >= 40, 40-51 donmus, zorunlu alanlar dolu).

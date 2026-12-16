@@ -63,9 +63,9 @@ Ertunga iki butona basıp bıraktı. Görülen olaylar: 5 `BUTTON_PRESSED`, 5 `B
 - Eski kodun ilgili davranışları (korunacak ya da bilerek bırakılacak): oturum ve izin numarası (bırakılacak, karar 14), EEPROM'da ayar kaydı (`calibration_saved`; B5.2 de EEPROM kullanır, aynı adresleri ezmeme kararı B5.2'de verilir), iki el şartı (korunur), `SERVO_TEST_NO_BLADE` yazılım modu (bıçağın sökülü olduğu fiziksel olarak henüz doğrulanmadı).
 - Kartlarda yüklü kodun yedeği alındığına dair kayıt yok. B5.5'te yükleme günü Ertunga kural 16'ya göre yedeği alır (Nano'dan `avrdude` ile hex okuma ve ESP32 yedeği); yedek alınmadan üzerine yazılmaz.
 
-## 5. Açık sorular (B5.2'den önce)
+## 5. Açık sorular (B5.2 derlemesini engellemez; B5.5'te kapanır)
 
-1. Nano klonunun bootloader türü (eski 57600 / yeni 115200)? Mevcut `Giyotin_kontrol/platformio.ini` `nanoatmega328new` ve `upload_speed = 57600` kullanıyor. Bu ayarın gerçekten yüklediği doğrulanmadı. Kartı yüklemeden kanıtlamak mümkün değil; B5.5'te yedek alırken görülür.
+1. Nano klonunun bootloader türü (eski 57600 / yeni 115200)? Mevcut `Giyotin_kontrol/platformio.ini` `nanoatmega328new` ve `upload_speed = 57600` kullanıyor. Bu ayarın gerçekten yüklediği doğrulanmadı. Yükleme yapmadan imza okuma COM11'de iki hızda sonuçsuz kaldı (bootloader'a girilemedi); bu denemeler türü kanıtlamaz ya da çürütmez. B5.5'te yedek alırken görülür.
 2. Servonun mekanik olarak güvenli üst/alt açısı (ölçüm gerekir, motor gücü kapalı, bıçak yokken elle). Şu anki kayıtlı 150° / 0° güvenli sayılmaz, yalnız "kayıtlı ayar" olarak not edildi.
 3. Wi-Fi ve broker bilgisi eski kodda gömülü; yeni kodda `secrets.h` kullanılacak. Repoya parola girmez. (Kapandı.)
 4. Seviye dönüştürücü var (Ertunga beyanı); gözle doğrulama açık.

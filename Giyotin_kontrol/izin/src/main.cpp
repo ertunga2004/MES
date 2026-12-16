@@ -152,10 +152,9 @@ void setup() {
 void loop() {
   servis();
   for (uint8_t i=0; i<4 && Serial.available(); ++i) servis();
-  if (Serial.available()) return;
-
   bool btn = digitalRead(BTN_PIN);
   bool cift = ikiEl.guncelle(btn==LOW,digitalRead(3)==LOW,millis());
+  if (Serial.available()) { lastBtn=btn; return; }
 
   // buton sadece ARM iken calissin
   if (armed && !busy && lastBtn == HIGH && btn == LOW) {

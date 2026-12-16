@@ -3,11 +3,21 @@
 Durum: **TASLAK**. Atölye (Claude) yazdı, Zehra ve Ertunga hatta doğrular. Doğrulanmamış satırlar "?" ile işaretli.
 Tarih: 16 Aralık 2026. Yöntem: yalnız okuma. Karta yükleme yok, `cmd` konusuna yayın yok, EEPROM okuma/yazma yok.
 
+## B5.1 ek saha bilgileri
+
+- Seviye dönüştürücü: Ertunga var dedi; gözle doğrulama bekliyor (?).
+- Servo ve Nano ortak tek USB’den besleniyor; masa denemesinde çalışıyor. Ortak GND gözle doğrulanacak.
+- Wi-Fi ve broker bilgisi eski kodda gömülü; yeni kodda secrets.h kullanılacak.
+- SERVO_TEST_NO_BLADE yazılım modu MQTT dökümünde görüldü. Bıçağın fiziksel olarak bağlı olmadığı henüz doğrulanmadı (?); hat gününden önce gözle doğrulanmalı.
+- Bootloader türü ve mekanik güvenli açı aralığı bilinmiyor; yedek alınmadan yükleme yapılmaz.
+
+Bu bilgiler aşağıdaki ilk taslaktaki aynı konulu açık soruları günceller.
+
 ## 1. Özet
 
 | Soru | Cevap | Kaynak |
 |---|---|---|
-| Nano nedir? | Nano klon (ATmega328 sınıfı). Bootloader türü bilinmiyor (?) | Ertunga |
+| Nano nedir? | Nano klon (ATmega328 sınıfı). Bootloader bilinmiyor; çalışan ayar nanoatmega328new + upload_speed = 57600; COM11’de avrdude -n imza okuma 57600 ve 115200’de senkron alamadı (Nano kendi kodunu yayınlıyor, reset düğmesiyle de olmadı). | Ertunga |
 | ESP32 nedir? | ESP32-WROOM, 38 pinli geliştirme kartı | Ertunga |
 | ESP32 Nano'ya bağlı mı? | Evet. ESP32 GPIO16 (RX2) ← Nano D1/TX, GPIO17 (TX2) → Nano D0/RX; 9600 baud | Ertunga (D0/D1 bağlı), `giyotin_esp/src/main.cpp:20-21` |
 | Kaç buton var? | **İki**: D2 ve D3. `IKI_EL = true` | Ertunga, MQTT dökümü |

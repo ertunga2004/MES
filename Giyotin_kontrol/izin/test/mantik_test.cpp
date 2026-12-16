@@ -48,6 +48,7 @@ void review_test() {
   reset_case(); arm_loop(); release_for(50); input="IZIN 0\n"; loop(); pinval[2]=pinval[3]=LOW; loop(); assert(!armed && n==0 && giyotin.read()==POS_UP);
   reset_case(); arm_loop(); release_for(50); pinval[2]=pinval[3]=LOW; input="HB\nIZIN 0\n"; loop(); assert(!armed && n==0 && giyotin.read()==POS_UP);
   reset_case(); arm_loop(); release_for(50); pinval[2]=pinval[3]=LOW; input="HB\nHB\nHB\nHB\nHB\nIZIN 0\n"; loop(); assert(n==0); while(Serial.available()) loop(); assert(!armed && n==0);
+  reset_case(); arm_loop(); release_for(50); for(int i=0;i<20;++i) input+="HB\n"; pinval[2]=LOW; loop(); delay(600); for(int i=0;i<20;++i) input+="HB\n"; pinval[3]=LOW; loop(); input.clear(); loop(); assert(n==0);
   reset_case(); arm_loop(); delay(4000); input="HB\n"; loop(); assert(!armed && output.find("ERR|HB_KAYIP")!=std::string::npos);
   reset_case(); input=std::string("ARM\0BAD\n",8); loop(); assert(!armed && output.find("ERR|KOMUT")!=std::string::npos);
 }

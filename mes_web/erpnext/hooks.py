@@ -36,4 +36,8 @@ def poll(manager: Any, config: Any) -> bool:
 
 
 def report(result: dict[str, Any], config: Any) -> dict[str, Any]:
-    return {"status": "disabled"}
+    if config is None:
+        return {"status": "disabled"}
+    from .reporter import enqueue
+
+    return enqueue(result, config)

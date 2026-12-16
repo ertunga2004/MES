@@ -8,6 +8,7 @@ from threading import Event, Lock, Thread
 
 from ..config import AppConfig
 from ..erpnext import kapi
+from ..oee_state import build_work_order_snapshot
 from ..parsers import normalize_color
 from ..store import parse_iso_text
 from . import bridge
@@ -17,6 +18,7 @@ from .ortam import RayOrtami
 
 _LOG = logging.getLogger(__name__)
 _KALITE_KILIDI = Lock()
+_BITIS_BEKLEYEN = "konveyor_bitis_bekleyen"
 
 
 def _cevrim(item: dict) -> tuple[str, str]:
@@ -140,6 +142,7 @@ class _KararHazir(ValueError):
 class Kalite:
     def __init__(self, ortam: RayOrtami) -> None:
         self._ortam = ortam
+        self._iptal_log_anahtari: tuple[str, int, int] | None = None
 
     def tur(self) -> None:
         with _KALITE_KILIDI:
@@ -190,6 +193,9 @@ class Kalite:
                     raise _KararHazir()
                 box["kayip_istegi"] = kayip_istegi
             box.update(karar=karar, okunan=okunan, beklenen=beklenen, karar_nedeni=neden)
+            if self._bitise_hazir(state, oid):
+                # Kiosk onayı aktif emri temizleyebilir. Son kararla bitiş adayını birlikte sakla.
+                data.setdefault(_BITIS_BEKLEYEN, {})[oid] = True
 
         result = self._ortam.kayit.kaydet({
             "kod": "konveyor_onay" if karar == "onay" else "konveyor_hurda",
@@ -200,26 +206,35 @@ class Kalite:
 
     def _istasyonlari_bitir(self, manager) -> None:
         state = manager.read_state()
-        orders = {box["order_id"] for box in (state.get("stations") or {}).get("kutular", {}).values()}
-        for oid in sorted(orders):
-            if not self._bitise_hazir(state, oid):
-                continue
+        data = state.get("stations") or {}
+        candidates = set(data.get(_BITIS_BEKLEYEN) or {})
+        active = bridge.active_order_id(state)
+        if active:
+            candidates.add(active)
+        for oid in sorted(candidates):
+            if self._bitise_hazir(state, oid):
+                self._bitisi_yaz(oid)
 
-            def uygula(current, event):
-                if not self._bitise_hazir(current, oid):
-                    raise _KararHazir()
-                count, _ = _sayim(_kutular(current, oid))
-                row = bridge.station_row(current, oid, "konveyor")
-                row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
-                event["adet"] = count
+    def _bitisi_yaz(self, oid: str) -> None:
+        def uygula(current, event):
+            pending = section(current).get(_BITIS_BEKLEYEN, {})
+            if bridge.active_order_id(current) != oid and oid not in pending:
+                raise _KararHazir()
+            if not self._bitise_hazir(current, oid):
+                raise _KararHazir()
+            count, _ = _sayim(_kutular(current, oid))
+            row = bridge.station_row(current, oid, "konveyor")
+            row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
+            event["adet"] = count
+            pending.pop(oid, None)
 
-            try:
-                self._ortam.kayit.kaydet({
-                    "kod": "operasyon_tamamlandi", "request_id": f"konveyor-bitti-{oid}",
-                    "istasyon": "konveyor", "order_id": oid, "erp_op": "Renk Ayirma", "fazla": 0,
-                }, uygula)
-            except _KararHazir:
-                continue
+        try:
+            self._ortam.kayit.kaydet({
+                "kod": "operasyon_tamamlandi", "request_id": f"konveyor-bitti-{oid}",
+                "istasyon": "konveyor", "order_id": oid, "erp_op": "Renk Ayirma", "fazla": 0,
+            }, uygula)
+        except _KararHazir:
+            return
 
     @staticmethod
     def _bitise_hazir(state: dict, oid: str) -> bool:
@@ -233,22 +248,38 @@ class Kalite:
                     and decided == sum(box.get("durum") == "teslim" for box in boxes.values()))
 
     def _iptal_kapat(self, manager) -> None:
-        state = manager.read_state()
-        oid = bridge.active_order_id(state)
-        rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
-        if not oid or not rows.get("erp_iptal"):
-            return
-        if any(rows.get(station, {}).get("durum") == bridge.BASLADI for station in ("kesim", "bantlama", "konveyor")):
-            return
-        boxes = _kutular(state, oid)
-        if any(box.get("durum") == "bantlaniyor" or (box.get("durum") == "teslim" and not box.get("karar"))
-               for box in boxes.values()):
-            return
-        try:
-            self._kapat(manager, oid, "erp_iptal")
-        except ValueError as exc:
-            if str(exc) not in {"ACTIVE_ORDER_MISMATCH", "ACTIVE_WORK_ORDER_NOT_FOUND"}:
-                raise
+        def uygunsa_kapat(state):
+            oid = bridge.active_order_id(state)
+            order = bridge.order_by_id(state, oid)
+            rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
+            if order is None or not rows.get("erp_iptal"):
+                self._iptal_log_anahtari = None
+                return None, False
+            if any(rows.get(station, {}).get("durum") == bridge.BASLADI
+                   for station in ("kesim", "bantlama", "konveyor")):
+                return None, False
+            boxes = _kutular(state, oid)
+            if any(box.get("durum") == "bantlaniyor" or (box.get("durum") == "teslim" and not box.get("karar"))
+                   for box in boxes.values()):
+                return None, False
+            onay, _ = _sayim(boxes)
+            good = build_work_order_snapshot(state, order)["goodQty"]
+            if onay != good:
+                key = (oid, onay, good)
+                if key != self._iptal_log_anahtari:
+                    _LOG.error("ERPNext iptal kapanışı bekletildi (%r). onay=%d, goodQty=%d", oid, onay, good)
+                    self._iptal_log_anahtari = key
+                return None, False
+            self._iptal_log_anahtari = None
+            try:
+                self._kapat(manager, oid, "erp_iptal")
+            except ValueError as exc:
+                if str(exc) not in {"ACTIVE_ORDER_MISMATCH", "ACTIVE_WORK_ORDER_NOT_FOUND"}:
+                    raise
+            # Kapanış kapısı durumu yazar. Bu anlık kopyayı tekrar kaydetme.
+            return None, False
+
+        manager.edit_stations(uygunsa_kapat)
 
     def kayip(self, oid: str, request_id: str) -> dict:
         with _KALITE_KILIDI:

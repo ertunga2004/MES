@@ -50,10 +50,10 @@ void ayarYaz() {
   Serial.print(F("|kaynak=")); Serial.println(ayni?F("eeprom"):varsayilan?F("varsayilan"):F("ram"));
 }
 void servis() {
-  handleSerial();
   if (hb_kayip(armed, millis(), sonSatirMs)) {
     armed=false; Serial.println(F("ERR|HB_KAYIP")); state();
   }
+  handleSerial();
   if (uint32_t(millis()-sonStateMs)>=5000U) state();
 }
 void bekle(uint32_t ms) { uint32_t bas=millis(); while (uint32_t(millis()-bas)<ms) { servis(); delay(1); } }
@@ -107,7 +107,7 @@ void yukle() {
 void komutIsle(char *s) {
   Komut k=komut_coz(s);
   if (k.tip==HB) return;
-  if (k.tip==IZIN || k.tip==ARM || k.tip==DISARM) { armed=(k.tip==ARM || (k.tip==IZIN && k.deger==1)); state(); return; }
+  if (k.tip==IZIN || k.tip==ARM || k.tip==DISARM) { bool yeni=(k.tip==ARM || (k.tip==IZIN && k.deger==1)); if (yeni && !armed) ikiEl=IkiEl(); armed=yeni; state(); return; }
   if (k.tip==STATUS) { state(); return; }
   if (k.tip==AYAR) { ayarYaz(); return; }
   if (k.tip==GECERSIZ) { Serial.println(F("ERR|KOMUT")); return; }
@@ -130,7 +130,8 @@ void handleSerial() {
       else { satir[uzunluk]=0; komutIsle(satir); }
       uzunluk=0; tasma=false;
       break;
-    } else if (!tasma) { if (uzunluk<64) satir[uzunluk++]=c; else tasma=true; }
+    } else if (c=='\0') { tasma=true; }
+    else if (!tasma) { if (uzunluk<64) satir[uzunluk++]=c; else tasma=true; }
   }
 }
 
@@ -149,7 +150,6 @@ void setup() {
 }
 
 void loop() {
-  handleSerial();
   servis();
 
   bool btn = digitalRead(BTN_PIN);

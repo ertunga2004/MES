@@ -166,12 +166,33 @@ class GiyotinKomutTests(unittest.TestCase):
         self.durum(retain=True)
         reddedilir("CIHAZ_DURUMU_YOK")
 
-    def test_ayar_yaniti_beklerken_acma_ertelenir_kapama_tazelenir(self):
+    def test_canli_mesgul_durum_disk_kaydi_beklerken_ayari_engeller(self):
         self.istemci()
         dinleyici = routes_giyotin._dinleyici
+        kayitta, birak = Event(), Event()
+
+        def kaydi_beklet(_ek):
+            kayitta.set()
+            birak.wait(3)
+
+        with (patch.object(dinleyici, "_durum_kaydet", side_effect=kaydi_beklet),
+              patch.object(giyotin, "_AYAR_YANIT_SANIYE", 0.04)):
+            mesaj = Thread(target=lambda: self.durum(busy=1), daemon=True)
+            mesaj.start()
+            try:
+                self.assertTrue(kayitta.wait(1))
+                yanit = self.komut()
+                self.assertEqual((yanit.status_code, yanit.json()["detail"]), (409, "CIHAZ_MESGUL"))
+                self.paho.publish.assert_not_called()
+            finally:
+                birak.set()
+                mesaj.join(2)
+            self.assertFalse(mesaj.is_alive())
+
+    @contextmanager
+    def ayar_yaniti_beklerken(self):
         yayinlandi = Event()
         sonuc = []
-        baslangic = dinleyici._sonraki_izin_yayini - giyotin._IZIN_TAZELEME_SANIYE
 
         def yayin(_konu, komut):
             if komut == "UST 140":
@@ -183,17 +204,51 @@ class GiyotinKomutTests(unittest.TestCase):
             istek.start()
             try:
                 self.assertTrue(yayinlandi.wait(1))
-                self.kesimi_hazirla()
-                with patch.object(giyotin, "monotonic", return_value=baslangic + 1.51):
-                    dinleyici._izin_turu()
-                self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
-                self.assertEqual([c.args[1] for c in self.paho.publish.call_args_list], ["UST 140", "IZIN|0"])
+                yield sonuc
             finally:
                 self.mesaj("log", "OK|UST=140")
                 istek.join(3)
+                self.assertFalse(istek.is_alive())
+
+    def test_ayar_yaniti_beklerken_acma_yayinlanmaz(self):
+        self.istemci()
+        dinleyici = routes_giyotin._dinleyici
+        with self.ayar_yaniti_beklerken() as sonuc:
+            self.kesimi_hazirla()
+            dinleyici._izin_turu()
+            self.assertFalse(self.http.get("/api/v2/giyotin").json()["izin"])
+            self.paho.publish.assert_called_once_with(f"{KOK}/cmd", "UST 140")
         self.assertEqual(sonuc[0].json()["yanit"], "OK|UST=140")
         dinleyici._izin_turu()
         self.assertEqual(self.paho.publish.call_args.args[1], "IZIN|1|wo=WO-1")
+
+    def test_ayar_yaniti_beklerken_yeniden_baglanti_kapamasi_ilk_turda_yayinlanir(self):
+        self.istemci()
+        dinleyici = routes_giyotin._dinleyici
+        with self.ayar_yaniti_beklerken() as sonuc:
+            baglanti_at = giyotin.monotonic()
+            self.paho.on_disconnect(self.paho, None, {}, 0, None)
+            self.paho.on_connect(self.paho, None, {}, 0, None)
+            self.mesaj("heartbeat", "online")
+            self.durum()
+            with patch.object(giyotin, "monotonic", return_value=baglanti_at + 0.1):
+                dinleyici._izin_turu()
+            self.assertEqual([c.args[1] for c in self.paho.publish.call_args_list], ["UST 140", "IZIN|0"])
+            self.assertFalse(sonuc)
+
+    def test_ayar_yaniti_beklerken_kapama_iki_saniye_dolmadan_tazelenir(self):
+        self.istemci()
+        dinleyici = routes_giyotin._dinleyici
+        baslangic = dinleyici._sonraki_izin_yayini - giyotin._IZIN_TAZELEME_SANIYE
+        with self.ayar_yaniti_beklerken() as sonuc:
+            self.kesimi_hazirla()
+            with patch.object(giyotin, "monotonic", return_value=baslangic + 1.49):
+                dinleyici._izin_turu()
+            self.paho.publish.assert_called_once_with(f"{KOK}/cmd", "UST 140")
+            with patch.object(giyotin, "monotonic", return_value=baslangic + 1.51):
+                dinleyici._izin_turu()
+            self.assertEqual([c.args[1] for c in self.paho.publish.call_args_list], ["UST 140", "IZIN|0"])
+            self.assertFalse(sonuc)
 
     def test_eszamanli_ikinci_istek_yayinlanmaz(self):
         self.istemci()

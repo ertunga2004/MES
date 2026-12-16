@@ -6,11 +6,17 @@ rem   MES Web.cmd            gunluk kullanim (0.0.0.0:8080, tarayiciyi acar)
 rem   MES Web.cmd demo       yerel test brokeri, read_only, yayin kapali
 rem   MES Web.cmd izle       gercek hat brokeri, yalniz dinler
 rem   MES Web.cmd fiziksel   gercek hat brokeri, komutlar donanimi hareket ettirir
+rem   MES Web.cmd sim        ayrik SIM broker konulari ve kayitlar (127.0.0.1:8090)
 rem Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir.
 rem Ajan kullanimi: cmd /c "Baslaticilar\MES Web.cmd" demo
 
 set "SCRIPT_DIR=%~dp0"
 set "KIP=%~1"
+
+if /I "%KIP%"=="sim" if /I "%~2"=="erp" (
+  echo SIM kipi erp argumani ile baslatilamaz.
+  exit /b 1
+)
 
 set "MES_WEB_GIYOTIN_IZIN="
 for %%K in (demo fiziksel) do if /I "%KIP%"=="%%K" set "MES_WEB_GIYOTIN_IZIN=acik"
@@ -24,7 +30,7 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
   echo.
   echo MES Web launcher failed with exit code %EXIT_CODE%.
-  echo Gecerli kipler: demo, izle, fiziksel ^(bos = gunluk kullanim^).
+  echo Gecerli kipler: demo, izle, fiziksel, sim ^(bos = gunluk kullanim^).
   pause
 )
 

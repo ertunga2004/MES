@@ -440,6 +440,21 @@ class GiyotinDinleyici:
         yeni_boot = self._boot != boot
         at = self._ortam.now_text()
         alindi = monotonic()
+        durum = {"izin": izin, "busy": busy, "n": n, "boot": boot}
+        ayarlar = {alan: _sayi(alanlar.get(alan, "")) for alan in _AYARLAR}
+        son_durum = {**durum, **ayarlar}
+
+        # Ayar kapısı son canlı veriyi sayaç ve disk işlemleri bitmeden görmeli.
+        with self._kilit:
+            self._son = son_durum
+            if yeni_boot:
+                self._son_durum_zamani = None
+                self._canli_izin_busy = None
+            if not retained:
+                self._son_gorulme = at
+                self._son_durum_zamani = alindi
+                self._canli_izin_busy = (izin, busy)
+
         if yeni_boot:
             self._boot, self._sayilan_n = boot, n
             self._sicrama_adayi = None
@@ -447,21 +462,10 @@ class GiyotinDinleyici:
         elif not retained:
             self._sayaci_guncelle(n, busy)
 
-        durum = {"izin": izin, "busy": busy, "n": n, "boot": boot}
-        ayarlar = {alan: _sayi(alanlar.get(alan, "")) for alan in _AYARLAR}
-        son_durum = {**durum, **ayarlar}
         ek = {"son": son_durum}
         if not retained:
             ek["canli"] = {**durum, "at": at}
         self._durum_kaydet(ek)
-        with self._kilit:
-            self._son = son_durum
-            if yeni_boot:
-                self._son_durum_zamani = None
-            if not retained:
-                self._son_gorulme = at
-                self._son_durum_zamani = alindi
-                self._canli_izin_busy = (izin, busy)
 
     def _sayaci_guncelle(self, n: int, busy: int) -> None:
         if self._sira_gecerli(n):

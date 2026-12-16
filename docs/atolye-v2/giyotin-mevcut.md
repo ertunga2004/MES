@@ -8,7 +8,7 @@ Tarih: 16 Aralık 2026. Yöntem: yalnız okuma. Karta yükleme yok, `cmd` konusu
 - Seviye dönüştürücü: Ertunga var dedi; gözle doğrulama bekliyor (?).
 - Servo ve Nano ortak tek USB’den besleniyor; masa denemesinde çalışıyor. Ortak GND gözle doğrulanacak.
 - Wi-Fi ve broker bilgisi eski kodda gömülü; yeni kodda secrets.h kullanılacak.
-- SERVO_TEST_NO_BLADE yazılım modu MQTT dökümünde görüldü. Bıçağın fiziksel olarak bağlı olmadığı henüz doğrulanmadı (?); hat gününden önce gözle doğrulanmalı.
+- SERVO_TEST_NO_BLADE yazılım modu MQTT dökümünde görüldü. Bıçağın fiziksel olarak bağlı olmadığı henüz doğrulanmadı (?). Servo/güç enerjilenmeden önce bıçağın sökülü olduğu fiziksel olarak doğrulanır.
 - Bootloader türü ve mekanik güvenli açı aralığı bilinmiyor; yedek alınmadan yükleme yapılmaz.
 
 Bu bilgiler aşağıdaki ilk taslaktaki aynı konulu açık soruları günceller.
@@ -17,12 +17,12 @@ Bu bilgiler aşağıdaki ilk taslaktaki aynı konulu açık soruları günceller
 
 | Soru | Cevap | Kaynak |
 |---|---|---|
-| Nano nedir? | Nano klon (ATmega328 sınıfı). Bootloader bilinmiyor; çalışan ayar nanoatmega328new + upload_speed = 57600; COM11’de avrdude -n imza okuma 57600 ve 115200’de senkron alamadı (Nano kendi kodunu yayınlıyor, reset düğmesiyle de olmadı). | Ertunga |
+| Nano nedir? | Nano klon (ATmega328 sınıfı). Bootloader bilinmiyor; yapılandırılmış ayar nanoatmega328new + upload_speed = 57600; COM11’de avrdude -n imza okuma 57600 ve 115200’de senkron alamadı (Nano kendi kodunu yayınlıyor, reset düğmesiyle de olmadı). | Ertunga |
 | ESP32 nedir? | ESP32-WROOM, 38 pinli geliştirme kartı | Ertunga |
 | ESP32 Nano'ya bağlı mı? | Evet. ESP32 GPIO16 (RX2) ← Nano D1/TX, GPIO17 (TX2) → Nano D0/RX; 9600 baud | Ertunga (D0/D1 bağlı), `giyotin_esp/src/main.cpp:20-21` |
 | Kaç buton var? | **İki**: D2 ve D3. `IKI_EL = true` | Ertunga, MQTT dökümü |
 | Kartlarda hangi yazılım çalışıyor? | **Protokol 4** (eski, JSON ve oturum tabanlı). Plandaki sade kod (`NANO_READY DISARMED`, `IZIN`, `HB`) **yüklü değil** | MQTT dökümü |
-| ESP32 kaynağı nerede? | GitHub'da, atölye ana dalında değil: `C:\dev\atolye-mes` içinde dal `at-zeze/pre-sql-two-station`, `giyotin_esp/src/main.cpp` (504 satır). Plan bu kodu taşımaz (karar 14) | repo |
+| ESP32 kaynağı nerede? | eski depo, dal `at-zeze/pre-sql-two-station`, `giyotin_esp/src/main.cpp` (504 satır). Plan bu kodu taşımaz (karar 14) | repo |
 | Nano (protokol 4) kaynağı nerede? | Aynı dal: `Giyotin_v2/Nano/GiyotinNano/GiyotinNano.ino` (801 satır) ve `Giyotin_kontrol/main.cpp` (protokol 4) | repo |
 | Güvenli açı aralığı | Kartın kayıtlı ayarı: `home_angle=150`, `cycle_angle=0`, hız 150 °/sn. Mekanik olarak güvenli aralık ölçülmedi (?) | MQTT dökümü |
 
@@ -53,14 +53,14 @@ Tipik `status` yükü: `state=disabled`, `nano_ready=true`, `nano_armed=false`, 
 
 Ertunga iki butona basıp bıraktı. Görülen olaylar: 5 `BUTTON_PRESSED`, 5 `BUTTON_RELEASED` (`button` = `D2` ya da `D3`), 6 `BUTTON_PAIR_REJECTED`.
 
-- İki butonun ikisi de Nano tarafından okunuyor. **İki el kuralı çalışıyor**: kodun kabul ettiği biçimde (aynı anda, belirli sürede) olmayan basışlar `BUTTON_PAIR_REJECTED` veriyor. Tam kural (süre, izin etkisi) kaynak koddan okunmadı (?).
+- İki buton okunuyor; `BUTTON_PAIR_REJECTED` olayları iki el güvenliğini kanıtlamaz. İki el güvenliği B5.5 (j) ile doğrulanacak.
 - İzin olmadığı için hiçbir basışta çevrim başlamadı (`nano_state` hep `PERMIT_REQUIRED`).
 
 ## 4. Çıkarımlar
 
 - `IKI_EL = true` (B5.2). Tek butonlu durum yok, O5/yeni donanım gerekmez.
 - Cihaz bu hâliyle MES v2'nin giyotin kodunu (`STATE|`, `IZIN|1|wo=`, `HB`, `OK|UST=`) anlamaz; cihazın yazılımı B5.2 (Nano) ve B5.3 (ESP32) ile değiştirilecek. Değişikliğe kadar MES v2 giyotin kodu yalnız `fake_giyotin` ile denenir.
-- Eski kodun ilgili davranışları (korunacak ya da bilerek bırakılacak): oturum ve izin numarası (bırakılacak, karar 14), EEPROM'da ayar kaydı (`calibration_saved`; B5.2 de EEPROM kullanır, aynı adresleri ezmeme kararı B5.2'de verilir), iki el şartı (korunur), `SERVO_TEST_NO_BLADE` modu (bıçak yok).
+- Eski kodun ilgili davranışları (korunacak ya da bilerek bırakılacak): oturum ve izin numarası (bırakılacak, karar 14), EEPROM'da ayar kaydı (`calibration_saved`; B5.2 de EEPROM kullanır, aynı adresleri ezmeme kararı B5.2'de verilir), iki el şartı (korunur), `SERVO_TEST_NO_BLADE` yazılım modu (bıçağın sökülü olduğu fiziksel olarak henüz doğrulanmadı).
 - Kartlarda yüklü kodun yedeği alındığına dair kayıt yok. B5.5'te yükleme günü Ertunga kural 16'ya göre yedeği alır (Nano'dan `avrdude` ile hex okuma ve ESP32 yedeği); yedek alınmadan üzerine yazılmaz.
 
 ## 5. Açık sorular (B5.2'den önce)

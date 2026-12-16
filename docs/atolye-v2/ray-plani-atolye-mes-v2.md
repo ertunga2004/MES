@@ -746,7 +746,7 @@ Kim: Zehra (ilk oturum Atölye yanında) · MASA · Ön koşul: B5.4a · ~6 sa
   - Her gönderilen değişimde olay 44 ya da 45 + neden (`is_emri_bitti`, `vardiya_kapandi`, `baglanti_koptu`, `mes_yeniden_basladi`, `erp_iptal`).
   - Yetki varsa MES açılışında `IZIN|0` + 45 `mes_yeniden_basladi`. (MES yeniden başlayınca vardiya zaten kapanır: `deactivate_active_shift_on_startup`.)
   - Vardiya kapanınca 1 sn içinde `IZIN|0`. Bu şart: `bridge` vardiyayı yalnız Başla'da denetler (bölüm 9).
-  - Başlatıcılar: `demo` (yerel broker 18883) ve `fiziksel` kipleri `MES_WEB_GIYOTIN_IZIN=acik` verir (`sim` kipi henüz yok; B4.4 açarken aynı satırı kendi bloğuna ekler). `demo` konveyör için `read_only` olsa da giyotin yetkisi açıktır; bu iki ayar ayrıdır. `izle` vermez: hattı izlerken giyotine hiçbir komut gitmez. Varsayılan `kapali`.
+  - Başlatıcılar: `demo` (yerel broker 18883) ve `fiziksel` kipleri `MES_WEB_GIYOTIN_IZIN=acik` verir (`sim` kipi B4.4 ile geldi ve aynı satırı kendi bloğunda verir). `demo` konveyör için `read_only` olsa da giyotin yetkisi açıktır; bu iki ayar ayrıdır. `izle` vermez: hattı izlerken giyotine hiçbir komut gitmez. Varsayılan `kapali`.
   - `GET /api/v2/giyotin` `izin` (gönderilen), `kural` (hesap) ve `neden` alanlarını doldurur.
 - Dokun: `mes_web/stations/giyotin.py`, `mes_web/stations/routes_giyotin.py`, `tests/test_stations_giyotin.py`, üç başlatıcı dosyası (1'er satır).
 - Dokunma: `mqtt_runtime.py`, `config.py`, `app.py`, `routes.py`, konveyör kökü.

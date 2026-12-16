@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import socket
 from collections import deque
-from threading import Event, Lock, Thread
+from threading import Condition, Event, Lock, Thread
 from time import monotonic
 from uuid import uuid4
 
@@ -22,6 +23,11 @@ _DURUM_GECERLILIK_SANIYE = 10
 _IZIN_KONTROL_SANIYE = 0.1
 _IZIN_TAZELEME_SANIYE = 1.5
 _IZIN_KAPANIS_SANIYE = 1.0
+_AYAR_KOMUTU = re.compile(r"(?:UST|ALT|HIZ) [0-9]{1,3}|KAYDET|AYAR\?|VARSAYILAN")
+_AYAR_YANIT_ON_EKLERI = ("OK|", "ERR|", "AYAR|")
+_AYAR_YANIT_SANIYE = 2.0
+_AYAR_KARANTINA_SANIYE = 3.0
+_AYAR_SONUC_SINIRI = 50
 # Brokera gelen tek bir bozuk sayaç değeri sınırsız üretim kaydı üretemez.
 _MAKS_SAYAC_SICRAMASI = 100
 
@@ -75,6 +81,10 @@ def _mqtt_istemcisi(*, client_id, baglanti_kilidi, baglanti_sifirla):
     return OturumIstemcisi(CallbackAPIVersion.VERSION2, client_id=client_id)
 
 
+class GiyotinKomutHatasi(ValueError):
+    pass
+
+
 class GiyotinDinleyici:
     def __init__(self, ortam: RayOrtami):
         self._ortam = ortam
@@ -82,6 +92,12 @@ class GiyotinDinleyici:
         self._istemci = None
         self._kilit = Lock()
         self._baglanti_kilidi = Lock()
+        self._ayar_bekleme = Condition(self._kilit)
+        self._ayar_son_tarih: float | None = None
+        self._ayar_nesli = 0
+        self._ayar_engel_at = 0.0
+        self._ayar_yaniti: str | None = None
+        self._ayar_sonuclari: dict[str, dict[str, str | None]] = {}
         self._online = False
         self._mqtt_bagli = False
         self._baglanti_nesli = 0
@@ -295,6 +311,63 @@ class GiyotinDinleyici:
             self._bekleyen_izin_olaylari.popleft()
         return True
 
+    def ayar_komutu(self, request_id: str, komut: str) -> dict:
+        if not self._yayin_yetkisi:
+            raise GiyotinKomutHatasi("GIYOTIN_AYAR_KAPALI")
+        komut = komut.strip().upper()
+        if _AYAR_KOMUTU.fullmatch(komut) is None:
+            raise GiyotinKomutHatasi("GECERSIZ_KOMUT")
+
+        with self._kilit:
+            if (eski := self._ayar_sonuclari.get(request_id)) is not None:
+                return {**eski, "yinelenen": True}
+
+        state = self._izin_durumu_oku()
+        if not self._baglanti_kilidi.acquire(blocking=False):
+            raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
+        try:
+            with self._kilit:
+                if (eski := self._ayar_sonuclari.get(request_id)) is not None:
+                    return {**eski, "yinelenen": True}
+                simdi = monotonic()
+                if self._ayar_son_tarih is not None or simdi < self._ayar_engel_at:
+                    raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
+                if not self._mqtt_bagli or self._izin_dur.is_set():
+                    raise GiyotinKomutHatasi("GIYOTIN_BAGLI_DEGIL")
+                kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
+                if kural or self._gonderilen_izin or self._son.get("izin") == 1:
+                    raise GiyotinKomutHatasi("IZIN_ACIK")
+                if neden == "durum_gecersiz":
+                    raise GiyotinKomutHatasi("GIYOTIN_DURUM_GECERSIZ")
+                if self._kapama_nedeni is not None:
+                    raise GiyotinKomutHatasi("GIYOTIN_MESGUL")
+                son = simdi + _AYAR_YANIT_SANIYE
+                self._ayar_son_tarih = son
+                self._ayar_nesli = self._baglanti_nesli
+                self._ayar_yaniti = None
+
+            try:
+                if self._istemci.publish(f"{self._kok}/cmd", komut).rc != 0:
+                    raise GiyotinKomutHatasi("GIYOTIN_YAYIN_BASARISIZ")
+            except Exception as hata:
+                with self._kilit:
+                    self._ayar_son_tarih = None
+                raise GiyotinKomutHatasi("GIYOTIN_YAYIN_BASARISIZ") from hata
+        finally:
+            self._baglanti_kilidi.release()
+
+        with self._ayar_bekleme:
+            self._ayar_bekleme.wait_for(lambda: self._ayar_yaniti is not None, timeout=max(0.0, son - monotonic()))
+            yanit = self._ayar_yaniti
+            self._ayar_son_tarih = None
+            if yanit is None:
+                self._ayar_engel_at = monotonic() + _AYAR_KARANTINA_SANIYE
+            sonuc = {"durum": "gonderildi" if yanit is None else "yanitlandi", "yanit": yanit}
+            self._ayar_sonuclari[request_id] = sonuc
+            if len(self._ayar_sonuclari) > _AYAR_SONUC_SINIRI:
+                del self._ayar_sonuclari[next(iter(self._ayar_sonuclari))]
+            return sonuc.copy()
+
     def _mesaj(self, _istemci, _veri, mesaj):
         kok, _, kanal = mesaj.topic.rpartition("/")
         if kok != self._kok or kanal not in _KANALLAR:
@@ -310,9 +383,14 @@ class GiyotinDinleyici:
                     self._online = yuk == "online"
                     if not self._online:
                         self._son_durum_zamani = None
-            elif kanal == "log" and yuk.startswith(("OK|", "ERR|", "AYAR|", "BOOT|")):
-                with self._kilit:
+            elif kanal == "log" and yuk.startswith((*_AYAR_YANIT_ON_EKLERI, "BOOT|")):
+                with self._ayar_bekleme:
                     self._son_yanit = yuk
+                    if (not mesaj.retain and yuk.startswith(_AYAR_YANIT_ON_EKLERI)
+                            and self._ayar_son_tarih is not None and monotonic() <= self._ayar_son_tarih
+                            and self._ayar_nesli == self._baglanti_nesli and self._ayar_yaniti is None):
+                        self._ayar_yaniti = yuk
+                        self._ayar_bekleme.notify()
         except Exception:
             _LOG.exception("Giyotin MQTT mesajı işlenemedi (%s)", kanal)
 

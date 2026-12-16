@@ -978,7 +978,10 @@ function renderCommands(snapshot) {
   els.manualCommandInput.disabled = manualDisabled;
   els.manualCommandSubmit.disabled = manualDisabled;
 
-  if (permissions.publish_enabled && permissions.manual_command_enabled && els.commandFeedback.dataset.tone !== "success") {
+  const feedback = els.commandFeedback;
+  if (manualDisabled) delete feedback.dataset.giyotinRequest;
+  const giyotinFeedbackVisible = feedback.dataset.giyotinMessage === feedback.textContent;
+  if (permissions.publish_enabled && permissions.manual_command_enabled && feedback.dataset.tone !== "success" && !giyotinFeedbackVisible) {
     setFeedback("Komutlar aktif.", "neutral");
   } else if (!permissions.publish_enabled) {
     setFeedback("Komut publish kapali.", "neutral");
@@ -1672,6 +1675,35 @@ async function sendCommand(kind, value) {
   }
 }
 
+async function sendGiyotinCommand(komut) {
+  const feedback = els.commandFeedback;
+  const requestId = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  feedback.dataset.giyotinRequest = requestId;
+  let message;
+  let tone;
+  try {
+    const response = await fetch("/api/v2/giyotin/komut", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: requestId, komut }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.detail || `HTTP ${response.status}`);
+    }
+    const yanit = payload.yanit;
+    message = yanit || "Giyotin komutu gönderildi. Yanıt gelmedi.";
+    tone = yanit?.startsWith("ERR|") ? "error" : "success";
+  } catch (error) {
+    message = `Giyotin komut hatası: ${error.message}`;
+    tone = "error";
+  }
+  if (feedback.dataset.giyotinRequest === requestId) {
+    feedback.dataset.giyotinMessage = message;
+    setFeedback(message, tone);
+  }
+}
+
 async function sendOeeControl(action, value = null, options = {}) {
   state.oeeControlBusy = true;
   setOeeFeedback("OEE ayari gonderiliyor...", "neutral");
@@ -1973,7 +2005,14 @@ els.manualCommandForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = els.manualCommandInput.value.trim();
   if (!value) return;
-  sendCommand("manual", value);
+  const giyotin = /^giyotin(?:\s+(.+))?$/i.exec(value);
+  if (giyotin) {
+    sendGiyotinCommand(giyotin[1] || "");
+  } else {
+    delete els.commandFeedback.dataset.giyotinRequest;
+    delete els.commandFeedback.dataset.giyotinMessage;
+    sendCommand("manual", value);
+  }
   els.manualCommandInput.value = "";
 });
 

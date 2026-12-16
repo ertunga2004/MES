@@ -963,6 +963,8 @@ function renderVision(snapshot) {
     .join("");
 }
 
+let sonKomutIstegi = null;
+
 function renderCommands(snapshot) {
   const permissions = snapshot.command_permissions;
   const presetDisabled = !permissions.publish_enabled;
@@ -978,7 +980,11 @@ function renderCommands(snapshot) {
   els.manualCommandInput.disabled = manualDisabled;
   els.manualCommandSubmit.disabled = manualDisabled;
 
-  if (permissions.publish_enabled && permissions.manual_command_enabled && els.commandFeedback.dataset.tone !== "success") {
+  const feedback = els.commandFeedback;
+  if (manualDisabled && sonKomutIstegi?.sahip === "giyotin") sonKomutIstegi = null;
+  const giyotinFeedbackVisible = sonKomutIstegi?.sahip === "giyotin" &&
+    feedback.dataset.giyotinMessage === feedback.textContent;
+  if (permissions.publish_enabled && permissions.manual_command_enabled && feedback.dataset.tone !== "success" && !giyotinFeedbackVisible) {
     setFeedback("Komutlar aktif.", "neutral");
   } else if (!permissions.publish_enabled) {
     setFeedback("Komut publish kapali.", "neutral");
@@ -1656,6 +1662,9 @@ function connectSocket() {
 }
 
 async function sendCommand(kind, value) {
+  const istek = { sahip: "konveyor" };
+  sonKomutIstegi = istek;
+  delete els.commandFeedback.dataset.giyotinMessage;
   try {
     const response = await fetch(`/api/modules/${state.moduleId}/commands`, {
       method: "POST",
@@ -1666,9 +1675,39 @@ async function sendCommand(kind, value) {
     if (!response.ok) {
       throw new Error(payload.detail || `HTTP ${response.status}`);
     }
-    setFeedback(`Komut gonderildi: ${value}`, "success");
+    if (sonKomutIstegi === istek) setFeedback(`Komut gonderildi: ${value}`, "success");
   } catch (error) {
-    setFeedback(`Komut hatasi: ${error.message}`, "error");
+    if (sonKomutIstegi === istek) setFeedback(`Komut hatasi: ${error.message}`, "error");
+  }
+}
+
+async function sendGiyotinCommand(komut) {
+  const feedback = els.commandFeedback;
+  const istek = { sahip: "giyotin", id: crypto.getRandomValues(new Uint32Array(4)).join("-") };
+  sonKomutIstegi = istek;
+  let message;
+  let tone;
+  try {
+    if (/[\r\n\u2028\u2029]/u.test(komut)) throw new Error("GECERSIZ_KOMUT");
+    const response = await fetch("/api/v2/giyotin/komut", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: istek.id, komut: komut.trim() }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.detail || `HTTP ${response.status}`);
+    }
+    const yanit = payload.yanit;
+    message = yanit || "Giyotin komutu gönderildi. Yanıt gelmedi.";
+    tone = yanit?.startsWith("ERR|") ? "error" : "success";
+  } catch (error) {
+    message = `Giyotin komut hatası: ${error.message}`;
+    tone = "error";
+  }
+  if (sonKomutIstegi === istek) {
+    feedback.dataset.giyotinMessage = message;
+    setFeedback(message, tone);
   }
 }
 
@@ -1971,9 +2010,15 @@ els.presetButtons.addEventListener("click", (event) => {
 
 els.manualCommandForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const value = els.manualCommandInput.value.trim();
+  const metin = els.manualCommandInput.value.trimStart();
+  const value = metin.trimEnd();
   if (!value) return;
-  sendCommand("manual", value);
+  const giyotinOneki = /^giyotin\b/i.exec(metin);
+  if (giyotinOneki) {
+    sendGiyotinCommand(metin.slice(giyotinOneki[0].length));
+  } else {
+    sendCommand("manual", value);
+  }
   els.manualCommandInput.value = "";
 });
 

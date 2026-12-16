@@ -13,13 +13,19 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
-from .giyotin import GiyotinDinleyici
+from .giyotin import GiyotinDinleyici, GiyotinKomutHatasi
 from .ortam import RayOrtami
 
 _LOG = logging.getLogger(__name__)
 _dinleyici: GiyotinDinleyici | None = None
+
+
+class GiyotinKomutIstegi(BaseModel):
+    request_id: str = Field(min_length=1, max_length=128)
+    komut: str
 
 
 def build_router(ortam: RayOrtami) -> APIRouter:
@@ -28,6 +34,16 @@ def build_router(ortam: RayOrtami) -> APIRouter:
     @router.get("/api/v2/giyotin")
     def giyotin_durumu() -> dict:
         return (_dinleyici or GiyotinDinleyici(ortam)).ozet()
+
+    @router.post("/api/v2/giyotin/komut")
+    def giyotin_komutu(istek: GiyotinKomutIstegi) -> dict:
+        try:
+            return (_dinleyici or GiyotinDinleyici(ortam)).ayar_komutu(istek.request_id, istek.komut)
+        except GiyotinKomutHatasi as hata:
+            neden = str(hata)
+            kod = {"GECERSIZ_KOMUT": 400, "GIYOTIN_BAGLI_DEGIL": 503,
+                   "GIYOTIN_YAYIN_BASARISIZ": 503}.get(neden, 409)
+            raise HTTPException(status_code=kod, detail=neden) from hata
 
     return router
 

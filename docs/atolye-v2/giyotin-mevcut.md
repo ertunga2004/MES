@@ -58,7 +58,7 @@ Ertunga iki butona basıp bıraktı. Görülen olaylar: 5 `BUTTON_PRESSED`, 5 `B
 
 ## 4. Çıkarımlar
 
-- `IKI_EL = true` (B5.2). Tek butonlu durum yok, O5/yeni donanım gerekmez.
+- `IKI_EL = true` (B5.2). Donanımın yeterliliği B5.5 (j) kabulünde görülür.
 - Cihaz bu hâliyle MES v2'nin giyotin kodunu (`STATE|`, `IZIN|1|wo=`, `HB`, `OK|UST=`) anlamaz; cihazın yazılımı B5.2 (Nano) ve B5.3 (ESP32) ile değiştirilecek. Değişikliğe kadar MES v2 giyotin kodu yalnız `fake_giyotin` ile denenir.
 - Eski kodun ilgili davranışları (korunacak ya da bilerek bırakılacak): oturum ve izin numarası (bırakılacak, karar 14), EEPROM'da ayar kaydı (`calibration_saved`; B5.2 de EEPROM kullanır, aynı adresleri ezmeme kararı B5.2'de verilir), iki el şartı (korunur), `SERVO_TEST_NO_BLADE` yazılım modu (bıçağın sökülü olduğu fiziksel olarak henüz doğrulanmadı).
 - Kartlarda yüklü kodun yedeği alındığına dair kayıt yok. B5.5'te yükleme günü Ertunga kural 16'ya göre yedeği alır (Nano'dan `avrdude` ile hex okuma ve ESP32 yedeği); yedek alınmadan üzerine yazılmaz.
@@ -67,6 +67,6 @@ Ertunga iki butona basıp bıraktı. Görülen olaylar: 5 `BUTTON_PRESSED`, 5 `B
 
 1. Nano klonunun bootloader türü (eski 57600 / yeni 115200)? Mevcut `Giyotin_kontrol/platformio.ini` `nanoatmega328new` ve `upload_speed = 57600` kullanıyor. Bu ayarın gerçekten yüklediği doğrulanmadı. Kartı yüklemeden kanıtlamak mümkün değil; B5.5'te yedek alırken görülür.
 2. Servonun mekanik olarak güvenli üst/alt açısı (ölçüm gerekir, motor gücü kapalı, bıçak yokken elle). Şu anki kayıtlı 150° / 0° güvenli sayılmaz, yalnız "kayıtlı ayar" olarak not edildi.
-3. ESP32'de Wi-Fi ve broker bilgisi nerede? (`secrets.h` ya da kodda gömülü?) Repoya parola girmez.
-4. ESP32↔Nano arasında seviye dönüştürücü var mı? (ESP32 3,3 V, Nano 5 V.) Gözle bakılarak yazılacak.
-5. Nano besleme ve servo gücü: ayrı harici besleme var mı, ortak GND var mı?
+3. Wi-Fi ve broker bilgisi eski kodda gömülü; yeni kodda `secrets.h` kullanılacak. Repoya parola girmez. (Kapandı.)
+4. Seviye dönüştürücü var (Ertunga beyanı); gözle doğrulama açık.
+5. Servo ve Nano ortak tek USB’den besleniyor; masa denemesinde çalışıyor. Ortak GND ve hat gününde servo yükü altında davranış gözle/B5.5’te doğrulanacak.

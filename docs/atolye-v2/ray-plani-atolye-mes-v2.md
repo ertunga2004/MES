@@ -901,7 +901,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 | K5 | Haftada gerçekte kaç saat çalışabiliyorsunuz, hat günleri hangi iki gün? İş bölümü buna göre yapılır | İlk gün, ikisi |
 | K17 | Python 3.11 ve Mosquitto (18883) iki makinede çalışıyor mu? `KURULUM.md` Python 3.11 (3.11.15 doğrulandı) ve `paho-mqtt>=2.0` der | B1.6, ikisi |
 | K4 | Her öğrencinin bilgisayarı ERPNext'i kaldırıyor mu (RAM, ≥ 10 GB disk)? arm64 imajı doğrulandı; Mac'te çalışma süresi ve RAM denenmedi | B1.6'da ölçülür, B3.1'de kurulur |
-| K3 | Giyotin kartında hangi yazılım var, kaç buton bağlı (`IKI_EL`), ESP32 nereye bağlı? | B5.1 (H1) |
+| K3 | Giyotin kartında hangi yazılım var, kaç buton bağlı (`IKI_EL`), ESP32 nereye bağlı? | B5.1 (H1) · **kapandı 16 Ara (PR #35):** protokol 4, iki buton (`IKI_EL = true`), ESP32 Nano'nun D0/D1'ine bağlı; ayrıntı `giyotin-mevcut.md` |
 | K18 | Servonun mekanik olarak güvenli üst / alt açısı (yazılım sınırı 0-180) | B5.1'de not, B5.5'te Ertunga onaylar |
 | K6 | Operasyonsuz BOM'lu emirde Manufacture doğrudan kabul ediliyor mu? Hayırsa ERPNext modeli değişir | B3.2 sonu |
 | K1 | ERPNext'ten eşlenen emir konveyör sayımını sürüyor mu (`completedQty` artıyor mu)? | B3.4 sonu (test) |

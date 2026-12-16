@@ -205,6 +205,31 @@ class KaliteTests(unittest.TestCase):
     def test_cancel_with_unfinished_enq_requires_operator_then_auto_closes_once(self) -> None:
         self._cancel_requires_operator(enq=True)
 
+    def test_cancelled_order_waits_for_conveyor_and_core_good_counts_to_match(self) -> None:
+        self._teslim(0, iptal=True, bantlama_bitti=True)
+        self._mega(["MAVI"])
+        with (
+            patch.object(hooks, "report", return_value={"status": "rejected"}) as report,
+            patch.object(kapi, "kapat_kisa", wraps=kapi.kapat_kisa) as close,
+        ):
+            with self.assertLogs("mes_web.stations.izleyici", level="ERROR") as logs:
+                self.kalite.tur()
+            self.assertIn("WO", logs.output[0])
+            self.assertIn("onay=0", logs.output[0])
+            self.assertIn("goodQty=1", logs.output[0])
+            self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "WO")
+            close.assert_not_called()
+            report.assert_not_called()
+
+            self._teslim(1, iptal=True, bantlama_bitti=True)
+            self.kalite.tur()
+            self.kalite.tur()
+            close.assert_called_once()
+            report.assert_called_once()
+            closed = report.call_args.args[0]["order"]
+            self.assertEqual((closed["status"], closed["goodQty"]), ("completed", 1))
+        self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "")
+
     def test_previous_order_does_not_finish_again_after_receipt_expires(self) -> None:
         self._teslim(3)
         self._mega(["MAVI", "MAVI", "KIRMIZI"])

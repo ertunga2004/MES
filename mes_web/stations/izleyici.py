@@ -8,6 +8,7 @@ from threading import Event, Lock, Thread
 
 from ..config import AppConfig
 from ..erpnext import kapi
+from ..oee_state import build_work_order_snapshot
 from ..parsers import normalize_color
 from ..store import parse_iso_text
 from . import bridge
@@ -246,22 +247,33 @@ class Kalite:
                     and decided == sum(box.get("durum") == "teslim" for box in boxes.values()))
 
     def _iptal_kapat(self, manager) -> None:
-        state = manager.read_state()
-        oid = bridge.active_order_id(state)
-        rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
-        if not oid or not rows.get("erp_iptal"):
-            return
-        if any(rows.get(station, {}).get("durum") == bridge.BASLADI for station in ("kesim", "bantlama", "konveyor")):
-            return
-        boxes = _kutular(state, oid)
-        if any(box.get("durum") == "bantlaniyor" or (box.get("durum") == "teslim" and not box.get("karar"))
-               for box in boxes.values()):
-            return
-        try:
-            self._kapat(manager, oid, "erp_iptal")
-        except ValueError as exc:
-            if str(exc) not in {"ACTIVE_ORDER_MISMATCH", "ACTIVE_WORK_ORDER_NOT_FOUND"}:
-                raise
+        def uygunsa_kapat(state):
+            oid = bridge.active_order_id(state)
+            order = bridge.order_by_id(state, oid)
+            rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
+            if order is None or not rows.get("erp_iptal"):
+                return None, False
+            if any(rows.get(station, {}).get("durum") == bridge.BASLADI
+                   for station in ("kesim", "bantlama", "konveyor")):
+                return None, False
+            boxes = _kutular(state, oid)
+            if any(box.get("durum") == "bantlaniyor" or (box.get("durum") == "teslim" and not box.get("karar"))
+                   for box in boxes.values()):
+                return None, False
+            onay, _ = _sayim(boxes)
+            good = build_work_order_snapshot(state, order)["goodQty"]
+            if onay != good:
+                _LOG.error("ERPNext iptal kapanışı bekletildi (%r). onay=%d, goodQty=%d", oid, onay, good)
+                return None, False
+            try:
+                self._kapat(manager, oid, "erp_iptal")
+            except ValueError as exc:
+                if str(exc) not in {"ACTIVE_ORDER_MISMATCH", "ACTIVE_WORK_ORDER_NOT_FOUND"}:
+                    raise
+            # Kapanış kapısı durumu yazar. Bu anlık kopyayı tekrar kaydetme.
+            return None, False
+
+        manager.edit_stations(uygunsa_kapat)
 
     def kayip(self, oid: str, request_id: str) -> dict:
         with _KALITE_KILIDI:

@@ -164,32 +164,37 @@ class KaliteTests(unittest.TestCase):
         self.assertEqual(approved["box_id"], "WO-K001")
 
     def _cancel_requires_operator(self, *, enq: bool) -> None:
-        self._teslim(1, iptal=True)
+        self._teslim(2, iptal=True)
+        self._mega(["MAVI"])
         if enq:
-            self._mega(["MAVI"], only_enq=True)
+            for line in fake_mega.uret(["MAVI"], 701):
+                if "QUEUE=ENQ" in line:
+                    self.manager.apply_mega_log(line, stamp(30))
         with (
             patch.object(hooks, "report", return_value={"status": "rejected"}) as report,
             patch.object(kapi, "kapat_kisa", wraps=kapi.kapat_kisa) as close,
         ):
             self.kalite.tur()
-            self.assertEqual(self._events(), [])
+            self.assertEqual([event["event_type_id"] for event in self._events()], [48])
             self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "WO")
             early = self._post("/api/v2/kalite/kayip")
             self.assertEqual((early.status_code, early.json()["detail"]), (409, "KUTULAR_BITMEDI"))
             close.assert_not_called()
-            self._teslim(1, iptal=True, bantlama_bitti=True)
+            self._teslim(2, iptal=True, bantlama_bitti=True)
             lost = self._post("/api/v2/kalite/kayip")
-            self.assertEqual((lost.status_code, lost.json()["kayip"]), (200, ["WO-K001"]))
+            self.assertEqual((lost.status_code, lost.json()["kayip"]), (200, ["WO-K002"]))
             self.kalite.tur()
             self.kalite.tur()
         close.assert_called_once()
         self.assertEqual(close.call_args.args, (self.manager, "erp_iptal"))
         self.assertEqual(close.call_args.kwargs["expected_order_id"], "WO")
         report.assert_called_once()
-        self.assertTrue(report.call_args.args[0]["kisa_kapama"])
+        result = report.call_args.args[0]
+        self.assertTrue(result["kisa_kapama"])
+        self.assertEqual((result["order"]["status"], result["order"]["goodQty"]), ("completed", 1))
         events = self._events()
-        self.assertEqual([event["event_type_id"] for event in events], [49, 47])
-        self.assertEqual(events[0]["neden"], "kayip")
+        self.assertEqual([event["event_type_id"] for event in events], [48, 49, 47])
+        self.assertEqual(events[1]["neden"], "kayip")
         self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "")
         self.assertTrue(self._post("/api/v2/kalite/kayip").json()["duplicate"])
         self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
@@ -242,3 +247,40 @@ class KaliteTests(unittest.TestCase):
         self.assertEqual(state["workOrders"]["ordersById"]["WO"]["status"], "pending_approval")
         self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48, 47])
         self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").status_code, 409)
+
+    def test_kiosk_approval_before_quality_pass_still_records_conveyor_finish_once(self) -> None:
+        self._teslim(3)
+        self._mega(["MAVI"] * 3)
+        self.assertEqual(self._events(), [])
+        accepted = self.manager.accept_active_work_order()
+        self.assertEqual(accepted["order"]["status"], "completed")
+        self.assertEqual(accepted["state"]["workOrders"]["activeOrderId"], "")
+        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
+
+        self.kalite.tur()
+        self.kalite.tur()
+        events = self._events()
+        self.assertEqual([event["event_type_id"] for event in events], [48, 48, 48, 47])
+        self.assertEqual((events[-1]["order_id"], events[-1]["adet"]), ("WO", 3))
+        state = self.manager.read_state()
+        self.assertEqual(state["workOrders"]["activeOrderId"], "NEXT")
+        self.assertEqual(state["stations"]["orders"]["WO"]["konveyor"]["durum"], "bitti")
+
+    def test_conveyor_finish_retries_after_last_decision_is_saved(self) -> None:
+        self._teslim(3)
+        self._mega(["MAVI"] * 3)
+        self.manager.accept_active_work_order()
+        write = self.kayit.kaydet
+
+        def interrupted(event, apply=None):
+            if event["kod"] == "operasyon_tamamlandi":
+                raise OSError("Konveyör bitiş kaydı kesildi")
+            return write(event, apply)
+
+        with patch.object(self.kayit, "kaydet", side_effect=interrupted), self.assertRaises(OSError):
+            self.kalite.tur()
+        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48])
+
+        self.kalite.tur()
+        self.kalite.tur()
+        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48, 47])

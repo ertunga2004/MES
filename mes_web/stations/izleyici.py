@@ -17,6 +17,7 @@ from .ortam import RayOrtami
 
 _LOG = logging.getLogger(__name__)
 _KALITE_KILIDI = Lock()
+_BITIS_BEKLEYEN = "konveyor_bitis_bekleyen"
 
 
 def _cevrim(item: dict) -> tuple[str, str]:
@@ -190,6 +191,9 @@ class Kalite:
                     raise _KararHazir()
                 box["kayip_istegi"] = kayip_istegi
             box.update(karar=karar, okunan=okunan, beklenen=beklenen, karar_nedeni=neden)
+            if self._bitise_hazir(state, oid):
+                # Kiosk onayı aktif emri temizleyebilir. Son kararla bitiş adayını birlikte sakla.
+                data.setdefault(_BITIS_BEKLEYEN, {})[oid] = True
 
         result = self._ortam.kayit.kaydet({
             "kod": "konveyor_onay" if karar == "onay" else "konveyor_hurda",
@@ -200,17 +204,27 @@ class Kalite:
 
     def _istasyonlari_bitir(self, manager) -> None:
         state = manager.read_state()
-        oid = bridge.active_order_id(state)
-        if not self._bitise_hazir(state, oid):
-            return
+        data = state.get("stations") or {}
+        candidates = set(data.get(_BITIS_BEKLEYEN) or {})
+        active = bridge.active_order_id(state)
+        if active:
+            candidates.add(active)
+        for oid in sorted(candidates):
+            if self._bitise_hazir(state, oid):
+                self._bitisi_yaz(oid)
 
+    def _bitisi_yaz(self, oid: str) -> None:
         def uygula(current, event):
+            pending = section(current).get(_BITIS_BEKLEYEN, {})
+            if bridge.active_order_id(current) != oid and oid not in pending:
+                raise _KararHazir()
             if not self._bitise_hazir(current, oid):
                 raise _KararHazir()
             count, _ = _sayim(_kutular(current, oid))
             row = bridge.station_row(current, oid, "konveyor")
             row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
             event["adet"] = count
+            pending.pop(oid, None)
 
         try:
             self._ortam.kayit.kaydet({
@@ -222,8 +236,6 @@ class Kalite:
 
     @staticmethod
     def _bitise_hazir(state: dict, oid: str) -> bool:
-        if not oid or bridge.active_order_id(state) != oid:
-            return False
         order = bridge.order_by_id(state, oid)
         rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
         if order is None or rows.get("konveyor", {}).get("durum") == bridge.BITTI:

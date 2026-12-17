@@ -63,7 +63,7 @@ static QueueHandle_t yayinKuyrugu;  // seriGorev -> loop
 static bool initHata = false;       // kuyruk/gorev kurulamadi: yalniz IZIN|0
 static std::atomic<bool>     mqttBagli(false);   // loop yazar
 static std::atomic<uint32_t> baglantiNesli(0);   // loop artirir
-static std::atomic<uint32_t> sonIzin1(0);        // MQTT kabul zamani (ms)
+static KopruBekciSaati sonIzin1;                 // MQTT kabul zamani (ms)
 static std::atomic<uint32_t> dusenSatir(0);      // seriGorev artirir
 static std::atomic<uint32_t> dusenCmd(0);        // cmd kuyrugu doluydu
 static std::atomic<bool>     kapamaIstegi(false);
@@ -116,7 +116,7 @@ static void cmdIsle(bool& izinAcik, uint32_t bilinenNesil) {
     if (kapamaBekliyor || kapamaIstegi.load() || !mqttBagli ||
         it.nesil != baglantiNesli || it.nesil != bilinenNesil) break;
     bool izin1 = onekMi(it.s, "IZIN|1");
-    if (izin1 && (uint32_t)(millis() - it.alinma) >= BEKCI_MS) {
+    if (!kopruKomutTaze(izin1, it.alinma, millis(), BEKCI_MS)) {
       xQueueReceive(cmdKuyrugu, &it, 0);
       continue;
     }
@@ -125,7 +125,7 @@ static void cmdIsle(bool& izinAcik, uint32_t bilinenNesil) {
     if (!filtre && !kopruYazilabilir(Serial2.availableForWrite(), hn + 1)) break;
     if (xQueueReceive(cmdKuyrugu, &it, 0) != pdTRUE) break;
     if (kapamaIstegi.load() || !mqttBagli || it.nesil != baglantiNesli) break;
-    if (kopruBekciYenile(izin1, true)) { sonIzin1 = it.alinma; izinAcik = true; }
+    if (izin1) izinAcik = true;  // zaman yalniz MQTT geri cagrisinda yenilenir
     if (filtre) continue;
     char hat[SATIR_MAX + 2];
     memcpy(hat, it.s, hn);
@@ -139,10 +139,12 @@ static void nanoSatirOku() {
   static char tampon[SATIR_MAX];
   static size_t n = 0;
   static bool tasti = false;  // satir cok uzunsa sonuna kadar yoksay
+  static uint32_t satirNesli = 0;
   for (int k = 0; k < TUR_UART_MAX && Serial2.available(); k++) {
     char c = (char)Serial2.read();
     if (c == '\r') continue;
     if (c != '\n') {
+      if (n == 0 && !tasti) satirNesli = mqttBagli.load() ? baglantiNesli.load() : 0;
       if (n < SATIR_MAX - 1) tampon[n++] = c; else tasti = true;
       continue;
     }
@@ -155,7 +157,7 @@ static void nanoSatirOku() {
 #endif
       Satir it;
       strcpy(it.s, tampon);
-      it.nesil = 0;
+      it.nesil = satirNesli;
       if (xQueueSend(yayinKuyrugu, &it, 0) != pdTRUE) dusenSatir++;  // bekleme 0
     }
     n = 0; tasti = false;
@@ -180,7 +182,7 @@ static void seriGorev(void*) {
       testKapamaSayac++;
     }
 #endif
-    if (izinAcik && (uint32_t)(millis() - sonIzin1) >= BEKCI_MS) zorunluKapama("BEKCI", izinAcik);
+    if (izinAcik && (uint32_t)(millis() - sonIzin1.son()) >= BEKCI_MS) zorunluKapama("BEKCI", izinAcik);
     uint32_t tKapama = millis();
     if (kopruKapamaTekrari(izinAcik, nanoIzin.load(), tKapama, sonKapama)) kapamaBekliyor = true;
     if (kapamaBekliyor && kopruYazilabilir(Serial2.availableForWrite(), 7)) {
@@ -225,7 +227,7 @@ static PubSubClient mqtt(wifiIstemci);
 enum Durum { WIFI_BASLA, WIFI_BEKLE, MQTT_DENE, BAGLI };
 static Durum durum = WIFI_BASLA;
 static uint32_t tDurum = 0;
-static uint32_t aboneZamani = 0;
+static KopruIzinPenceresi izinPenceresi;
 
 static void mqttGelen(char* topic, byte* yuk, unsigned int uz) {
   if (!mqttBagli || strcmp(topic, TOPIC_CMD)) return;
@@ -239,9 +241,9 @@ static void mqttGelen(char* topic, byte* yuk, unsigned int uz) {
   if (strcmp(it.s, "IZIN|0") == 0) { kapamaIstegi = true; return; }  // kuyrukta kaybolmaz
   bool izin1 = onekMi(it.s,"IZIN|1");
   it.alinma = millis();
-  if (izin1 && !kopruIzinAcmaKabul(it.alinma, aboneZamani)) return;
+  if (izin1 && !izinPenceresi.izinKabul(it.alinma)) return;
   bool kuyrugaAlindi = xQueueSend(cmdKuyrugu, &it, 0) == pdTRUE;
-  if (kopruBekciYenile(izin1, kuyrugaAlindi)) sonIzin1 = it.alinma;
+  sonIzin1.kuyrugaAlindi(it.alinma, izin1, kuyrugaAlindi);
   if (!kuyrugaAlindi) {
     dusenCmd++;
 #ifdef KABUL_TESTI
@@ -278,7 +280,7 @@ static void agDurumMakinesi() {
         // GARANTISI vermez. Seri gorev bundan etkilenmez.
         String clientId = "GIYOTIN_" + String((uint32_t)ESP.getEfuseMac(), HEX);
         if (mqtt.connect(clientId.c_str(), TOPIC_HEARTBEAT, 0, true, "offline")) {
-          aboneZamani = millis();
+          izinPenceresi.yeniBaglanti();
           mqtt.subscribe(TOPIC_CMD);
           mqtt.publish(TOPIC_HEARTBEAT,"online",true);
           baglantiNesli++;   // yeni nesil, sonra bayrak
@@ -289,6 +291,7 @@ static void agDurumMakinesi() {
       break;
     case BAGLI:
       mqtt.loop();
+      izinPenceresi.loopBitti(millis());
       break;
   }
 }
@@ -299,7 +302,8 @@ static void yayinKuyrugunuBosalt() {
 #endif
   Satir it;
   while (xQueueReceive(yayinKuyrugu, &it, 0) == pdTRUE) {
-    if (durum == BAGLI) satiriYayinla(mqtt, it.s);  // kopukken satir atilir
+    if (kopruYayinGecerli(durum == BAGLI, it.nesil, baglantiNesli.load()))
+      satiriYayinla(mqtt, it.s);
   }
 }
 

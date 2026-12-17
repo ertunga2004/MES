@@ -11,6 +11,9 @@ Bir kez calismayi `routes.py` garanti eder (`tests/test_stations_raylar.py`).
 
 from __future__ import annotations
 
+from os.path import abspath
+from pathlib import Path
+
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
@@ -52,8 +55,14 @@ def _sim_verisi_ayrik(config: AppConfig) -> bool:
         if sim.resolve() != sim:
             return False
         for yol in yazma_yollari:
+            mutlak = Path(abspath(yol))
+            if mutlak == sim or not mutlak.is_relative_to(sim):
+                return False
             hedef = yol.resolve()
             if hedef == sim or not hedef.is_relative_to(sim):
+                return False
+            # Geçici dosyalar hedefin üst dizinine yazılabilir.
+            if not yol.parent.resolve().is_relative_to(sim):
                 return False
     except (OSError, RuntimeError):
         return False

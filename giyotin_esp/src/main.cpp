@@ -31,6 +31,7 @@
 #include <PubSubClient.h>
 #include <atomic>
 #include "komut.h"
+#include "kopru_mantik.h"
 #include "secrets.h"  // WIFI_SSID, WIFI_PAROLA, MQTT_SUNUCU, MQTT_PORT
 
 // ---- Sabitler ----
@@ -54,7 +55,7 @@ static const char* TOPIC_STATUS = "sau/iot/giyotin/status";
 static const char* TOPIC_LOG = "sau/iot/giyotin/log";
 static const char* TOPIC_HEARTBEAT = "sau/iot/giyotin/heartbeat";
 
-struct Satir { char s[SATIR_MAX]; uint32_t nesil; };  // sabit boyut, heap yok
+struct Satir { char s[SATIR_MAX]; uint32_t nesil; uint32_t alinma; };  // sabit boyut, heap yok
 
 // ---- Paylasilan durum (iki gorev arasi) ----
 static QueueHandle_t cmdKuyrugu;    // loop -> seriGorev
@@ -76,6 +77,8 @@ static std::atomic<uint32_t> testAtilan(0);
 #endif
 
 static std::atomic<int> nanoIzin(-1);
+static bool kapamaBekliyor = false;  // yalniz seri gorev
+static uint32_t sonKapama = 0;
 static bool onekMi(const char* s, const char* onek) {
   size_t n = strlen(onek);
   return strncmp(s, onek, n) == 0 && (s[n] == 0 || s[n] == '|');
@@ -83,12 +86,13 @@ static bool onekMi(const char* s, const char* onek) {
 
 // ---- Seri gorev ----
 // Donus: atilan eski cmd sayisi.
-static uint32_t zorunluKapama(const char* neden, bool& izinAcik) {
+static uint32_t zorunluKapama(const char* neden, bool& izinAcik, bool mesIstegi = false) {
   uint32_t atilan = uxQueueMessagesWaiting(cmdKuyrugu);
   xQueueReset(cmdKuyrugu);       // eski IZIN|1'ler atilir
-  Serial2.print("IZIN|0\n");     // her zaman gider
+  bool dahaOnceAcik = izinAcik;
   izinAcik = false;
-  nanoIzin = -1;
+  if (kopruKapamaGerekli(mesIstegi, dahaOnceAcik, nanoIzin.load())) kapamaBekliyor = true;
+  if (!mesIstegi || dahaOnceAcik) nanoIzin = -1;
 #ifdef KABUL_TESTI
   Serial.printf("KAPAMA neden=%s atilan=%u\n", neden, (unsigned)atilan);
 #else
@@ -108,19 +112,26 @@ static uint32_t zorunluKapama(const char* neden, bool& izinAcik) {
 static void cmdIsle(bool& izinAcik, uint32_t bilinenNesil) {
   Satir it;
   for (int i = 0; i < TUR_CMD_MAX; i++) {
-    if (xQueueReceive(cmdKuyrugu, &it, 0) != pdTRUE) break;  // bekleme 0
-    if (kapamaIstegi.load() || !mqttBagli ||
+    if (xQueuePeek(cmdKuyrugu, &it, 0) != pdTRUE) break;
+    if (kapamaBekliyor || kapamaIstegi.load() || !mqttBagli ||
         it.nesil != baglantiNesli || it.nesil != bilinenNesil) break;
-    // MES gercekte "IZIN|1|wo=<emir>" yollar: onek karsilastir.
-    if (onekMi(it.s, "IZIN|1")) { izinAcik = true; if (nanoIzin == 1) continue; }
-    else if (onekMi(it.s, "IZIN|0")) izinAcik = false;
-    // Satiri TEK yazimda gonder (govde + '\n' ayri print olursa, yazim beklerken
-    // gelen kapama araya girip eski IZIN|1 satirini tamamlatabilir).
-    char hat[SATIR_MAX + 2];
+    bool izin1 = onekMi(it.s, "IZIN|1");
+    if (izin1 && (uint32_t)(millis() - it.alinma) >= BEKCI_MS) {
+      xQueueReceive(cmdKuyrugu, &it, 0);
+      continue;
+    }
+    bool filtre = izin1 && nanoIzin == 1;
     size_t hn = strlen(it.s);
+    if (!filtre && !kopruYazilabilir(Serial2.availableForWrite(), hn + 1)) break;
+    if (xQueueReceive(cmdKuyrugu, &it, 0) != pdTRUE) break;
+    if (kapamaIstegi.load() || !mqttBagli || it.nesil != baglantiNesli) break;
+    if (kopruBekciYenile(izin1, true)) { sonIzin1 = it.alinma; izinAcik = true; }
+    if (filtre) continue;
+    char hat[SATIR_MAX + 2];
     memcpy(hat, it.s, hn);
     hat[hn] = '\n';
     Serial2.write(reinterpret_cast<const uint8_t*>(hat), hn + 1);
+    if (izin1) nanoIzin = -1;  // Onceki kapali STATE yeni komutu onaylamaz.
   }
 }
 
@@ -162,7 +173,7 @@ static void seriGorev(void*) {
       zorunluKapama("NESIL", izinAcik);
       bilinenNesil = g;
     }
-    if (kapamaIstegi.exchange(false)) zorunluKapama("ISTEK", izinAcik);
+    if (kapamaIstegi.exchange(false)) zorunluKapama("ISTEK", izinAcik, true);
 #ifdef KABUL_TESTI
     if (testKapamaIstegi.exchange(false)) {
       testAtilan = zorunluKapama("TEST", izinAcik);
@@ -170,6 +181,13 @@ static void seriGorev(void*) {
     }
 #endif
     if (izinAcik && (uint32_t)(millis() - sonIzin1) >= BEKCI_MS) zorunluKapama("BEKCI", izinAcik);
+    uint32_t tKapama = millis();
+    if (kopruKapamaTekrari(izinAcik, nanoIzin.load(), tKapama, sonKapama)) kapamaBekliyor = true;
+    if (kapamaBekliyor && kopruYazilabilir(Serial2.availableForWrite(), 7)) {
+      Serial2.write(reinterpret_cast<const uint8_t*>("IZIN|0\n"), 7);
+      sonKapama = tKapama;
+      kapamaBekliyor = false;
+    }
 #ifdef KABUL_TESTI
     if (cmdDurdur) cmdDurdurOnay = true;
     else { cmdDurdurOnay = false; cmdIsle(izinAcik, bilinenNesil); }
@@ -178,7 +196,7 @@ static void seriGorev(void*) {
 #endif
     nanoSatirOku();
     uint32_t t = millis();  // zaman damgasi UART yazimindan hemen once
-    if ((uint32_t)(t - sonHb) >= HB_ARALIK_MS) {
+    if ((uint32_t)(t - sonHb) >= HB_ARALIK_MS && kopruYazilabilir(Serial2.availableForWrite(), 3)) {
       sonHb = t;
       Serial2.print("HB\n");
 #ifdef KABUL_TESTI
@@ -207,6 +225,7 @@ static PubSubClient mqtt(wifiIstemci);
 enum Durum { WIFI_BASLA, WIFI_BEKLE, MQTT_DENE, BAGLI };
 static Durum durum = WIFI_BASLA;
 static uint32_t tDurum = 0;
+static uint32_t aboneZamani = 0;
 
 static void mqttGelen(char* topic, byte* yuk, unsigned int uz) {
   if (!mqttBagli || strcmp(topic, TOPIC_CMD)) return;
@@ -218,8 +237,12 @@ static void mqttGelen(char* topic, byte* yuk, unsigned int uz) {
   it.nesil = baglantiNesli;
   if (!komutIzinliMi(it.s)) { mqtt.publish(TOPIC_LOG,"ERR|KOMUT"); return; }
   if (strcmp(it.s, "IZIN|0") == 0) { kapamaIstegi = true; return; }  // kuyrukta kaybolmaz
-  if (onekMi(it.s,"IZIN|1")) sonIzin1=millis();
-  if (xQueueSend(cmdKuyrugu, &it, 0) != pdTRUE) {  // IZIN|1: doluysa say
+  bool izin1 = onekMi(it.s,"IZIN|1");
+  it.alinma = millis();
+  if (izin1 && !kopruIzinAcmaKabul(it.alinma, aboneZamani)) return;
+  bool kuyrugaAlindi = xQueueSend(cmdKuyrugu, &it, 0) == pdTRUE;
+  if (kopruBekciYenile(izin1, kuyrugaAlindi)) sonIzin1 = it.alinma;
+  if (!kuyrugaAlindi) {
     dusenCmd++;
 #ifdef KABUL_TESTI
     Serial.printf("dusenCmd=%u\n", (unsigned)dusenCmd.load());
@@ -255,6 +278,7 @@ static void agDurumMakinesi() {
         // GARANTISI vermez. Seri gorev bundan etkilenmez.
         String clientId = "GIYOTIN_" + String((uint32_t)ESP.getEfuseMac(), HEX);
         if (mqtt.connect(clientId.c_str(), TOPIC_HEARTBEAT, 0, true, "offline")) {
+          aboneZamani = millis();
           mqtt.subscribe(TOPIC_CMD);
           mqtt.publish(TOPIC_HEARTBEAT,"online",true);
           baglantiNesli++;   // yeni nesil, sonra bayrak
@@ -295,7 +319,7 @@ static bool onayVar() { return cmdDurdurOnay; }
 static void testKuyruk() {
   cmdDurdur = true;
   if (!bekle200(onayVar)) { Serial.println("TEST HATA onay"); cmdDurdur = false; return; }
-  Satir it; strcpy(it.s, "IZIN|1|wo=test"); it.nesil = baglantiNesli;
+  Satir it; strcpy(it.s, "IZIN|1|wo=test"); it.nesil = baglantiNesli; it.alinma = millis();
   if (xQueueSend(cmdKuyrugu, &it, 0) != pdTRUE) {
     Serial.println("TEST HATA kuyruk"); cmdDurdur = false; return;
   }

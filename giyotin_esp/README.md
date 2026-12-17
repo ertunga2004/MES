@@ -9,4 +9,6 @@
 
 Seri görev ağ çağrılarından ayrıdır; `HB`, izin bekçisi ve zorunlu kapama seri görevde yürütülür. MQTT'den gelen `IZIN|0` kuyruk dolu olsa bile kapama isteğidir; bağlantı nesli değişince eski komutlar atılır. Tekrarlanan `IZIN|1` Nano'ya gönderilmese de MES'ten alınma zamanı bekçiyi yeniler.
 
-PubSubClient gelen mesajın retained bayrağını callback'e sunmaz; yeniden abonelikte eski retained `IZIN|1` yeni komut olarak görülebilir. UART'a daha önce teslim edilmiş baytlar geri çekilemez. Seri zamanlaması, fiziksel pinler, kuyruk ve kopma davranışı derleme veya masaüstü komut testiyle doğrulanmış sayılmaz; B5.5'te Ertunga gözetiminde fiziksel kabul gerekir.
+PubSubClient retained bayrağını callback'e sunmaz. Abonelikten sonraki 1500 ms boyunca `IZIN|1` reddedilir; `IZIN|0` her zaman işlenir. Bu pencere gecikmiş retained mesajlara karşı kesin güvence değildir; broker üzerinde komutların retained yayınlanmaması ve fiziksel kabul gerekir. UART'a daha önce teslim edilmiş baytlar geri çekilemez. Seri zamanlaması, fiziksel pinler, kuyruk ve kopma davranışı derleme veya masaüstü komut testiyle doğrulanmış sayılmaz; B5.5'te Ertunga gözetiminde fiziksel kabul gerekir.
+
+Kapalı durumda Nano kapandığını bildirmediyse `IZIN|0` her saniye tekrarlanır. UART tamponunda yer yoksa kapama bekletilir ve diğer komutlardan önce gönderilir; izin bekçisi yalnız kuyruğa alınan izinlerle yenilenir. Masaüstü test: `c++ -std=c++11 giyotin_esp/test/kopru_test.cpp -o /tmp/kopru-test && /tmp/kopru-test`.

@@ -311,12 +311,13 @@ Kim: ikisi ayrı ayrı · MASA · Ön koşul: bölüm 2 · ~1,5 sa/kişi
 - AI'ye ekle: "`requirements.txt`'yi değiştirme önerme. Kurulum hatasını açıkla, düzeltmeyi Atölye'ye bırak."
 - Zorluk 1.
 
-**B1.7 Hattın bugünkü hâlini kayda geçir** (HAT, H1)
-Kim: ikisi + Ertunga (PR'ı biri açar) · HAT · Ön koşul: B1.6 · ~1,5 sa
-- Yap: hat bilgisayarında değişmemiş `main` ile `MES Web.cmd fiziksel`, Ertunga yanında. (`izle` olmaz: Ek A'nın 3-4. maddesi komut gönderir ve `izle`de 409 `COMMAND_PUBLISH_DISABLED` döner.) Önce kural 16'daki yedeği al: iki kip de gerçek `logs/`'a yazar. Ek A'daki 10 dakikalık listeyi koş. Süreleri, ilk 5 `MEGA|STATUS` satırını ve günlük Excel satır sayılarını yaz.
-- Dokun: yeni `docs/atolye-v2/saha-taban.md`.
+**B1.7 Konveyör tek koşu: `atolye-mes-v2` ile Ek A** (HAT, H1)
+Kim: Ertunga (öğrenci katılımı şart değil) · HAT · Ön koşul: B1.6 · ~1 sa
+- **Sapma (Ertunga kararı, 2026-12-17):** Ayrı "saha tabanı" kaydı kalktı. Ek A'nın ölçütleri mutlaktır (2 sn, doğru renk, sayaç +1, toparlanma), karşılaştıracak ikinci bir taban gerekmez; konveyör çekirdeği her birleşmede `KILITLI_DEGISIKLIK = 0` ve tam test paketiyle korunuyor. Eski metin: değişmemiş `main` ile koşup `saha-taban.md` yazmak.
+- Yap: hat bilgisayarında `atolye-mes-v2` dalının güncel ucuyla `MES Web.cmd fiziksel`. (`izle` olmaz: Ek A'nın 3-4. maddesi komut gönderir ve `izle`de 409 `COMMAND_PUBLISH_DISABLED` döner.) Önce kural 16'daki yedeği al: `fiziksel` kip gerçek `logs/`'a yazar. Ek A'daki 10 dakikalık listeyi bir kez koş.
+- Dokun: yok (kayıt yalnız geçti/kaldı ve panel ekran görüntüsü; B6.2 ara koşusu bununla birleşti).
 - Dokunma: hattaki bütün yazılımlar.
-- Bitti: 10/10 madde dolu, Ertunga imzaladı. Bu kayıt sonraki bütün karşılaştırmaların tabanı.
+- Bitti: Ek A 10/10 geçti sayılır, ekran görüntüsü ve Ertunga'nın notu. Başarısız madde birleşmeyi durdurur.
 - Dikkat: açılışta robot kol kendiliğinden hareket eder. Kolun menzilini boşalt, acil durdurma elinin altında olsun.
 - Zorluk 1.
 
@@ -822,8 +823,8 @@ Kim: Zehra (diğer işletim sistemi için 0,5 sa yardım) · MASA · Ön koşul:
 
 **B6.2 Konveyör regresyonu** (HAT; ara koşu H2, son koşu H4)
 Kim: ikisi + Ertunga · HAT · Ön koşul: H2'de birleşmiş ne varsa; H4'te B3.8 ve B5.6 (B5.6 yetişmez ve Ertunga bölüm 8'in 7. maddesine karar verdiyse B5.6 aranmaz, giyotin kapalı koşulur) · ~1 sa her koşu
-- Yap: Ek A'daki 10 dakikalık listeyi `atolye-mes-v2` ile `fiziksel` kipte, Ertunga gözetiminde tekrarla (B1.7 ile aynı kip; `izle`de başlat/stop 409 döner). Önce kural 16 yedeği. B1.7 tabanıyla karşılaştır. H4'te (bölüm 8/7 kararı verildiyse yalnız kapalıyken) giyotin ve tabletler açıkken ve kapalıyken.
-- Bitti: 10/10, sayılar tabanla aynı. Ertunga imzası.
+- Yap: Ek A'daki 10 dakikalık listeyi `atolye-mes-v2` ile `fiziksel` kipte, Ertunga gözetiminde koş (B1.7 ile aynı kip; `izle`de başlat/stop 409 döner). Önce kural 16 yedeği. Ara koşu (H2) B1.7 tek koşusuyla birleşti; yalnız H1'den sonra birleşenler varsa tekrarlanır. H4'te (bölüm 8/7 kararı verildiyse yalnız kapalıyken) giyotin ve tabletler açıkken ve kapalıyken; ölçüt Ek A'nın mutlak ölçütleridir.
+- Bitti: 10/10 geçti sayılır. Ertunga imzası.
 - Zorluk 1.
 
 **B6.3 Uçtan uca demo** (HAT, H4, Ertunga'nın bilgisayarında)
@@ -841,7 +842,7 @@ Kim: ikisi + Ertunga · HAT · Ön koşul: B6.1, B6.2 (H4 koşusu) ve B4.5 (5. a
 
 **B6.4 Belgeler ve sözlü hakimiyet**
 Kim: Zeynep (Zehra ~1 sa) · MASA · Ön koşul: B6.3 · ~5 sa (+1)
-- Yap: güvenlik (O4, izin kuralı, ESP32 bekçisi, Nano `HB` denetimi), regresyon (B1.7 / B6.2 karşılaştırması), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
+- Yap: güvenlik (O4, izin kuralı, ESP32 bekçisi, Nano `HB` denetimi), regresyon (B1.7 / B6.2 Ek A sonuçları), giyotin ayar kullanımı ve demo belgeleri `docs/atolye-v2/` altında. README'ye yalnız "atolye-mes-v2" bölümü. Tasarım raporuna girdi: ölçümler, kör noktaların sonuçları, bilinen sınırlar.
 - Bitti: Ertunga bölüm 10'daki sorulardan sorar, her öğrenci kodu açmadan cevaplar.
 - AI'ye ekle: "Her iddianın yanına dosya veya ekran görüntüsü koy. Belge uydurma."
 - Zorluk 2.
@@ -883,7 +884,7 @@ Haftada 2 hat günü, 2 hafta: 4 gün. Teslim 25 Aralık; son günler tasarım r
 
 | Gün | Hafta | Adımlar | Önce hazır olmalı |
 |---|---|---|---|
-| H1 | 1 | B1.7 saha tabanı, B5.1 giyotin okuma, O4 acil durdurma | B1.6 iki makinede |
+| H1 | 1 | B1.7 konveyör tek koşu (Ek A), B5.1 giyotin okuma, O4 acil durdurma | B1.6 iki makinede |
 | H2 | 1 | B6.2 ara konveyör regresyonu (o güne kadar birleşenlerle); **erken giyotin denemesi** (kabul değil): B5.2 ve B5.3 masada derlendiyse Ertunga'yla yedek alınıp yüklenir, bıçaksız birkaç kesim B5.4a ile canlı dinlenir (izin: B5.4b birleştiyse `fiziksel` kipte vardiya açılır, bir deneme emrinde kesim "Başla"ya basılır ve cihaz taze olunca MES izni kendisi verir ve tazeler; birleşmediyse elle izni **yalnız Ertunga** gönderir (bölüm 2'deki kuralın tek istisnası): `mosquitto_pub -h broker.emqx.io -t sau/iot/giyotin/cmd -m "IZIN|1"` her 5 sn'de bir yeniden gönderilir (ESP32 bekçisi 10 sn tazelenmeyen izni düşürür), deneme bitince `IZIN|0`; ikisi de olmazsa deneme yalnız bağlantı ve `STATE` gözlemiyle sınırlı), sorunlar not edilir; sonra eski yazılım geri yüklenir. Amaç H3'ü düzeltme ve kabul günü yapmak | o güne kadar birleşen kartlar (erken deneme için B5.2, B5.3, B5.4a derlenmiş/birleşmiş) |
 | H3 | 2 | B5.5 (yükle + bıçaksız kesim + izin ve ayar kabulü + ESP32-Nano `HB` koşuları), sonra B5.6 hat provası | B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti |
 | H4 | 2 | Normal akış: B6.2 son konveyör regresyonu, sonra B6.3 uçtan uca demo (Ertunga'nın bilgisayarında). Bölüm 8/7 kararıyla: önce B6.3'ün masa parçası (`demo erp`), sonra B6.2 H4 koşusu hatta (giyotin kapalı) | B5.6 (ya da bölüm 8/7 kararı), B3.8, B6.1, B4.5 bitti; demo bilgisayarı provası (B6.1) yapıldı |
@@ -988,7 +989,7 @@ Beceri kısaltmaları: **Ekran** (HTML/JS/CSS), **Py** (Python, test), **FW** (A
 | No | Ad | Tür | Ön koşul | Saat | Beceri | Paralel | Not |
 |---|---|---|---|---|---|---|---|
 | B1.6 | Ortam provası | MASA | ilk gün | 1,5 × 2 | Py, Belge | ikisi ayrı | ortak |
-| B1.7 | Saha tabanı | HAT H1 | B1.6 | 1,5 × 2 | Hat, Belge | ortak | ortak |
+| B1.7 | Konveyör tek koşu | HAT H1 | B1.6 | 1,5 × 2 | Hat, Belge | ortak | ortak |
 | B1.9 | PlatformIO ayarları repoya | MASA | B1.6 | (B1.6 içinde) | FW | Zehra | |
 | B5.1 | Giyotin kartında ne var | HAT H1 | - | 1 | Hat, FW | evet | |
 | B2.1 | Kesim tableti | MASA | B1.6 | 4 | Ekran, Py | evet | |

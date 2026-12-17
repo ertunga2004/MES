@@ -1,6 +1,8 @@
 import ortam_izolasyonu  # noqa: F401  MES testleri üretim kayıtlarını kullanmaz.
 
+from contextlib import redirect_stderr
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -163,7 +165,8 @@ class SimOynatTests(unittest.TestCase):
             sim_oynat.sim_hazirla(istemci, "WO-1")
         istemci.post.assert_not_called()
 
-    def test_emir_baslatma_hatasinda_vardiya_acik_mesaji(self):
+    def test_emir_baslatma_409_cli_hatasi_verir_ve_vardiyayi_kapatmaz(self):
+        self.excel_yaz(("mega", "ilk", "2026-10-21T11:10:03Z", sim_oynat.KAYNAK_LOGS))
         istemci = self.hazirlik_istemcisi("idle_ready")
         hata = httpx.HTTPStatusError(
             "emir başlatılamadı",
@@ -175,9 +178,24 @@ class SimOynatTests(unittest.TestCase):
             Mock(),
             Mock(**{"raise_for_status.side_effect": hata}),
         ]
-        with patch.object(sim_oynat, "uuid4", return_value=SimpleNamespace(hex="deneme")):
-            with self.assertRaisesRegex(RuntimeError, "vardiyası açık kaldı"):
-                sim_oynat.sim_hazirla(istemci, "WO-1")
+        def hazirla(_plan, emir_id):
+            sim_oynat.sim_hazirla(istemci, emir_id)
+
+        stderr = StringIO()
+        with (
+            patch.object(sim_oynat, "uuid4", return_value=SimpleNamespace(hex="deneme")),
+            patch.object(sim_oynat, "canli_oynat", side_effect=hazirla),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as cikis,
+        ):
+            sim_oynat.main([str(self.dosya), "--hazirla", "WO-1"])
+
+        self.assertEqual(cikis.exception.code, 1)
+        self.assertIn("SİM vardiyası açık kaldı", stderr.getvalue())
+        self.assertEqual(
+            [cagri.args[0] for cagri in istemci.post.call_args_list],
+            [f"{sim_oynat.KIOSK}/{uc}" for uc in ("shift/start", "maintenance/complete", "work-orders/start")],
+        )
 
     def test_ayrilmamis_veri_yolunda_kioska_yazilmaz(self):
         istemci = Mock()
@@ -206,6 +224,46 @@ class SimOynatTests(unittest.TestCase):
             for anahtar, yol in yollar.items():
                 with self.subTest(anahtar=anahtar), patch.object(config, anahtar, logs / yol.name):
                     self.assertIs(http.get("/api/v2/kip?ayrim=true").json().get("veri_ayrik"), False)
+
+    def test_gercek_yoldaki_sim_hedefli_sembolik_bag_reddedilir(self):
+        logs = self.dosya.parent.resolve() / "logs"
+        sim = logs / "sim"
+        yollar = {
+            "oee_runtime_state_path": sim / "oee_runtime_state.json",
+            "excel_workbook_path": sim / "MES_SIM.xlsx",
+            "ferp_export_pending_dir": sim / "ferp_exports/pending",
+            "ferp_export_examples_dir": sim / "ferp_exports/examples",
+        }
+        config = SimpleNamespace(logs_dir=logs, **yollar)
+        for anahtar, sim_hedefi in yollar.items():
+            gercek_yol = logs / sim_hedefi.name
+
+            def sembolik_bagi_coz(yol):
+                return sim_hedefi if yol == gercek_yol else yol
+
+            # Windows'ta sembolik bağ oluşturmak özel izin gerektirebilir.
+            with (
+                self.subTest(anahtar=anahtar),
+                patch.object(config, anahtar, gercek_yol),
+                patch.object(Path, "resolve", sembolik_bagi_coz),
+            ):
+                self.assertFalse(routes_ikiz._sim_verisi_ayrik(config))
+
+    def test_sim_hedefine_cozulen_dosyanin_ust_dizini_gercekse_reddedilir(self):
+        logs = self.dosya.parent.resolve() / "logs"
+        sim = logs / "sim"
+        bagli_dizin = sim / "dis-dizin"
+        durum_dosyasi = bagli_dizin / "state.json"
+        config = SimpleNamespace(
+            logs_dir=logs,
+            oee_runtime_state_path=durum_dosyasi,
+            excel_workbook_path=sim / "MES_SIM.xlsx",
+            ferp_export_pending_dir=sim / "ferp_exports/pending",
+            ferp_export_examples_dir=sim / "ferp_exports/examples",
+        )
+        cozumler = {bagli_dizin: logs, durum_dosyasi: sim / "state.json"}
+        with patch.object(Path, "resolve", lambda yol: cozumler.get(yol, yol)):
+            self.assertFalse(routes_ikiz._sim_verisi_ayrik(config))
 
     def test_geri_giden_damga_dosya_sirasini_bozmaz(self):
         baslangic = datetime(2026, 10, 21, tzinfo=timezone.utc)

@@ -15,13 +15,13 @@ int main() {
   pencere.yeniBaglanti();
   assert(!pencere.izinKabul(3000)); // ilk loop oncesi gecikmis retained
   pencere.loopBitti(3000);
-  assert(!pencere.izinKabul(4499));
-  assert(pencere.izinKabul(4500));
+  assert(!pencere.izinKabul(5999));
+  assert(pencere.izinKabul(6000));
   pencere.yeniBaglanti();
   assert(!pencere.izinKabul(9000));
   pencere.loopBitti(UINT32_MAX - 500);
-  assert(!pencere.izinKabul(998));
-  assert(pencere.izinKabul(999));
+  assert(!pencere.izinKabul(2498));
+  assert(pencere.izinKabul(2499));
   assert(!kopruYayinGecerli(false, 4, 4));
   assert(!kopruYayinGecerli(true, 3, 4)); // onceki baglanti
   assert(kopruYayinGecerli(true, 4, 4)); // ilk yeni satir
@@ -39,9 +39,9 @@ int main() {
   assert(yayimlanan == 1);
 
   assert(!kopruIzinAcmaKabul(1000, 1000));
-  assert(!kopruIzinAcmaKabul(2499, 1000));
-  assert(kopruIzinAcmaKabul(2500, 1000));
-  assert(kopruIzinAcmaKabul(1000, UINT32_MAX - 600));
+  assert(!kopruIzinAcmaKabul(3999, 1000));
+  assert(kopruIzinAcmaKabul(4000, 1000));
+  assert(kopruIzinAcmaKabul(2399, UINT32_MAX - 600));
   assert(kopruKapamaTekrari(false, -1, 1000, 0));
   assert(!kopruKapamaTekrari(false, 0, 1000, 0));
   assert(!kopruKapamaTekrari(true, 1, 1000, 0));

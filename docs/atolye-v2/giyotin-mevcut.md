@@ -70,3 +70,18 @@ Ertunga iki butona basıp bıraktı. Görülen olaylar: 5 `BUTTON_PRESSED`, 5 `B
 3. Wi-Fi ve broker bilgisi eski kodda gömülü; yeni kodda `secrets.h` kullanılacak. Repoya parola girmez. (Kapandı.)
 4. Seviye dönüştürücü var (Ertunga beyanı); gözle doğrulama açık.
 5. Servo ve Nano ortak tek USB’den besleniyor; masa denemesinde çalışıyor. Ortak GND ve hat gününde servo yükü altında davranış gözle/B5.5’te doğrulanacak.
+
+## 6. Kart yazılımı güncellemesi (18 Aralık 2026)
+
+Bu bölüm B5.1 ekinin istediği "kartlara hangi kaynaktan yüklendi" kaydıdır.
+
+| Kart | Önce | Şimdi | Kaynak | Yükleme |
+|---|---|---|---|---|
+| Nano (COM11) | Protokol 4 (JSON, oturum) | `Giyotin_kontrol/izin` (sade metin, `IZIN`/`HB`, iki el) | PR #37, `20f654a` | 16 Aralık, PlatformIO env `nanoatmega328new_izin`, `upload_speed = 57600`, imza `0x1e950f`, 7594 bayt |
+| ESP32 (COM12, ESP32-D0WD-V3 rev 3.1, MAC `38:18:2b:8a:d7:d8`) | Protokol 4 (JSON köprü) | `giyotin_esp` B5.3 köprüsü | PR #40, `1eae03a` | 18 Aralık, `esptool` 115200 baud, 756.560 bayt, `Hash of data verified`; kartı elle indirme moduna alma gerekti (`BOOT` basılı + `EN`, `--before no_reset`) |
+
+- Eski kartlardaki kod (yedek = kaynak kaydı): Nano `Giyotin_kontrol/main.cpp` ve ESP32 `giyotin_esp/src/main.cpp`, dal `at-zeze/pre-sql-two-station`. Geri dönüş gerekirse bu kaynaklardan yeniden yüklenir; hex okuması alınmadı.
+- `secrets.h` (Wi-Fi ve broker): Ertunga'nın bilgisayarında `giyotin_esp/src/secrets.h`; Git dışında (`giyotin_esp/.gitignore`), repoya girmez. Değerler `CPP/esp32.cpp`'deki atölye ağıyla aynı.
+- Brokerda eski yazılımdan kalan retained `sau/iot/giyotin/bridge/status` mesajı var; yeni kod bu konuya yayın yapmaz.
+- Tek besleme: tüm sistem (Nano ve servo dahil) ESP32'nin USB'sinden beslenir; ESP32 resetlendiğinde 5 V hattı kesilmez. Detay `giyotin-kabul.md`.
+- Seviye dönüştürücü gerilim ölçümü Ertunga tarafından yapıldı (başarılı, 18 Aralık). 5. açık soru (servo yükü altında davranış): 9+ kesimde `boot=` değişmedi (reset yok), bıçaksız.

@@ -1,7 +1,7 @@
-# Giyotin kabul kaydı (B5.5, kısmi)
+# Giyotin kabul kaydı (B5.5)
 
 Tarih: 18 Aralık 2026. Yer: atölye masası. Yapan: Ertunga (Claude kayıtları inceledi).
-Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağlı yapıldı. Bıçaklı fiziksel kabul ve MES'li maddeler henüz yapılmadı.
+Durum: **tamamlandı, imza bekliyor.** Giyotine bıçak takılmaz (Ertunga: bıçak yok); tüm kabul bıçaksız, servo bağlı yapılır. Aşağıdaki maddelerin hepsi 18 Aralık'ta yapıldı.
 
 ## Düzen
 
@@ -9,8 +9,8 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 - ESP32: B5.3 köprüsü, PR #40 (`1eae03a`), COM12, 18 Aralık yüklendi (esptool, 115200 baud, `Hash of data verified`). Kart ESP32-D0WD-V3 rev 3.1. Otomatik reset çalışmadığı için elle indirme modu (`BOOT` basılı + `EN`) ve `--before no_reset` kullanıldı. Yükleme ilk denemede 460800 baudda koptu, 115200'de tamamlandı.
 - Bağlantı: ESP32 GPIO17 → Nano D0, ESP32 GPIO16 ← Nano D1, GND ortak, seviye dönüştürücü; gerilimler ölçüldü (Ertunga: başarılı).
 - Güç: tüm sistem tek USB'den, ESP32 üzerinden beslenir (Nano ve servo dahil). Bu yüzden ESP32'nin USB'sini çekmek her şeyi kapatır; "ESP32 susar" durumu `EN` düğmesi basılı tutularak (ESP32 reset'te, 5 V hattı açık) denendi.
-- Bıçak sökülü. B5.5 (b) ve (d') sırasında MES `fiziksel` kipte çalıştı; yalnız kesim tableti kullanıldı, "Sistemi başlat" ve panel komutları kullanılmadı (Mega'ya komut gitmedi). Diğer testlerde MES kapalı. İzni, Ertunga'nın çalıştırdığı `giyotin_izin_testi.py` her 2 saniyede `IZIN|1` yollayarak (MES gibi, retain'siz) açtı.
-- O4 fiziksel acil durdurma mevcut değil (Ertunga beyanı); yalnız hareket gerektirmeyen ve bıçaksız masa testleri yapıldı.
+- Giyotinde bıçak yok (takılamıyor). B5.5 (b) ve (d') sırasında MES `fiziksel` kipte çalıştı; yalnız kesim tableti kullanıldı, "Sistemi başlat" ve panel komutları kullanılmadı (Mega'ya komut gitmedi). Diğer testlerde MES kapalı. İzni, Ertunga'nın çalıştırdığı `giyotin_izin_testi.py` her 2 saniyede `IZIN|1` yollayarak (MES gibi, retain'siz) açtı.
+- O4 fiziksel acil durdurma mevcut değil (Ertunga beyanı); hareketli testler servo ile, bıçaksız yapıldı.
 
 ## Sonuçlar
 
@@ -53,9 +53,9 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 - `KABUL_TESTI` sürümü yalnız test için yüklendi; test bitince üretim sürümü (`mhetesp32devkit`, 756.560 bayt) geri yüklendi ve MQTT'den doğrulandı (`heartbeat online`, `STATE` akışı, `izin=0`).
 - Seri monitörde `KABUL_TESTI` sürümünde zaman zaman tek satırlık bozuk karakter görüldü (kaynağı belirlenmedi); sonrasında yeniden başlatma ya da davranış bozulması olmadı.
 
-## Yapılmayanlar (B5.5'in kalanı)
+## Kalan
 
-- (c1) gerçek Wi-Fi kesme (yukarıda yalnız MQTT oturumu kesildi, Wi-Fi açık kaldı); router'dan cihazı atarak ayrıca denenebilir.
-- Bıçaklı fiziksel kabul ve B5.6 hat provası.
+- Gerçek Wi-Fi kesme testi yapılmadı: Ertunga kararı, gerek yok. (c1) MQTT oturumu kesmeyle (Wi-Fi açık) karşılandı; Wi-Fi kopması ESP32 firmware'inde aynı bağlantı nesli yolunu kullanır.
+- Plandaki B5.5 çıktıları: video ve Ertunga imzası. B5.6 hat provası ayrı karttır (konveyörlü zincir).
 
-İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.
+İmza: ______ (Ertunga).

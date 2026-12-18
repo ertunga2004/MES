@@ -1,0 +1,48 @@
+# Giyotin kabul kaydı (B5.5, kısmi)
+
+Tarih: 18 Aralık 2026. Yer: atölye masası. Yapan: Ertunga (Claude kayıtları inceledi).
+Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağlı yapıldı. Bıçaklı fiziksel kabul ve MES'li maddeler henüz yapılmadı.
+
+## Düzen
+
+- Nano: `Giyotin_kontrol/izin` (16 Aralık yüklendi, PlatformIO, COM11).
+- ESP32: B5.3 köprüsü, PR #40 (`1eae03a`), COM12, 18 Aralık yüklendi (esptool, 115200 baud, `Hash of data verified`). Kart ESP32-D0WD-V3 rev 3.1. Otomatik reset çalışmadığı için elle indirme modu (`BOOT` basılı + `EN`) ve `--before no_reset` kullanıldı. Yükleme ilk denemede 460800 baudda koptu, 115200'de tamamlandı.
+- Bağlantı: ESP32 GPIO17 → Nano D0, ESP32 GPIO16 ← Nano D1, GND ortak, seviye dönüştürücü; gerilimler ölçüldü (Ertunga: başarılı).
+- Güç: tüm sistem tek USB'den, ESP32 üzerinden beslenir (Nano ve servo dahil). Bu yüzden ESP32'nin USB'sini çekmek her şeyi kapatır; "ESP32 susar" durumu `EN` düğmesi basılı tutularak (ESP32 reset'te, 5 V hattı açık) denendi.
+- Bıçak sökülü. MES kapalı. İzni, Ertunga'nın çalıştırdığı `giyotin_izin_testi.py` her 2 saniyede `IZIN|1` yollayarak (MES gibi, retain'siz) açtı.
+- O4 fiziksel acil durdurma mevcut değil (Ertunga beyanı); yalnız hareket gerektirmeyen ve bıçaksız masa testleri yapıldı.
+
+## Sonuçlar
+
+| Madde | Ne denendi | Sonuç | Kanıt |
+|---|---|---|---|
+| (j) iki el, tek tuş | D2 sonra D3 ayrı ayrı | Hareket yok | `tus_testi` kaydı `kayit-20261218-1026.txt`, koşu 1 |
+| (j) geç ikinci tuş | D2 basılı, D3 1 sn sonra | Hareket yok | koşu 2 |
+| (j) basılı tut + tekrar | D2 basılı, D3'e 3 dokunuş | Hareket yok (ilk denemede operatör iki tuşa erken bastı, tekrarında geçti) | koşu 3 |
+| (j) iki el | İki tuş birlikte | 1 kesim | koşu 4 |
+| (j) iki tuş basılı | 6 sn basılı tutma | Tek kesim, ikinci olmadı | koşu 6 |
+| (j) `HB` kaybı | `HIZ 60`, kesim başlayınca `HB` kesildi | Kesim bitti, bıçak yukarıda, `ERR|HB_KAYIP`, `izin=0`, sonraki basış hareket vermedi | koşu 5 |
+| Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
+| İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
+| Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
+| (i1) ESP32 susması (`EN` basılı) | Kesim sırasında ESP32 reset'te | Kesim bitti, kol yukarıda, susma sırasında ikinci basış hareket vermedi (`n` artmadı); iki ayrı deneme | `kayit-izin-20261218-1505.txt`, `-1510.txt` |
+| (i1) geri gelme | ESP32 açılınca | Açılışta `izin=0`; `izin=1` yeniden 4,0 ve 5,4 sn'de (gözlenen) | aynı kayıtlar |
+| (i2) TX kablosu çıkar | ESP32 TX → Nano RX çıkarıldı | `ERR|HB_KAYIP` 18,0 sn, `izin 1→0` 18,4 sn; kablo çıkıkken servo kıpırdamadı; takınca `izin=1` geri geldi | `kayit-izin-20261218-1514.txt` |
+| Güç | 9+ kesim, tek USB | `boot=17` hiç değişmedi, brownout yok | tüm kayıtlar |
+
+## Sapmalar ve notlar
+
+- **Yeniden açılma süresi.** Plan "≤ 3 sn" yazıyor; gözlenen 4,0 ve 5,4 sn. Sebep: PR #40'taki 3000 ms retained yoksayma penceresi (güvenlik tercihi) ve MES'in 2 sn'lik tazelemesi. Ölçüt B5.5 için "≤ 6 sn" önerildi (Ertunga onayı bekliyor).
+- **(i1) yöntemi.** Plan ESP32'nin USB gücünü kesmeyi söylüyor. Tek besleme düzeninde bu Nano ve servoyu da kapattığı için `EN` basılı tutma kullanıldı. Bu, "ESP32 donar ya da resetler" durumunu temsil eder; tam güç kaybında servo da durur.
+- **Eski retained mesaj.** Broker'da eski yazılımdan kalan retained `sau/iot/giyotin/bridge/status` mesajı var (eski protokol 4). Yeni kod yayınlamaz; MES dinleyicisi o konuya bakıyorsa eski bir mesaj görür.
+- **ESP32 yükleme.** Otomatik reset çalışmıyor: bu kart için elle indirme modu gerekiyor.
+
+## Yapılmayanlar (B5.5'in kalanı)
+
+- (a) izin yokken tuş: gözlemsel olarak yapılabilir, ayrıca kayda alınmadı.
+- (b) 20 kesim ve Excel'de 20 × (42, 43, 40): MES gerektirir.
+- (c1) kesim sırasında Wi-Fi kesme, (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
+- (d) vardiyayı kapat, (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.
+- Bıçaklı fiziksel kabul ve B5.6 hat provası.
+
+İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.

@@ -197,7 +197,8 @@ Her denemede yeni `orderId` kullanın (`-02`, `-03`...): bitmiş emir aynı kiml
 14. **Gömülü kod en az düzeyde değişir** (Ertunga kararı). Giyotin yazılımı sahada çalışan küçük koddan büyütülür; eski büyük protokoller (protokol 4, `a0f7065`) taşınmaz. İki elle basma kalır.
 15. **Super MES'in ERPNext'ine dokunulmaz.** Ertunga'nın `C:\dev\nexterp` kurulumu (Docker projesi `frappe_docker`, port 8080) ayrı kalır. "Dokunulmaz" demek: dosyaları ve verisi değişmez. Onu durdurmak ve yeniden başlatmak veriyi bozmaz, ama bu işi **yalnız Ertunga** yapar (B6.1 provası, B6.3 demo günü). Sizin ERPNext'iniz ayrı Docker projesi `atolye-erpnext`, port 8081 (B3.1). `docker compose down -v`, `volume prune`, `system prune` kimse tarafından çalıştırılmaz.
 16. **Hat başında her gün** önce `logs\oee_runtime_state.json` dosyası `logs\yedek\<tarih>.json` olarak kopyalanır. `logs/` gerçek üretim verisidir: silinmez, taşınmaz, üzerine yazılmaz.
-17. **Takıldığında** adımı durdurun ve Atölye'ye sorun. Yapay zekanın "şu kilitli dosyayı da değiştireyim" önerisini uygulamayın.
+17. **Takıldığında** adımı durdurun ve Atölye'ye sorun. Yapay zekanın "şu kilitli dosyayı da değiştireyim" önerisini uygulamayın.
+18. **Ekranlar ayrı olacak (Ertunga kararı, 2026-12-18).** Paketleme ekranı ile konveyör kiosk ayrı ekranlardır; paketleme tek kiosk içinde konveyör kontrolüyle birleştirilmez. Şu an `kiosk-test-1` konveyör kiosk'tur ("Sistemi başlat", arıza, vardiya); paketleme için ayrı bir ekran tasarlanır.
 
 ---
 

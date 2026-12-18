@@ -9,7 +9,7 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 - ESP32: B5.3 köprüsü, PR #40 (`1eae03a`), COM12, 18 Aralık yüklendi (esptool, 115200 baud, `Hash of data verified`). Kart ESP32-D0WD-V3 rev 3.1. Otomatik reset çalışmadığı için elle indirme modu (`BOOT` basılı + `EN`) ve `--before no_reset` kullanıldı. Yükleme ilk denemede 460800 baudda koptu, 115200'de tamamlandı.
 - Bağlantı: ESP32 GPIO17 → Nano D0, ESP32 GPIO16 ← Nano D1, GND ortak, seviye dönüştürücü; gerilimler ölçüldü (Ertunga: başarılı).
 - Güç: tüm sistem tek USB'den, ESP32 üzerinden beslenir (Nano ve servo dahil). Bu yüzden ESP32'nin USB'sini çekmek her şeyi kapatır; "ESP32 susar" durumu `EN` düğmesi basılı tutularak (ESP32 reset'te, 5 V hattı açık) denendi.
-- Bıçak sökülü. MES kapalı. İzni, Ertunga'nın çalıştırdığı `giyotin_izin_testi.py` her 2 saniyede `IZIN|1` yollayarak (MES gibi, retain'siz) açtı.
+- Bıçak sökülü. B5.5 (b) ve (d') sırasında MES `fiziksel` kipte çalıştı; yalnız kesim tableti kullanıldı, "Sistemi başlat" ve panel komutları kullanılmadı (Mega'ya komut gitmedi). Diğer testlerde MES kapalı. İzni, Ertunga'nın çalıştırdığı `giyotin_izin_testi.py` her 2 saniyede `IZIN|1` yollayarak (MES gibi, retain'siz) açtı.
 - O4 fiziksel acil durdurma mevcut değil (Ertunga beyanı); yalnız hareket gerektirmeyen ve bıçaksız masa testleri yapıldı.
 
 ## Sonuçlar
@@ -23,6 +23,8 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 | (j) iki tuş basılı | 6 sn basılı tutma | Tek kesim, ikinci olmadı | koşu 6 |
 | (j) `HB` kaybı | `HIZ 60`, kesim başlayınca `HB` kesildi | Kesim bitti, bıçak yukarıda, `ERR|HB_KAYIP`, `izin=0`, sonraki basış hareket vermedi | koşu 5 |
 | (a) izin yokken tuş | Betik kapalı (`izin=0`), iki tuşa birlikte basıldı | Servo kıpırdamadı (Ertunga gözlemi, kayıt dosyasında satır yok) | gözlem |
+| (b) 20 kesim | MES `fiziksel` kipte, kesim tableti, 5 iş emri (`WO-PKT-RED-001` 2, `TEST-FERP-001` 2, `TEST-FERP-REWORK` 2, `TEST-FERP-SCRAP` 12, `WO-PKT-YELLOW-001` 2) | 20 kesim; Excel `1_Olay_Logu`'nda 20 × (42, 43, 40), sıra her kesimde 42 → 43 → 40; panel `n=20`; kesim süresi 2,0 / 2,7 / 2,9 sn (en az / ortalama / en çok); eksik ya da çift olay yok | `logs/MES_Konveyor_Veritabani_18-12-2026.xlsx` (kopyası okundu) |
+| (d') iş emri bitişi | Her emirde "İşi bitir" | 5 × `operasyon_tamamlandi` (47), her birinin 0,02-0,1 sn sonrasında `giyotin_izin_kapandi` (45); `izin=false`, `neden=is_emri_bitti`; izin kapalıyken iki tuşa basış hareket vermedi | aynı Excel + `GET /api/v2/giyotin` |
 | Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
 | İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
 | Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
@@ -40,9 +42,8 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 
 ## Yapılmayanlar (B5.5'in kalanı)
 
-- (b) 20 kesim ve Excel'de 20 × (42, 43, 40): MES gerektirir.
 - (c1) kesim sırasında Wi-Fi kesme, (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
-- (d) vardiyayı kapat, (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.
+- (d) vardiyayı kapat (iş emri bitişi için bkz. tablo), (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.
 - Bıçaklı fiziksel kabul ve B5.6 hat provası.
 
 İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.

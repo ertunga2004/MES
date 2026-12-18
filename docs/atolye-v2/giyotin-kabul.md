@@ -31,6 +31,8 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 | (h) aralık dışı | İzin kapalıyken `giyotin UST 200` | `ERR|ARALIK`, `ust` 140 kaldı | `son_yanit` |
 | Geri dönüş | `giyotin UST 150`, `giyotin KAYDET` | Ayar 150'ye döndürüldü (EEPROM'da kayıtlı: ust 150, alt 0, hiz 250; önceki varsayılanla aynı) | panel |
 | (c1) MQTT oturumu kesilince (Wi-Fi açık) | Kesim sırasında ESP32'nin MQTT kimliğiyle (`GIYOTIN_8A2B1838`) ikinci bir istemci bağlanıp oturumu çaldı (`mqtt_oturum_kopar.py`, ilk `BTN` olayında tetiklenir, 12 sn); gerçek Wi-Fi kesilmedi | Kesim bitti, kol yukarıda (Ertunga gözlemi); kopma sırasında `heartbeat offline` 25,0 sn, MES `IZIN|0` ve Excel 45 `neden=baglanti_koptu`; ESP32 geri gelince `STATE izin=0 busy=0 n=1`; kayıp `UP|1` olayı MES tarafından `STATE busy=0`'dan telafi edildi (Excel 40, `kaynak=durum;durum=sayildi`); kopma sırasında ve sonrasında iki tuş: hareket yok; `ERR|HB_KAYIP` oluşmadı (`HB` ağdan bağımsız); izin yalnız MES'in yeni `IZIN|1`'iyle geri açıldı, 3 sn'lik retained penceresi içindeki `IZIN|1` yoksayıldı | `kayit-kopar-20261218-1701.txt` + Excel `1_Olay_Logu` |
+| (c3) `TEST KUYRUK` | `KABUL_TESTI` sürümü ESP32'de (`giyotin_esp` env `kabul`, 758.160 bayt), USB seri 115200 | MES kapalıyken: `kuyrukta=1`, `KAPAMA neden=TEST atilan=1`, `atilan=1`; Nano `STATE izin=0` 9,15 sn'de geldi ve 14 sn boyunca `izin=0` kaldı. (İlk denemede MES açıktı: aynı çıktılar, ama MES'in kendi `IZIN|1`'i izni 0,8 sn sonra yeniden açtı; atılan komutla ilgisi yok.) | seri monitör çıktısı |
+| (c3) `TEST DOLU` | Aynı sürüm | `dolu=1 gecen_ms=0`, `dusen=3 gecen_ms=10000` (dusen > 0); aynı 10 sn'de 20 `HB_GONDERILDI`, ardışık fark en az 500, en çok 500 ms (ölçüt ≤ 600 ms): yayın kuyruğu doluyken seri görev beklemedi. Yan etki: yayın durduğu için MES cihazı bayat gördü ve `IZIN|0` yolladı (beklenen güvenli davranış) | seri monitör çıktısı |
 | Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
 | İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
 | Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
@@ -46,10 +48,14 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 - **Eski retained mesaj.** Broker'da eski yazılımdan kalan retained `sau/iot/giyotin/bridge/status` mesajı var (eski protokol 4). Yeni kod yayınlamaz; MES dinleyicisi o konuya bakıyorsa eski bir mesaj görür.
 - **ESP32 yükleme.** Otomatik reset çalışmıyor: bu kart için elle indirme modu gerekiyor.
 
+## Sapmalar ve notlar (ek)
+
+- `KABUL_TESTI` sürümü yalnız test için yüklendi; test bitince üretim sürümü (`mhetesp32devkit`, 756.560 bayt) geri yüklendi ve MQTT'den doğrulandı (`heartbeat online`, `STATE` akışı, `izin=0`).
+- Seri monitörde `KABUL_TESTI` sürümünde zaman zaman tek satırlık bozuk karakter görüldü (kaynağı belirlenmedi); sonrasında yeniden başlatma ya da davranış bozulması olmadı.
+
 ## Yapılmayanlar (B5.5'in kalanı)
 
 - (c1) gerçek Wi-Fi kesme (yukarıda yalnız MQTT oturumu kesildi, Wi-Fi açık kaldı); router'dan cihazı atarak ayrıca denenebilir.
-- (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
 - Bıçaklı fiziksel kabul ve B5.6 hat provası.
 
 İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.

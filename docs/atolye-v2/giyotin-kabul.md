@@ -30,6 +30,7 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 | (g) izin açıkken ayar | `izin=true` iken `giyotin UST 130` | Reddedildi: `IZIN_ACIK` (MES engelledi, komut Nano'ya gitmedi; `son_yanit` değişmedi); `ust` 140 kaldı | MES mesajı + panel |
 | (h) aralık dışı | İzin kapalıyken `giyotin UST 200` | `ERR|ARALIK`, `ust` 140 kaldı | `son_yanit` |
 | Geri dönüş | `giyotin UST 150`, `giyotin KAYDET` | Ayar 150'ye döndürüldü (EEPROM'da kayıtlı: ust 150, alt 0, hiz 250; önceki varsayılanla aynı) | panel |
+| (c1) MQTT oturumu kesilince (Wi-Fi açık) | Kesim sırasında ESP32'nin MQTT kimliğiyle (`GIYOTIN_8A2B1838`) ikinci bir istemci bağlanıp oturumu çaldı (`mqtt_oturum_kopar.py`, ilk `BTN` olayında tetiklenir, 12 sn); gerçek Wi-Fi kesilmedi | Kesim bitti, kol yukarıda (Ertunga gözlemi); kopma sırasında `heartbeat offline` 25,0 sn, MES `IZIN|0` ve Excel 45 `neden=baglanti_koptu`; ESP32 geri gelince `STATE izin=0 busy=0 n=1`; kayıp `UP|1` olayı MES tarafından `STATE busy=0`'dan telafi edildi (Excel 40, `kaynak=durum;durum=sayildi`); kopma sırasında ve sonrasında iki tuş: hareket yok; `ERR|HB_KAYIP` oluşmadı (`HB` ağdan bağımsız); izin yalnız MES'in yeni `IZIN|1`'iyle geri açıldı, 3 sn'lik retained penceresi içindeki `IZIN|1` yoksayıldı | `kayit-kopar-20261218-1701.txt` + Excel `1_Olay_Logu` |
 | Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
 | İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
 | Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
@@ -47,7 +48,8 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 
 ## Yapılmayanlar (B5.5'in kalanı)
 
-- (c1) kesim sırasında Wi-Fi kesme, (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
+- (c1) gerçek Wi-Fi kesme (yukarıda yalnız MQTT oturumu kesildi, Wi-Fi açık kaldı); router'dan cihazı atarak ayrıca denenebilir.
+- (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
 - Bıçaklı fiziksel kabul ve B5.6 hat provası.
 
 İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.

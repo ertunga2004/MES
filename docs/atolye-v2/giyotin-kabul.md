@@ -1,7 +1,7 @@
 # Giyotin kabul kaydı (B5.5)
 
 Tarih: 18 Aralık 2026. Yer: atölye masası. Yapan: Ertunga (Claude kayıtları inceledi).
-Durum: **tamamlandı, imza bekliyor.** Giyotine bıçak takılmaz (Ertunga: bıçak yok); tüm kabul bıçaksız, servo bağlı yapılır. Aşağıdaki maddelerin hepsi 18 Aralık'ta yapıldı.
+Durum: **tamamlandı, imzalandı (18 Aralık 2026).** Giyotine bıçak takılmaz (Ertunga: bıçak yok); tüm kabul bıçaksız, servo bağlı yapılır. Aşağıdaki maddelerin hepsi 18 Aralık'ta yapıldı.
 
 ## Düzen
 
@@ -56,6 +56,6 @@ Durum: **tamamlandı, imza bekliyor.** Giyotine bıçak takılmaz (Ertunga: bı�
 ## Kalan
 
 - Gerçek Wi-Fi kesme testi yapılmadı: Ertunga kararı, gerek yok. (c1) MQTT oturumu kesmeyle (Wi-Fi açık) karşılandı; Wi-Fi kopması ESP32 firmware'inde aynı bağlantı nesli yolunu kullanır.
-- Plandaki B5.5 çıktıları: video ve Ertunga imzası. B5.6 hat provası ayrı karttır (konveyörlü zincir).
+- Video gerekmiyor (Ertunga kararı, 18 Aralık 2026). B5.6 hat provası ayrı karttır (konveyörlü zincir).
 
-İmza: ______ (Ertunga).
+İmza: Ertunga. Onay 18 Aralık 2026'da sohbette açıkça verildi ("imzayı benim yerime atabilirsin, onaylıyorum"); kayıt Claude tarafından Ertunga adına işlendi.

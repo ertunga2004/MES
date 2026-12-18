@@ -77,3 +77,12 @@ ERPNext masaüstü giriş sonrası açıldı: [Mac ekran görüntüsü](B3.1-k-e
 | `MES-TEST` stok kaydı | 0 iptal edilmemiş bağlı stok kaydı | 0 bağlı stok kaydı |
 
 Windows'taki ek, tamamlanmış K6 iş emri ve Manufacture kaydı ayrı bir kabul denemesidir; başlangıç verisinin parçası olarak Mac'te oluşturulmadı. Windows ile karşılaştırma yayımlanmış kabul belgesine dayanır; Windows veritabanına doğrudan erişilmedi.
+
+## B3.5 · Mac demo ERP provası
+
+18 Aralık 2026'da PR #36'nın `7f219da` sürümü ayrı çalışma alanında yerel broker ve ERPNext ile `demo erp` kipinde denendi. Başlatıcı denetimi `MISSING = 0`; `sim erp` reddedildi. Üç ERP emri ve üç paket emri aynı kuyrukta görüldü. Ayrı bir deneme emri onaydan 1 saniye sonra geldi, iptalden 11,1 saniye sonra kuyruktan çıktı; diğer altı emir korundu. ERPNext kapatılınca durum `offline` oldu ve kuyruk korundu; yeniden açılınca bağlantı geri geldi.
+
+Ayrı deneme emri `MFG-WO-2026-00006` kesimde başlatılıp ERPNext'te iptal edildi. Yaklaşık 15 saniye sonra uyarı göründü; yeni bantlama başlangıcı `409 ERP_IPTAL`, canlı giyotin sonucu olmadan kesimi bitirme `409 GIYOTIN_SONUC_BEKLENIYOR` döndürdü. [Kesim ekranı](B3.5-mac-kesim.jpg) ve [bantlama ekranı](B3.5-mac-bantlama.jpg).
+
+Yerel broker kapalıyken paket yükleyicisi zaman aşımına uğradı; broker açıkken üç paket emri başarıyla yüklendi. Fiziksel giyotin bağlı değildi ve kesim yapılmadı; iptal sonrası ara stok aktarımı ve kapanış bu provada doğrulanmadı. Tabletlerdeki `GERÇEK` etiketi demo sürecinin ERPNext'e bağlı gerçek kipini ifade eder; uygulama ve veriler izole `logs/demo/` altındaydı.
+Kuyruk iptali denemesinde 11,1 saniyede kuyruktan çıkan emir `MFG-WO-2026-00005` idi; yaklaşık 15 saniyede uyarı veren aktif emir ayrı bir kayıt olan `MFG-WO-2026-00006` idi. ERPNext baştan kapalıyken MES’in açılması ve kuyruğun korunması bu Mac provasında denenmedi; bu senaryo PR #25 kapsamındaki Python testlerinde yer alır.

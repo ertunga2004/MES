@@ -22,6 +22,7 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 | (j) iki el | İki tuş birlikte | 1 kesim | koşu 4 |
 | (j) iki tuş basılı | 6 sn basılı tutma | Tek kesim, ikinci olmadı | koşu 6 |
 | (j) `HB` kaybı | `HIZ 60`, kesim başlayınca `HB` kesildi | Kesim bitti, bıçak yukarıda, `ERR|HB_KAYIP`, `izin=0`, sonraki basış hareket vermedi | koşu 5 |
+| (a) izin yokken tuş | Betik kapalı (`izin=0`), iki tuşa birlikte basıldı | Servo kıpırdamadı (Ertunga gözlemi, kayıt dosyasında satır yok) | gözlem |
 | Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
 | İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
 | Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
@@ -39,7 +40,6 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 
 ## Yapılmayanlar (B5.5'in kalanı)
 
-- (a) izin yokken tuş: gözlemsel olarak yapılabilir, ayrıca kayda alınmadı.
 - (b) 20 kesim ve Excel'de 20 × (42, 43, 40): MES gerektirir.
 - (c1) kesim sırasında Wi-Fi kesme, (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
 - (d) vardiyayı kapat, (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.

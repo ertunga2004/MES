@@ -25,6 +25,7 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 | (a) izin yokken tuş | Betik kapalı (`izin=0`), iki tuşa birlikte basıldı | Servo kıpırdamadı (Ertunga gözlemi, kayıt dosyasında satır yok) | gözlem |
 | (b) 20 kesim | MES `fiziksel` kipte, kesim tableti, 5 iş emri (`WO-PKT-RED-001` 2, `TEST-FERP-001` 2, `TEST-FERP-REWORK` 2, `TEST-FERP-SCRAP` 12, `WO-PKT-YELLOW-001` 2) | 20 kesim; Excel `1_Olay_Logu`'nda 20 × (42, 43, 40), sıra her kesimde 42 → 43 → 40; panel `n=20`; kesim süresi 2,0 / 2,7 / 2,9 sn (en az / ortalama / en çok); eksik ya da çift olay yok | `logs/MES_Konveyor_Veritabani_18-12-2026.xlsx` (kopyası okundu) |
 | (d') iş emri bitişi | Her emirde "İşi bitir" | 5 × `operasyon_tamamlandi` (47), her birinin 0,02-0,1 sn sonrasında `giyotin_izin_kapandi` (45); `izin=false`, `neden=is_emri_bitti`; izin kapalıyken iki tuşa basış hareket vermedi | aynı Excel + `GET /api/v2/giyotin` |
+| (d) vardiyayı kapat | İzin açıkken kesim tabletinden vardiya kapatıldı | `shift_stop` (17) 16:42:37.623, `giyotin_izin_kapandi` (45) 16:42:37.653: **0,03 sn** (ölçüt ≤ 3 sn); `izin=false`, `neden=vardiya_kapandi`; ardından iki tuşa basış: servo kıpırdamadı (Ertunga gözlemi) | Excel `1_Olay_Logu` + `GET /api/v2/giyotin` |
 | Köprü | Nano → ESP32 → MQTT | `STATE` her 5 sn'de `status` konusunda | `kayit-izin-*` |
 | İzin yolu | `IZIN|1` MQTT → Nano | `izin=1` 0,6 sn'de geldi, 38 sn boyunca açık kaldı (`HB` akıyor) | `kayit-izin-20261218-1408.txt` |
 | Kapatma | `IZIN|0` | `izin=0` 0,3 sn'de | aynı kayıt |
@@ -43,7 +44,7 @@ Durum: **kısmi**. Aşağıdaki maddeler masada, bıçak sökülü, servo bağl�
 ## Yapılmayanlar (B5.5'in kalanı)
 
 - (c1) kesim sırasında Wi-Fi kesme, (c3) `KABUL_TESTI` sürümü (`TEST KUYRUK`, `TEST DOLU`): henüz değil.
-- (d) vardiyayı kapat (iş emri bitişi için bkz. tablo), (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.
+- (f, g, h) kutudan `giyotin UST 140`, `KAYDET`, aralık reddi: MES gerektirir.
 - Bıçaklı fiziksel kabul ve B5.6 hat provası.
 
 İmza: ______ (Ertunga). Kısmi kabul; B5.5 tamamlanınca bu belge güncellenir.

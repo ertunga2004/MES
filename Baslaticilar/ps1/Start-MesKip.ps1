@@ -8,12 +8,16 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('demo', 'izle', 'fiziksel', 'sim')]
-    [string]$Kip
+    [string]$Kip,
+    [switch]$Erp
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Mode = @{ 'demo' = 'Demo'; 'izle' = 'Observe'; 'fiziksel' = 'Physical'; 'sim' = 'Sim' }[$Kip.ToLowerInvariant()]
+if ($Mode -eq 'Sim' -and $Erp) {
+    throw 'SIM kipi erp argumani ile baslatilamaz.'
+}
 $Port = 8080
 $launcherRoot = Split-Path -Parent $PSScriptRoot
 $projectRoot = Split-Path -Parent $launcherRoot
@@ -27,6 +31,7 @@ Get-ChildItem Env: | Where-Object { $_.Name -like 'MES_WEB_*' } | ForEach-Object
     Remove-Item -LiteralPath ('Env:' + $_.Name)
 }
 if ($Mode -in 'Demo', 'Physical') { $env:MES_WEB_GIYOTIN_IZIN = 'acik' } else { Remove-Item Env:MES_WEB_GIYOTIN_IZIN -ErrorAction SilentlyContinue }
+if ($Erp) { $env:MES_WEB_WORK_ORDER_SOURCE = 'erpnext' }
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 $env:MES_WEB_HOST = '127.0.0.1'

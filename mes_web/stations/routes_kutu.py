@@ -61,6 +61,61 @@ def build_router(ortam: RayOrtami) -> APIRouter:
     def kalite_durumu() -> dict[str, Any]:
         return kalite_ozeti(ortam.get_manager().read_state())
 
+    @router.get("/api/v2/izleme/{box_id}")
+    def kutu_izleme(box_id: str) -> dict[str, Any]:
+        state = ortam.get_manager().read_state()
+        data = state.get("stations") or {}
+        orders = data.get("orders") or {}
+        box = (data.get("kutular") or {}).get(box_id)
+        if box is None:
+            # Eski kayıtlar teslim edilen kimliği yalnızca bantlama satırında tutuyordu.
+            for oid, rows in orders.items():
+                if box_id in rows.get("bantlama", {}).get("kutular", []):
+                    box = {"order_id": oid, "durum": "teslim"}
+                    break
+            else:
+                raise HTTPException(status_code=404, detail="KUTU_BULUNAMADI")
+
+        oid = box["order_id"]
+        cut = orders.get(oid, {}).get("kesim")
+        link = (data.get("links") or {}).get(box_id) or {}
+        tamamlanan = box.get("adim")
+        olaylar = [*(data.get("events") or []), *(data.get("receipts") or {}).values()]
+        zamanlar = {
+            event["adim"]: event.get("ts")
+            for event in olaylar
+            if event.get("box_id") == box_id and event.get("order_id") == oid
+            and event.get("kod") in bantlama.ADIM_OLAYLARI and type(event.get("adim")) is int
+        }
+        if box.get("basladi_at"):
+            zamanlar[1] = box["basladi_at"]
+        if box.get("teslim_at"):
+            zamanlar[len(bantlama.ADIMLAR)] = box["teslim_at"]
+        return {
+            "box_id": box_id,
+            "order_id": oid,
+            "kesim": {key: cut.get(key) for key in ("durum", "adet", "fazla", "basladi_at", "bitti_at")} if cut else None,
+            "bantlama": {
+                "durum": box.get("durum"),
+                "tamamlanan_adim": tamamlanan,
+                "adimlar": [
+                    {"adim": adim, "etiket": etiket, "ts": zamanlar.get(adim)}
+                    for adim, etiket in enumerate(bantlama.ADIMLAR, 1)
+                    if adim <= (tamamlanan or 0) or adim in zamanlar
+                ],
+            },
+            "konveyor": {
+                "item_id": link.get("item_id"),
+                "queued_at": link.get("queued_at"),
+                "measure_id": link.get("measure_id") or None,
+                "kopuk": bool(link.get("kopuk")),
+                "karar": box.get("karar") or None,
+                "okunan": box.get("okunan"),
+                "beklenen": box.get("beklenen"),
+                "neden": box.get("karar_nedeni") or None,
+            },
+        }
+
     @router.post("/api/v2/kalite/kayip")
     def kalite_kayip(payload: dict[str, Any]) -> dict[str, Any]:
         request_id, order_id = istek_alanlari(payload)

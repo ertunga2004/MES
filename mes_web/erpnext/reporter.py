@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from urllib.parse import quote
@@ -107,10 +108,11 @@ def enqueue(result: dict, config) -> dict:
             or type(good) is not int or type(qty) is not int or not 0 <= good <= qty or qty == 0):
         return {"status": "error", "reason": "erpnext_bildirim_gecersiz"}
     creation = creation.strip()
+    digest = hashlib.sha256(creation.encode()).hexdigest()[:16]
     stations = (result.get("state") or {}).get("stations") or {}
     cancelled = bool(((stations.get("orders") or {}).get(order.get("orderId"), {})).get("erp_iptal"))
     job = {
-        "id": outbox.notification_id(name, creation), "name": name, "creation": creation, "good_qty": good, "qty": qty,
+        "id": f"MES-{name}-{digest}", "name": name, "creation": creation, "good_qty": good, "qty": qty,
         "short": bool(result.get("kisa_kapama")), "status": "rejected" if cancelled else "queued",
         "fg": "pending" if good else "skipped", "close": "pending" if good < qty else "skipped",
     }

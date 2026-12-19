@@ -25,15 +25,6 @@ def folder(state_path: Path) -> Path:
     return Path(state_path).parent / "erpnext_outbox"
 
 
-def notification_id(name: str, creation: str) -> str:
-    digest = hashlib.sha256(creation.encode()).hexdigest()[:16]
-    return f"MES-{name}-{digest}"
-
-
-def _job_filename(identity: str) -> str:
-    return hashlib.sha256(identity.encode()).hexdigest() + ".json"
-
-
 def add_error(directory: Path, reason: str, name: str) -> None:
     with _LOCK:
         queue = _ERRORS.setdefault(directory, deque(maxlen=20))
@@ -85,16 +76,12 @@ def _read_job(path: Path) -> dict:
         or job.get("close") not in (("pending", "sent") if good < qty else ("skipped",))
     ):
         raise InvalidJob()
-    try:
-        if job["id"] != notification_id(job["name"], job["creation"]) or path.name != _job_filename(job["id"]):
-            raise InvalidJob()
-    except UnicodeError:
-        raise InvalidJob() from None
     return job
 
 
 def enqueue(directory: Path, job: dict) -> dict:
-    path = directory / _job_filename(job["id"])
+    digest = hashlib.sha256(job["id"].encode()).hexdigest()
+    path = directory / f"{digest}.json"
     with _LOCK:
         if path.exists():
             return _read_job(path)

@@ -21,3 +21,9 @@ ERPNext arayüzünde `MES-ATL K6` açıklamasıyla iki kırmızı kutuluk bir i�
 
 - [Onaylanan Manufacture kaydı](erpnext-k6-manufacture.png)
 - [Tamamlanan iş emri](erpnext-k6-is-emri.png)
+
+## B3.7 · Geri yazım provası
+
+Depo kökünden `python -m tools.erpnext_smoke` çalıştırılır. Araç, yerel `127.0.0.1:8081` adresinde açıklaması tam `MES-TEST` olan tek, onaylı Atölye emrini doğrular. Prova bir iyi kutu için `Manufacture` onayı ve eksik kapama gönderir. İkinci gönderim yeni bir geçici outbox kullanır ve ERPNext'te aynı stok kaydının korunduğunu doğrular. Her iki turda emre bağlı iş kartı sayısı sıfır olmalıdır.
+
+Sahte ERPNext ile yanlış açıklamalı emir reddi, tek stok kaydı, kapanış ve ikinci gönderimde yeni yazım olmaması doğrulandı. Bozuk outbox kayıtları, bildirim kimliği emirle veya dosya adıyla uyuşmadığında atlanır. Yerel ERPNext üzerinde canlı koşu bekleniyor.

@@ -17,6 +17,7 @@ from mes_web.config import AppConfig
 from mes_web.erpnext import client, hooks, kapi, outbox, reporter, source
 from mes_web.oee_state import OeeRuntimeStateManager
 from test_erpnext_hooks import _feed, _manager
+from tools import erpnext_smoke
 
 
 NAME = "MFG-WO-1"
@@ -182,9 +183,12 @@ class ReporterTests(unittest.TestCase):
         manager = self._start(3)
         kapi.rapor_ver(manager.accept_active_work_order(), self.config)
         [valid_path] = self.directory.glob("*.json")
-        finished = {**self._job(), "id": "MES-previous", "status": "sent", "fg": "sent"}
-        outbox.write_job(self.directory / "00-previous.json", finished)
-        invalid_path = self.directory / "01-broken.json"
+        previous_name = "MFG-WO-19"
+        finished = {**self._job(), "name": previous_name, "id": outbox.notification_id(previous_name, CREATION),
+                    "status": "sent", "fg": "sent"}
+        outbox.enqueue(self.directory, finished)
+        finished_path = next(path for path in self.directory.glob("*.json") if path != valid_path)
+        invalid_path = finished_path.with_name(f"{finished_path.name}.broken.json")
         outbox.write_job(invalid_path, {"status": "queued"})
         self.assertEqual(sorted(self.directory.glob("*.json"))[1], invalid_path)
 
@@ -210,6 +214,48 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(source.for_manager(manager).status()["hatalar"],
                          [{"neden": "outbox_kaydi_okunamadi", "emir": NAME}])
         self.assertEqual(self.erp.writes, [])
+
+    def test_pending_rejects_mismatched_job_identity_and_filename(self) -> None:
+        self._short(1)
+        original = self._job()
+        bad_id = {**original, "id": outbox.notification_id("MFG-WO-different", CREATION)}
+        outbox.enqueue(self.directory, bad_id)
+        outbox.write_job(self.directory / "wrong-filename.json", original)
+        with self.assertLogs("mes_web.erpnext.outbox", level="ERROR"):
+            self.assertEqual([job for _, job in outbox.pending(self.directory)], [original])
+        self.assertEqual(len(outbox.errors(self.directory)), 2)
+
+    def test_live_smoke_checks_label_and_replays_through_a_fresh_outbox(self) -> None:
+        self.erp.order.update(company="Atolye Konveyor", production_item="ATL-KUTU-RED", description="MES-ATL RED")
+
+        def handle(request):
+            path = request.url.path
+            if path == "/api/resource/Work Order":
+                return httpx.Response(200, json={"data": [{"name": NAME}]})
+            if path == "/api/resource/Job Card":
+                return httpx.Response(200, json={"data": []})
+            if path == "/api/resource/Stock Entry" and request.method == "GET":
+                field = json.loads(request.url.params["filters"])[0][0]
+                if field == "work_order":
+                    return httpx.Response(200, json={"data": [self.erp.stock] if self.erp.stock else []})
+            response = self.erp(request)
+            if path == "/api/method/frappe.client.submit":
+                self.erp.order["produced_qty"] = self.erp.stock["fg_completed_qty"]
+            return response
+
+        writer = partial(reporter.ErpNextWriter, transport=httpx.MockTransport(handle))
+        with writer(erpnext_smoke.LOCAL_URL) as erp, patch.object(reporter, "ErpNextWriter", writer):
+            with self.assertRaisesRegex(RuntimeError, "beklenen Atölye prova kaydı"):
+                erpnext_smoke._send_once(erp, "test-token")
+            self.assertEqual(self.erp.writes, [])
+            self.erp.order["description"] = erpnext_smoke.TEST_LABEL
+            order, stock, before, identity = erpnext_smoke._send_once(erp, "test-token")
+            self.assertEqual((order, stock, before), (NAME, "STOCK-1", 0))
+            first_writes = self.erp.writes.copy()
+            self.assertEqual(erpnext_smoke._send_once(erp, "test-token"), (NAME, "STOCK-1", 1, identity))
+            self.assertEqual(self.erp.writes, first_writes)
+        self.assertEqual(self.erp.writes.count(("POST", "/api/resource/Stock Entry")), 1)
+        self.assertEqual(self.erp.order["status"], "Closed")
 
     def test_zero_good_only_closes_order(self) -> None:
         self.assertEqual(self._short(0)["erpnext_report"]["status"], "queued")

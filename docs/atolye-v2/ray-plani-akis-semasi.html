@@ -275,11 +275,11 @@
         <div class="d">Açılış satırı, buton sayısı (iki el mi), bağlantılar, güvenli açılar; <code>giyotin-mevcut.md</code>. Tek buton çıkarsa Ertunga ile konuşulur.</div></div>
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
-      <div class="task"><div><span class="id">B1.7</span> <span class="t">Saha tabanı</span></div>
-        <div class="meta">1,5 sa × 2 · <code>fiziksel</code> kip, Ertunga gözetiminde</div>
-        <div class="d">Ek A'nın 10 maddesi; mevcut konveyörün bugünkü davranışı kayda geçer (sonra B6.2 bununla karşılaştırır).</div></div>
+      <div class="task"><div><span class="id">B1.7</span> <span class="t">Konveyör tek koşu</span></div>
+        <div class="meta">~1 sa · <code>fiziksel</code> kip, Ertunga gözetiminde; öğrenci şart değil</div>
+        <div class="d">Ek A'nın 10 maddesi <code>atolye-mes-v2</code> ile bir kez koşulur (ayrı taban kaydı yok, ölçütler mutlak); B6.2 ara koşusu bununla birleşti.</div></div>
     </div>
-    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B1.7'de ortak</p></div>
+    <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B1.7 Ertunga'da</p></div>
     <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
       <div class="task"><div><span class="t">O4 acil durdurma</span></div><div class="d">Hat hazırlığı. Hat her zaman <code>broker.emqx.io</code> ile çalışır; yerel broker yalnız masa denemesi içindir.</div></div>
     </div>
@@ -292,10 +292,11 @@
   <div class="lanes">
     <div class="lane zehra"><p class="lane-title">Zehra</p>
       <div class="task done"><div><span class="id">B5.2</span> <span class="t">Nano izin + ayar yazılımı</span></div>
-        <div class="stamp part">◐ Kod birleşti · PR #37 · 16 Ara 19:31 · karta yükleme, HB masa denemesi ve iki el kabulü B5.5'te</div>
+        <div class="stamp part">◐ Kod birleşti · PR #37 · 16 Ara 19:31 · Nano'ya yüklendi, HB ve iki el masa denemesi geçti (18 Ara, bıçaksız, servo bağlı); ESP32 köprüsüyle uçtan uca kabul B5.5'te (tamamlandı)</div>
         <div class="meta">6 sa · ön koşul B5.1 · yalnız derleme</div>
         <div class="d">94 satırlık koddan kopya (<code>Giyotin_kontrol/izin/</code>): <code>IZIN 1/0</code> mandalı, UST/ALT/HIZ + EEPROM, <code>HB</code> 4 sn bekçisi, iki el. Kart denemesi B5.5'te.</div></div>
-      <div class="task"><div><span class="id">B5.3</span> <span class="t">ESP32 köprüsü</span></div>
+      <div class="task done"><div><span class="id">B5.3</span> <span class="t">ESP32 köprüsü</span></div>
+        <div class="stamp part">◐ Kod birleşti · PR #40 · 17 Ara 19:37 · karta yükleme, kopma ve HB koşuları ve gecikmiş retained davranışı B5.5'te</div>
         <div class="meta">6 sa · ön koşul B5.2, B1.9</div>
         <div class="d">Konveyör köprüsünden kopya. Seri, <code>HB</code> (500 ms) ve bekçi ayrı FreeRTOS görevinde; ağ çağrıları beklemez. Açılışta önce <code>IZIN|0</code>.</div></div>
       <div class="task done"><div><span class="id">B5.4b</span> <span class="t">Giyotin izni</span></div>
@@ -353,7 +354,7 @@
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (ara)</span></div>
         <div class="meta">~1 sa × 2 kişi · o güne kadar birleşenler</div>
-        <div class="d">Ek A tekrarı; sayılar B1.7 tabanıyla aynı mı? 10/10 ve Ertunga imzası.</div></div>
+        <div class="d">Ek A tekrarı yalnız B1.7'den sonra birleşenler varsa; 10/10 ve Ertunga imzası.</div></div>
     </div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p><p class="empty">B6.2'de ortak</p></div>
     <div class="lane atolye"><p class="lane-title">Atölye / Ertunga</p>
@@ -375,10 +376,12 @@
         <div class="stamp">✓ Tamamlandı · PR #34 · 16 Ara 12:10</div>
         <div class="meta">4 sa · ön koşul B4.3 (başlatıcı B5.4b'den sonra)</div>
         <div class="d">Aynı başlatıcıya <code>sim</code> kipi; bütün yazılabilir yollar <code>logs/sim/</code>; iki işletim sisteminde.</div></div>
-      <div class="task"><div><span class="id">B4.5</span> <span class="t">Geçmiş kaydı oynatma</span></div>
+      <div class="task done"><div><span class="id">B4.5</span> <span class="t">Geçmiş kaydı oynatma</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #39 · 17 Ara 10:15</div>
         <div class="meta">6 sa · ön koşul B4.4</div>
         <div class="d">Bir günün Mega satırlarını SİM'de oynatır (±%2); gerçek ve demo dosyaları değişmez.</div></div>
-      <div class="task"><div><span class="id">B3.1-k</span> <span class="t">ERPNext Mac kabulü</span></div>
+      <div class="task done"><div><span class="id">B3.1-k</span> <span class="t">ERPNext Mac kabulü</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #41 · 18 Ara 15:27</div>
         <div class="meta">2 sa · ön koşul B3.1 birleşti · B3.8'den önce</div>
         <div class="d">README ile Mac'te kurulum, ping, B3.2 verileri aynı mı.</div></div>
       <div class="task"><div><span class="id">B6.1</span> <span class="t">Başlatıcı kipleri + demo bilgisayarı provası</span></div>
@@ -423,7 +426,8 @@
   <div class="phase-head"><h3>H3 · hat günü <span class="chip c-hat">HAT</span></h3><span class="note">Ön koşul: B5.2, B5.3, B5.4b, B5.4c, B2.2, B2.8, B2.5 bitti.</span></div>
   <div class="lanes">
     <div class="lane zehra"><p class="lane-title">Zehra</p>
-      <div class="task"><div><span class="id">B5.5</span> <span class="t">Yükle + kabul testi</span></div>
+      <div class="task done"><div><span class="id">B5.5</span> <span class="t">Yükle + kabul testi</span></div>
+        <div class="stamp">✓ Tamamlandı · 18 Ara 17:30 · masa kabulü, giyotinde bıçak yok · imzalandı · kayıt giyotin-kabul.md</div>
         <div class="meta">3 sa · Ertunga ile · <code>fiziksel</code> kip</div>
         <div class="d">Yedek, yükleme, <code>BOOT</code> satırı ve HB masa denemesi; bıçaksız: izinsiz hareket yok, 20 kesim, Wi-Fi/MES kopması, vardiya, ayar + EEPROM, kablo koşuları, iki el. 9/9, video, imza.</div>
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
@@ -448,7 +452,7 @@
     <div class="lane ortak"><p class="lane-title">Ortak</p>
       <div class="task"><div><span class="id">B6.2</span> <span class="t">Konveyör regresyonu (son)</span></div>
         <div class="meta">~1 sa × 2 kişi · ön koşul B3.8, B5.6 (yedek demo kararında B5.6 aranmaz; masa parçasından sonra, giyotin kapalı)</div>
-        <div class="d">Normal akışta giyotin ve tabletler açık ve kapalı; yedek demoda yalnız kapalı. Sayılar B1.7 ile aynı.</div></div>
+        <div class="d">Normal akışta giyotin ve tabletler açık ve kapalı; yedek demoda yalnız kapalı. Ölçüt Ek A'nın mutlak ölçütleri.</div></div>
       <div class="task"><div><span class="id">B6.3</span> <span class="t">Uçtan uca demo</span></div>
         <div class="meta">2 sa × 2 · ön koşul B6.1, B6.2, B4.5 · Ertunga'nın bilgisayarında (yedek demoda B6.2 ön koşul değil)</div>
         <div class="d">ERPNext emri → kesim → bantlama → konveyör → kapanış → paketleme → ERPNext'te 1 Stock Entry; aynı anda 8090'da SİM. Kesintisiz video.</div></div>

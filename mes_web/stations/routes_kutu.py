@@ -94,7 +94,7 @@ def build_router(ortam: RayOrtami) -> APIRouter:
         return {
             "box_id": box_id,
             "order_id": oid,
-            "kesim": {key: cut.get(key) for key in ("durum", "adet", "fazla", "basladi_at", "bitti_at")} if cut else None,
+            "kesim": {key: cut.get(key) for key in ("durum", "adet", "basladi_at", "bitti_at")} if cut else None,
             "bantlama": {
                 "durum": box.get("durum"),
                 "tamamlanan_adim": tamamlanan,
@@ -105,7 +105,7 @@ def build_router(ortam: RayOrtami) -> APIRouter:
                 ],
             },
             "konveyor": {
-                "item_id": link.get("item_id"),
+                "item_id": link.get("item_id") or None,
                 "queued_at": link.get("queued_at"),
                 "measure_id": link.get("measure_id") or None,
                 "kopuk": bool(link.get("kopuk")),

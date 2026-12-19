@@ -5,6 +5,7 @@
 #   "MES Web.command" izle       gercek hat brokeri, yalniz dinler
 #   "MES Web.command" fiziksel   gercek hat brokeri, komutlar donanimi hareket ettirir
 #   "MES Web.command" sim        ayrik SIM broker konulari ve kayitlar (127.0.0.1:8090)
+#   "MES Web.command" demo erp   is emirlerini yerel ERPNext'ten ceker
 # Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir. Port 8080, SIM kipi 8090.
 # Ajan kullanimi: "Baslaticilar/MES Web.command" demo
 set -euo pipefail
@@ -14,6 +15,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 VENV_PY="$REPO_ROOT/.venv/bin/python"
 PORT=8080
 KIP="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+ERP=0
+case "${2:-}" in
+  [eE][rR][pP]) ERP=1 ;;
+esac
 
 fail() {
   echo
@@ -48,6 +53,9 @@ export PYTHONIOENCODING=utf-8
 
 unset MES_WEB_GIYOTIN_IZIN
 if [ -z "$KIP" ]; then
+  if [ "$ERP" -eq 1 ]; then
+    fail "erp argumanindan once demo, izle veya fiziksel kipi gerekli."
+  fi
   if [ -x "$VENV_PY" ]; then
     PY="$VENV_PY"
   elif command -v python3 >/dev/null 2>&1; then
@@ -72,9 +80,9 @@ case "$KIP" in
   izle) MODE=Observe ;;
   fiziksel) MODE=Physical ;;
   sim)
-    case "${2:-}" in
-      [eE][rR][pP]) fail "SIM kipi erp argumani ile baslatilamaz." ;;
-    esac
+    if [ "$ERP" -eq 1 ]; then
+      fail "SIM kipi erp argumani ile baslatilamaz."
+    fi
     MODE=Sim
     ;;
   *) fail "Bilinmeyen kip: $KIP" ;;
@@ -88,6 +96,9 @@ fi
 for name in $(compgen -e | grep '^MES_WEB_' || true); do
   unset "$name"
 done
+if [ "$ERP" -eq 1 ]; then
+  export MES_WEB_WORK_ORDER_SOURCE=erpnext
+fi
 case "$MODE" in Demo|Physical) export MES_WEB_GIYOTIN_IZIN=acik ;; esac
 export MES_WEB_HOST=127.0.0.1
 export MES_WEB_PORT="$PORT"

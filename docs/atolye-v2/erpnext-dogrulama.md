@@ -21,3 +21,20 @@ ERPNext arayüzünde `MES-ATL K6` açıklamasıyla iki kırmızı kutuluk bir i�
 
 - [Onaylanan Manufacture kaydı](erpnext-k6-manufacture.png)
 - [Tamamlanan iş emri](erpnext-k6-is-emri.png)
+
+## B3.7 · Geri yazım provası
+
+Temiz başlangıç kabulü için depo kökünden `python -m tools.erpnext_smoke --expect-clean` çalıştırılır. Araç, yerel `127.0.0.1:8081` adresinde açıklaması tam `MES-TEST` olan tek, onaylı Atölye emrini doğrular. Prova bir iyi kutu için `Manufacture` onayı ve eksik kapama gönderir. İkinci gönderim yeni bir geçici outbox kullanır ve ERPNext'te aynı stok kaydının korunduğunu doğrular. Her iki turda emre bağlı iş kartı sayısı sıfır olmalıdır. Önceden işlenmiş emirde `--expect-clean` kaldırılırsa araç sonucu tekrar doğrulaması olarak etiketler ve açıkça uyarır.
+
+Windows üzerinde yerel Atölye ERPNext ile canlı prova geçti. ERPNext API okumaları aşağıdaki sonuçları doğruladı.
+
+| Ölçüm | Sonuç |
+| --- | --- |
+| İş emri | `MFG-WO-2026-00004`, açıklama `MES-TEST`, hedef 3 kutu |
+| Stok kaydı | `MAT-STE-2026-00003`, `Manufacture`, onaylı (`docstatus=1`), 1 iyi kutu |
+| Stok kaydı sayısı | İlk gönderimden önce 0, ilk gönderimden sonra 1, yeni outbox ile ikinci gönderimden sonra aynı 1 kayıt |
+| Kapanış ve iş kartları | Emir `Closed`, bağlı Job Card sayısı 0 |
+| ERPNext kimlikleri | Stok kaydında `MES-MFG-WO-2026-00004-b81e8a9bd52d4fe7-FG`, emirde `MES-MFG-WO-2026-00004-b81e8a9bd52d4fe7-CLOSE` |
+| Depolar ve BOM bayrağı | `Stores - ATL` → `Finished Goods - ATL`. Provadan sonra yapılan ayrı, salt okunur API çağrısında stok kaydı için `use_multi_level_bom=1` okundu. |
+
+Aracın olumsuz kontrolleri `python -m doctest tools/erpnext_smoke.py` ile ağ bağlantısı olmadan çalıştırılır.

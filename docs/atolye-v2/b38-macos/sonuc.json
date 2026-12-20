@@ -1,0 +1,102 @@
+{
+  "uretim_emri": "MFG-WO-2026-00007",
+  "otomatik_izin": true,
+  "kesim": {
+    "durum": "basladi",
+    "adet": 7,
+    "minimum": 6,
+    "fazla": 1,
+    "unit": "bant",
+    "bitir_acik": true
+  },
+  "bantlama": 3,
+  "kalite": {
+    "onay": 2,
+    "hurda": 1,
+    "bekleyen": 0
+  },
+  "kalite_kutulari": [
+    {
+      "order_id": "MFG-WO-2026-00007",
+      "adim": 5,
+      "durum": "teslim",
+      "basladi_at": "2026-12-20T22:48:32.848+03:00",
+      "teslim_at": "2026-12-20T22:48:32.893+03:00",
+      "karar": "onay",
+      "okunan": "red",
+      "beklenen": "red",
+      "karar_nedeni": "",
+      "box_id": "MFG-WO-2026-00007-K001",
+      "item_id": "38001"
+    },
+    {
+      "order_id": "MFG-WO-2026-00007",
+      "adim": 5,
+      "durum": "teslim",
+      "basladi_at": "2026-12-20T22:48:32.900+03:00",
+      "teslim_at": "2026-12-20T22:48:32.928+03:00",
+      "karar": "onay",
+      "okunan": "red",
+      "beklenen": "red",
+      "karar_nedeni": "",
+      "box_id": "MFG-WO-2026-00007-K002",
+      "item_id": "38002"
+    },
+    {
+      "order_id": "MFG-WO-2026-00007",
+      "adim": 5,
+      "durum": "teslim",
+      "basladi_at": "2026-12-20T22:48:32.944+03:00",
+      "teslim_at": "2026-12-20T22:48:32.981+03:00",
+      "karar": "hurda",
+      "okunan": "blue",
+      "beklenen": "red",
+      "karar_nedeni": "",
+      "box_id": "MFG-WO-2026-00007-K003",
+      "item_id": "38003",
+      "uyari": "HURDA: MFG-WO-2026-00007-K003 kutusunu hurda kabına koy, pakete koyma"
+    }
+  ],
+  "mes_kapanis": {
+    "status": "queued",
+    "notification_id": "MES-MFG-WO-2026-00007-3ebe3aefa181d2bf"
+  },
+  "erpnext_kapanis": {
+    "status": "Closed",
+    "stock_entries": [
+      {
+        "name": "MAT-STE-2026-00002",
+        "purpose": "Manufacture",
+        "docstatus": 1,
+        "fg_completed_qty": 2.0
+      }
+    ]
+  },
+  "excel_47": [
+    {
+      "station_id": "kesim",
+      "event_summary_tr": "operasyon_tamamlandi",
+      "notes": "note=order=MFG-WO-2026-00007;erp_op=Kesim;adet=7;fazla=1;seq=25",
+      "raw_line": "{\"bound_station_id\": \"\", \"device_id\": \"\", \"event_type\": \"operasyon_tamamlandi\", \"fault_code\": \"\", \"oee_scope\": \"\", \"operator_id\": \"\", \"package_cycle_id\": \"\", \"phase\": \"\", \"reason\": \"\", \"session_id\": \"\", \"station_id\": \"kesim\", \"step_code\": \"\", \"technician_name\": \"\"}"
+    },
+    {
+      "station_id": "bantlama",
+      "event_summary_tr": "operasyon_tamamlandi",
+      "notes": "note=order=MFG-WO-2026-00007;erp_op=Bantlama;adet=3;fazla=0;seq=43",
+      "raw_line": "{\"bound_station_id\": \"\", \"device_id\": \"\", \"event_type\": \"operasyon_tamamlandi\", \"fault_code\": \"\", \"oee_scope\": \"\", \"operator_id\": \"\", \"package_cycle_id\": \"\", \"phase\": \"\", \"reason\": \"\", \"session_id\": \"\", \"station_id\": \"bantlama\", \"step_code\": \"\", \"technician_name\": \"\"}"
+    },
+    {
+      "station_id": "konveyor",
+      "event_summary_tr": "operasyon_tamamlandi",
+      "notes": "note=order=MFG-WO-2026-00007;erp_op=Renk Ayirma;adet=2;fazla=0;seq=47",
+      "raw_line": "{\"bound_station_id\": \"\", \"device_id\": \"\", \"event_type\": \"operasyon_tamamlandi\", \"fault_code\": \"\", \"oee_scope\": \"\", \"operator_id\": \"\", \"package_cycle_id\": \"\", \"phase\": \"\", \"reason\": \"\", \"session_id\": \"\", \"station_id\": \"konveyor\", \"step_code\": \"\", \"technician_name\": \"\"}"
+    }
+  ],
+  "iptal_emri": "MFG-WO-2026-00008",
+  "iptal": {
+    "docstatus": 2,
+    "uyari": "Bu iş emri ERPNext'te iptal edildi",
+    "stock_entries": 0
+  },
+  "iptal_video_kare": 46
+}

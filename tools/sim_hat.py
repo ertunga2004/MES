@@ -33,27 +33,33 @@ class Hat:
         self.sim_zamani = 0.0
         self.mega_no = randrange(1_000_000, 1_000_000_000)
         self.bekleyen = {}
-        self.boot = uuid4().hex
+        self.boot = f"SIMHAT-{uuid4().hex}"
         self.n = 0
         self.kesen = None
-        self.izin_sonu = 0.0
+        self.kesim_emri = ""
+        self.izin = (0.0, "")
         self.son_nabiz = -float("inf")
 
     def komut(self, _client, _userdata, mesaj):
         if mesaj.retain or mesaj.topic != GIYOTIN_CMD:
             return
-        parcalar = mesaj.payload.decode("ascii", "replace").split("|")
+        parcalar = mesaj.payload.decode("utf-8", "replace").split("|")
         if parcalar == ["IZIN", "0"]:
-            self.izin_sonu = 0.0
-        elif parcalar[:2] == ["IZIN", "1"] and (
-            len(parcalar) == 2 or (len(parcalar) == 3 and parcalar[2].startswith("wo=") and parcalar[2][3:])
-        ):
-            self.izin_sonu = self.saat() + IZIN_SURESI
+            self.izin = (0.0, "")
+        elif parcalar[:2] == ["IZIN", "1"]:
+            emir = parcalar[2][3:] if len(parcalar) == 3 and parcalar[2].startswith("wo=") else ""
+            self.izin = (self.saat() + IZIN_SURESI, emir) if emir.strip() else (0.0, "")
+
+    def izinli_emir(self):
+        son, emir = self.izin
+        return emir if self.saat() < son else ""
 
     def durum(self):
-        izin = int(self.saat() < self.izin_sonu)
+        izin = int(bool(self.izinli_emir()))
         busy = int(self.kesen is not None)
-        self.gonder(f"{sim.SIM_GIYOTIN}/status", f"STATE|izin={izin}|busy={busy}|n={self.n}|boot={self.boot}")
+        # Tazelenen iznin emri değişse bile bu sayaç başlangıç emrine aittir.
+        self.gonder(f"{sim.SIM_GIYOTIN}/status",
+                    f"STATE|izin={izin}|busy={busy}|n={self.n}|boot={self.boot}|wo={self.kesim_emri}")
 
     def nabiz(self):
         if self.saat() - self.son_nabiz >= 1:
@@ -80,8 +86,10 @@ class Hat:
                         f"|MEASURE_ID={numara}|COLOR={olculen_renk}|DECISION_SOURCE=CORE_STABLE|REVIEW=0")
             return
         elif olay == "KESIM_BASLADI":
-            if self.saat() < self.izin_sonu and self.kesen is None:
+            emir = self.izinli_emir()
+            if emir and self.kesen is None:
                 self.kesen = kutu
+                self.kesim_emri = emir
                 self.n += 1
                 self.gonder(f"{sim.SIM_GIYOTIN}/evt", f"BTN|{self.n}")
                 self.gonder(f"{sim.SIM_GIYOTIN}/evt", f"DOWN|{self.n}")
@@ -188,7 +196,7 @@ def main(argv=None):
                 raise ValueError("Kare dizisi boş.")
             # Dosyanın sonundaki bir biçim hatası yüzünden yarım bir emir bırakma.
             kontrol = Hat(print if args.kuru else lambda *_: None)
-            kontrol.izin_sonu = float("inf")
+            kontrol.izin = (float("inf"), "ONIZLEME")
             onceki = kareler[0]["simTime"]
             for kare in kareler:
                 if (kare["simTime"] - onceki) / args.hiz > sim.MAKS_KAYIT_ARALIGI:

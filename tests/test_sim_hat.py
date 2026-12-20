@@ -44,17 +44,19 @@ class SimHatTests(unittest.TestCase):
         self.assertEqual(self.giyotin_olaylari(), ["BTN|1", "DOWN|1", "UP|1"])
 
     def test_kapali_bayat_retained_ve_gercek_izin_kesim_baslatmaz(self):
-        self.izin("IZIN|1", retain=True)
-        self.izin("IZIN|1", konu="sau/iot/giyotin/cmd")
+        self.izin("IZIN|1|wo=WO-1", retain=True)
+        self.izin("IZIN|1|wo=WO-1", konu="sau/iot/giyotin/cmd")
         self.hat.olay("KESIM_BASLADI;A;;")
         self.izin("IZIN|1")
+        self.hat.olay("KESIM_BASLADI;EMIRSIZ;;")
+        self.izin("IZIN|1|wo=WO-1")
         self.simdi += sim_hat.IZIN_SURESI
         self.hat.olay("KESIM_BASLADI;B;;")
         self.hat.olay("KESIM_BITTI;B;;")
         self.assertEqual(self.giyotin_olaylari(), [])
 
     def test_izin_kapaninca_mevcut_cevrim_biter_yeni_cevrim_baslamaz(self):
-        self.izin("IZIN|1")
+        self.izin("IZIN|1|wo=WO-1")
         self.hat.olay("KESIM_BASLADI;A;;")
         self.izin("IZIN|0")
         self.hat.olay("KESIM_BITTI;A;;")

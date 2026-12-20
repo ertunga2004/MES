@@ -266,17 +266,21 @@ def bitir_kaydi(kayit: Kayit, station_id: str, istek: dict[str, Any],
 
 
 def kesim_kaydi(kayit: Kayit, *, request_id: str, n: int | None = None, boot: str = "", kaynak: str = "",
-                stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
+                beklenen_emir: str | None = None, stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
     """Giyotin UP = 1 kesim (olay 40). B5.4 `stations/giyotin.py` bunu cagirir.
 
     Fiziksel olay kaybolmaz: kesim istasyonu `basladi` degilse olay yine kaydedilir (durum ve Excel),
     ama sayilmaz: `durum=izinsiz`, `sayildi=False`, `neden=<hata kodu>`. Sayilan kesimde `durum=sayildi`.
     """
     def uygula(state: dict[str, Any], olay: dict[str, Any]) -> None:
+        aktif = active_order_id(state)
+        emir = aktif if beklenen_emir is None else beklenen_emir
         try:
-            olay.update(kesim_say(state, stations=stations), durum="sayildi", sayildi=True)
+            if emir != aktif:
+                raise ValueError("IS_EMRI_DEGISTI")
+            olay.update(kesim_say(state, order_id=emir, stations=stations), durum="sayildi", sayildi=True)
         except ValueError as exc:
-            olay.update(istasyon="kesim", order_id=active_order_id(state), durum="izinsiz", sayildi=False, neden=str(exc))
+            olay.update(istasyon="kesim", order_id=emir, durum="izinsiz", sayildi=False, neden=str(exc))
 
     istek = {"request_id": request_id, "n": n, "boot": boot, "kaynak": kaynak}
     return kayit.kaydet(_olay("giyotin_kalkti", "kesim", istek), uygula)

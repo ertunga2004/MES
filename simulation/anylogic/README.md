@@ -20,7 +20,7 @@ MES’te simülasyonu izlemek ve yönetmek için [AnyLogic MQTT kurulum adımlar
 
 ## B4.6 SİM MES
 
-AnyLogic gerektirmeyen örnek koşu için temiz bir deneme kopyasında `ornek/is-emri.json` dosyasını
+AnyLogic gerektirmeyen tek emirli örnek koşu için temiz bir deneme kopyasında `ornek/is-emri.json` dosyasını
 `mes_web/ferp_import/B46-ORNEK.json` olarak kopyalayın. SİM'i
 `"Baslaticilar/MES Web.command" sim` (macOS) veya `Baslaticilar\MES Web.cmd sim` (Windows)
 ile başlatın. Panelden iş emirlerini yeniden yükleyin, ardından depo kökünden çalıştırın.
@@ -42,8 +42,11 @@ python tools/sim_hat.py DOSYA_YOLU/live/live-state.json --izle
 ```
 
 Araç, aynı koşunun tekrarlanan karelerini atlar. AnyLogic yalnız son 512 olayı tuttuğu için
-olay sırası koparsa aktarım durur. Yeni koşu için aracı yeniden başlatın.
+olay sırası koparsa aktarım durur. `--izle` modunda yarım kalan kare için devam kaydı
+tutulmaz. Kesintiden sonra yeni bir AnyLogic koşusu ve temiz bir SİM emriyle başlayın.
 `KAMERA_BITIS` olayı kuyruğa girişi, `ROBOT_BIRAKTI` bırakma ve tamamlamayı üretir.
 Kesim başlangıcı `BTN` ve `DOWN`, çevrim sonu `UP` üretir. Yeni çevrim için taze SİM
-`IZIN|1` gerekir. İzin kapanırsa başlamış çevrim tamamlanır.
+`IZIN|1|wo=EMIR_ID` gerekir. Çevrim sonu `STATE` mesajı, çevrimin başladığı emri taşır. MES,
+kesim kaydını açarken aktif emri aynı kilit altında denetler. Emir değişmişse olay 40
+başlangıç emrine sayılmadı olarak kaydedilir. İzin kapanırsa başlamış çevrim tamamlanır.
 SİM MES verileri `logs/sim/` altında, MQTT trafiği `sau/iot/sim/` altındadır.

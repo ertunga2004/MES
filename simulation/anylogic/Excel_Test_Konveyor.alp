@@ -2091,6 +2091,9 @@ if (test_yuklendi && System.currentTimeMillis()-live_last_write>=90) {
 						</Parameter>
 						<Parameter>
 							<Name><![CDATA[onEnterDelay]]></Name>
+							<Value Class="CodeValue">
+								<Code><![CDATA[test_kayit.accept("KESIM_BASLADI;" + ((renkli_bant)agent).test_kutu_id + ";;");]]></Code>
+							</Value>
 						</Parameter>
 						<Parameter>
 							<Name><![CDATA[onAtExit]]></Name>
@@ -2099,7 +2102,8 @@ if (test_yuklendi && System.currentTimeMillis()-live_last_write>=90) {
 							<Name><![CDATA[onExit]]></Name>
 							<Value Class="CodeValue">
 								<Code><![CDATA[bant_renk_sirasi.add(((renkli_bant)agent).bant_rengi);
-test_birlestirme_sirasi.add(((renkli_bant)agent).test_satir);]]></Code>
+test_birlestirme_sirasi.add(((renkli_bant)agent).test_satir);
+test_kayit.accept("KESIM_BITTI;" + ((renkli_bant)agent).test_kutu_id + ";;");]]></Code>
 							</Value>
 						</Parameter>
 						<Parameter>

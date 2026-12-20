@@ -1,0 +1,12 @@
+{
+  "orders": [
+    {
+      "order_id": "B46-ORNEK",
+      "stock_code": "BOX-RED",
+      "stock_name": "Kirmizi Kutu",
+      "qty": 1,
+      "color": "red",
+      "cycle_time_sec": 15
+    }
+  ]
+}

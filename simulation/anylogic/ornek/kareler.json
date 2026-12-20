@@ -1,0 +1,7 @@
+[
+  {"schemaVersion":1,"type":"anylogic-state","runId":"b46-ornek","seq":1,"simTime":0,"events":[]},
+  {"schemaVersion":1,"type":"anylogic-state","runId":"b46-ornek","seq":2,"simTime":4,"events":[{"seq":1,"at":4,"message":"KESIM_BASLADI;B46-1;;"}]},
+  {"schemaVersion":1,"type":"anylogic-state","runId":"b46-ornek","seq":3,"simTime":6,"events":[{"seq":1,"at":4,"message":"KESIM_BASLADI;B46-1;;"},{"seq":2,"at":6,"message":"KESIM_BITTI;B46-1;;"}]},
+  {"schemaVersion":1,"type":"anylogic-state","runId":"b46-ornek","seq":4,"simTime":8,"events":[{"seq":2,"at":6,"message":"KESIM_BITTI;B46-1;;"},{"seq":3,"at":8,"message":"KAMERA_BITIS;B46-1;kirmizi;1.0"}]},
+  {"schemaVersion":1,"type":"anylogic-state","runId":"b46-ornek","seq":5,"simTime":10,"events":[{"seq":3,"at":8,"message":"KAMERA_BITIS;B46-1;kirmizi;1.0"},{"seq":4,"at":10,"message":"ROBOT_BIRAKTI;B46-1;kirmizi;"}]}
+]

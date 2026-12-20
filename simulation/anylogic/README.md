@@ -50,3 +50,10 @@ Kesim başlangıcı `BTN` ve `DOWN`, çevrim sonu `UP` üretir. Yeni çevrim iç
 kesim kaydını açarken aktif emri aynı kilit altında denetler. Emir değişmişse olay 40
 başlangıç emrine sayılmadı olarak kaydedilir. İzin kapanırsa başlamış çevrim tamamlanır.
 SİM MES verileri `logs/sim/` altında, MQTT trafiği `sau/iot/sim/` altındadır.
+
+SİM MES, kesimi tamamlanmış çevrimin `STATE` mesajıyla sayar. Aktarım çalışırken
+araç, yeni çevrim başlayana kadar bu durumu yaklaşık her saniye tekrar gönderir.
+Bir mesaj kaybolursa sonraki tekrar kesimin sayılmasını sağlar. Tamamlanma mesajı
+ve tekrarları art arda kaybolursa ya da ilk tekrar gönderilmeden yeni çevrim
+başlarsa bir kesim eksik sayılabilir. Ortak broker üzerindeki tek emirli örnek
+koşu için bu sınır kabul edilmiştir.

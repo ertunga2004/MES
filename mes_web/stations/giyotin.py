@@ -455,12 +455,20 @@ class GiyotinDinleyici:
                 self._son_durum_zamani = alindi
                 self._canli_izin_busy = (izin, busy)
 
+        sim_hat = self._sim_hat_boot(boot)
         if yeni_boot:
-            self._boot, self._sayilan_n = boot, n
+            self._boot = boot
+            self._sayilan_n = max(0, n - busy) if sim_hat else n
             self._sicrama_adayi = None
             self._ileride_sayilan.clear()
         elif not retained:
-            self._sayaci_guncelle(n, busy)
+            if sim_hat:
+                # Sadece bu sayaç için açıkça bildirilen emirle tamamlanmış çevrimi kaydet.
+                emir = alanlar.get("wo", "")
+                if busy == 0 and emir.strip():
+                    self._kesim_kaydet(n, "durum", beklenen_emir=emir)
+            else:
+                self._sayaci_guncelle(n, busy)
 
         ek = {"son": son_durum}
         if not retained:
@@ -494,8 +502,9 @@ class GiyotinDinleyici:
         if not self._boot or n is None or n == 0 or not self._sira_gecerli(n):
             return
         if olay == "UP":
-            self._kesim_kaydet(n, "giyotin")
-            self._durum_kaydet({})
+            if not self._sim_hat_boot(self._boot):
+                self._kesim_kaydet(n, "giyotin")
+                self._durum_kaydet({})
         elif olay in _OLAY_KODLARI:
             self._ortam.kayit.kaydet({
                 "kod": _OLAY_KODLARI[olay], "istasyon": "kesim", "boot": self._boot, "n": n,
@@ -505,11 +514,17 @@ class GiyotinDinleyici:
     def _sira_gecerli(self, n: int) -> bool:
         return n - self._sayilan_n <= _MAKS_SAYAC_SICRAMASI
 
-    def _kesim_kaydet(self, n: int, kaynak: str) -> None:
+    def _sim_hat_boot(self, boot: str) -> bool:
+        return self._kok == "sau/iot/sim/giyotin" and boot.startswith("SIMHAT-")
+
+    def _kesim_kaydet(self, n: int, kaynak: str, *, beklenen_emir: str | None = None) -> None:
         if n <= self._sayilan_n or n in self._ileride_sayilan:
             return
         bridge.kesim_kaydi(self._ortam.kayit, request_id=f"giyotin-{self._boot}-{n}-UP",
-                           n=n, boot=self._boot, kaynak=kaynak)
+                           n=n, boot=self._boot, kaynak=kaynak, beklenen_emir=beklenen_emir)
+        if beklenen_emir is not None:
+            self._sayilan_n = n
+            return
         self._ileride_sayilan.add(n)
         while self._sayilan_n + 1 in self._ileride_sayilan:
             self._sayilan_n += 1

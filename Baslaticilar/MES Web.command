@@ -98,6 +98,10 @@ for name in $(compgen -e | grep '^MES_WEB_' || true); do
 done
 if [ "$ERP" -eq 1 ]; then
   export MES_WEB_WORK_ORDER_SOURCE=erpnext
+  if ! curl --noproxy '*' --fail --silent --max-time 2 --output /dev/null \
+    http://127.0.0.1:8081/api/method/ping; then
+    echo "ERPNext kapalı" >&2
+  fi
 fi
 case "$MODE" in Demo|Physical) export MES_WEB_GIYOTIN_IZIN=acik ;; esac
 export MES_WEB_HOST=127.0.0.1

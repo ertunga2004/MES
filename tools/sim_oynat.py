@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
@@ -33,6 +34,10 @@ import paho.mqtt.client as mqtt
 KAYNAK_LOGS = "sau/iot/mega/konveyor/logs"
 SIM_LOGS = "sau/iot/sim/mega/konveyor/logs"
 SIM_HEARTBEAT = "sau/iot/sim/mega/konveyor/heartbeat"
+SIM_GIYOTIN = "sau/iot/sim/giyotin"
+SIM_YAYIN_KONULARI = (
+    SIM_LOGS, SIM_HEARTBEAT, f"{SIM_GIYOTIN}/evt", f"{SIM_GIYOTIN}/status", f"{SIM_GIYOTIN}/heartbeat",
+)
 SIM_BROKER = "broker.emqx.io"
 SIM_HTTP = "http://127.0.0.1:8090"
 MODUL = "/api/modules/konveyor_main"
@@ -91,7 +96,7 @@ def excel_oku(dosya: Path) -> list[Kayit]:
 
 
 def yayinla(istemci: mqtt.Client, konu: str, yuk: str) -> None:
-    if konu not in (SIM_LOGS, SIM_HEARTBEAT):
+    if konu not in SIM_YAYIN_KONULARI:
         raise ValueError(f"SİM yayın konusuna izin verilmiyor: {konu}")
     iletim = istemci.publish(konu, yuk, qos=1, retain=False)
     iletim.wait_for_publish(timeout=MQTT_YAYIN_ZAMAN_ASIMI)
@@ -149,7 +154,9 @@ def sim_denetle(istemci: httpx.Client) -> None:
         raise ValueError("SİM'in MQTT bağlantısı hazır değil.")
 
 
-def sim_hazirla(istemci: httpx.Client, emir_id: str) -> None:
+def sim_hazirla(
+    istemci: httpx.Client, emir_id: str, *, neden: str = "B4.5 SİM geçmiş kayıt oynatma"
+) -> None:
     sim_denetle(istemci)
 
     cihaz = CIHAZ
@@ -188,7 +195,7 @@ def sim_hazirla(istemci: httpx.Client, emir_id: str) -> None:
 
     try:
         cevap = kiosk_post(
-            "work-orders/start", order_id=emir_id, transition_reason="B4.5 SİM geçmiş kayıt oynatma"
+            "work-orders/start", order_id=emir_id, transition_reason=neden
         ).json()
         if cevap.get("order_id") != emir_id:
             raise ValueError("Kiosk seçilen emri onaylamadı.")
@@ -198,8 +205,8 @@ def sim_hazirla(istemci: httpx.Client, emir_id: str) -> None:
         ) from hata
 
 
-def canli_oynat(plan: Sequence[tuple[float, Kayit]], emir_id: str | None) -> None:
-    istemci = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
+@contextmanager
+def mqtt_oturumu(istemci: mqtt.Client):
     baglanti_bitti = Event()
     neden = None
 
@@ -215,17 +222,23 @@ def canli_oynat(plan: Sequence[tuple[float, Kayit]], emir_id: str | None) -> Non
             raise RuntimeError("SİM MQTT yayın döngüsü başlatılamadı.")
         if not baglanti_bitti.wait(MQTT_BAGLANTI_ZAMAN_ASIMI) or neden.is_failure:
             raise RuntimeError(f"SİM broker bağlantısı kurulamadı: {neden or 'zaman aşımı'}")
+        yield
+    finally:
+        try:
+            istemci.disconnect()
+        finally:
+            istemci.loop_stop()
+
+
+def canli_oynat(plan: Sequence[tuple[float, Kayit]], emir_id: str | None) -> None:
+    istemci = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
+    with mqtt_oturumu(istemci):
         with httpx.Client(base_url=SIM_HTTP, trust_env=False, follow_redirects=False, timeout=8) as http:
             if emir_id is None:
                 sim_denetle(http)
             else:
                 sim_hazirla(http, emir_id)
         zamanli_oynat(plan, lambda konu, yuk: yayinla(istemci, konu, yuk))
-    finally:
-        try:
-            istemci.disconnect()
-        finally:
-            istemci.loop_stop()
 
 
 def main(argv: list[str] | None = None) -> int:

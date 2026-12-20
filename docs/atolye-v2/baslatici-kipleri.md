@@ -29,6 +29,10 @@ bekleyen emirlerin üzerine dosya kuyruğunu yazar. Paket emirleri için
 `ERPNext kapalı` uyarısı çıkar ve MES, ERPNext iş emri kaynağı seçili olarak açılır.
 `sim erp` reddedilir.
 
+**Ping kontrolünün sınırı** Başlatıcı HTTP sonucuna bakar. Yanıt gövdesini ve
+yanıt veren servisin kimliğini doğrulamaz. 8081'de aynı adrese başarılı HTTP
+yanıtı veren başka bir servis varsa `ERPNext kapalı` uyarısı görünmeyebilir.
+
 ## Doğrulama
 
 | Kip | macOS | Windows |
@@ -45,8 +49,10 @@ betiğine yönlendirildi. `demo erp` ve `fiziksel erp` için başarılı ve baş
 yanıtları bu şekilde denendi. Ayrıca `demo erp` yerel 8081 yanıt verdiğinde
 uyarısız, ping için deneme amaçlı zaman aşımı üretildiğinde uyarıyla açıldı.
 Her iki koşuda `/health` HTTP 200 döndü. `sim` kipinde `veri_ayrik=true` doğrulandı.
-Windows için `check_launchers.py` sonucu
-başlatıcı bağlantılarını denetler. Windows çalışma kanıtı prova sırasında eklenir.
+Windows'ta ERPNext kapalıyken `demo erp` uyarı verdi ve MES `/health` için HTTP 200
+döndürdü. Bu sonuç incelemede bildirildi. Zeynep'in kendi Windows çalışma
+kanıtlarını PR'a eklemesi ve tablonun Windows sütununu güncellemesi bekleniyor.
+`check_launchers.py` başlatıcı bağlantılarını denetler.
 
 ## Ertunga'nın bilgisayarındaki prova
 
@@ -58,4 +64,4 @@ başlatıcı bağlantılarını denetler. Windows çalışma kanıtı prova sır
 4. MES ve Atölye ERPNext kapatılır. Ertunga Super MES ERPNext'i yeniden başlatır
    ve çalıştığını doğrular.
 
-**Prova durumu** Ertunga'nın bilgisayarındaki sonuç ve ekran görüntüsü bekleniyor.
+**Prova durumu** Ertunga'nın bilgisayarındaki prova, PR birleştikten sonra yapılacak.

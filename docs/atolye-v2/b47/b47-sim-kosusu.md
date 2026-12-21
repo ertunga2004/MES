@@ -23,8 +23,19 @@ Koşu sonunda SİM MES, `sim_hat` ve AnyLogic süreçleri kapatıldı, geçici `
 - **Lisans:** Help → About: **AnyLogic 8 Professional 8.9.8** (build 8.9.8.202602271013), anahtar türü *File*, lisans türü *Professional*, seçenek yok, etkinleştirme ve destek bitiş tarihi yok. Java dışa aktarımı çalıştı; dışa aktarılan model çalışırken lisans penceresi açmadı. Lisans sahibi alanı bu belgeye yazılmadı.
 - **`live-state.json` yeterli mi:** Evet. `KAMERA_BITIS`, `ROBOT_BIRAKTI`, `KESIM_BASLADI` ve `KESIM_BITTI` olayları Mega ve giyotin cümlelerini üretmeye yetti (`sim_hat.py`). Kareler `tests/test_sim_hat.py` ve bu koşuyla doğrulandı.
 
+## Ek koşu: T07 karışık sıra (kırmızı, mavi, sarı)
+
+Aynı zincirle `T07` senaryosu (üç kutu, 20 sn aralık, hız 10) ve qty 3 kırmızı bir SİM emri (`B47-T07`) koşuldu.
+
+| Ölçüt | Sonuç |
+| --- | --- |
+| AnyLogic | `TAMAMLANDI / K:1 M:1 S:1`, üç `KESIM_BASLADI`/`KESIM_BITTI` çifti |
+| Giyotin | Üç çevrim: `/api/v2/giyotin` `n 3`, kesim `adet 3`, Excel'de üç olay 40 (her çevrim için 42, 43, 40) |
+| Konveyör | `QUEUE=ENQ`, `RELEASED` ve `PICKPLACE_DONE` üç kutu için de: kırmızı, mavi, sarı. İstasyon 1 `byColor` renk sayaçları arttı, her kutunun `ITEM_ID` değeri ayrı |
+| Emir durumu | `active` kaldı: emri kapatan kalite kararı ve bantlama kutuları AnyLogic modelinin üretmediği adımlar (kiosk ve bantlama tableti). Bu beklenen sınır, hata değil |
+
 ## Sınırlar
 
-- Tek kutulu `T01` koşusu. Karışık sıralı senaryolar (T07, T08) denenmedi.
+- Tek kutulu `T01` ve karışık `T07` koşuldu. Tam dolum, kapasite aşımı ve hızlı geliş senaryoları (T08 ve sonrası) denenmedi.
 - Koşu başsız yapıldı; AnyLogic arayüzünde (F5) elle koşu ayrıca denenmedi.
 - Ortak broker kullanıldığı için eşzamanlı koşular birbirini görebilir.

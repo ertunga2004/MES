@@ -20,7 +20,7 @@ Koşu sonunda SİM MES, `sim_hat` ve AnyLogic süreçleri kapatıldı, geçici `
 
 ## K14 yanıtı: lisans ve `live-state.json`
 
-- **Lisans:** Bu bilgisayarda **AnyLogic 8.9 Professional** (`8.9.8`) kurulu. Java dışa aktarımı çalıştı; bu işlev yalnız Professional sürümde vardır. Dışa aktarılan model çalışırken lisans penceresi açmadı. **Lisansın türü (akademik, ticari, adlandırılmış kullanıcı) kurulum dosyalarından okunamadı.** Ertunga AnyLogic'te Help → About ile türü teyit edip bu satıra yazacak: `Lisans türü: ____`.
+- **Lisans:** Help → About: **AnyLogic 8 Professional 8.9.8** (build 8.9.8.202602271013), anahtar türü *File*, lisans türü *Professional*, seçenek yok, etkinleştirme ve destek bitiş tarihi yok. Java dışa aktarımı çalıştı; dışa aktarılan model çalışırken lisans penceresi açmadı. Lisans sahibi alanı bu belgeye yazılmadı.
 - **`live-state.json` yeterli mi:** Evet. `KAMERA_BITIS`, `ROBOT_BIRAKTI`, `KESIM_BASLADI` ve `KESIM_BITTI` olayları Mega ve giyotin cümlelerini üretmeye yetti (`sim_hat.py`). Kareler `tests/test_sim_hat.py` ve bu koşuyla doğrulandı.
 
 ## Sınırlar

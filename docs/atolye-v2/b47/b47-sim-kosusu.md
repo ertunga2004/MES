@@ -34,6 +34,8 @@ Aynı zincirle `T07` senaryosu (üç kutu, 20 sn aralık, hız 10) ve qty 3 kır
 | Konveyör | `QUEUE=ENQ`, `RELEASED` ve `PICKPLACE_DONE` üç kutu için de: kırmızı, mavi, sarı. İstasyon 1 `byColor` renk sayaçları arttı, her kutunun `ITEM_ID` değeri ayrı |
 | Emir durumu | `active` kaldı: emri kapatan kalite kararı ve bantlama kutuları AnyLogic modelinin üretmediği adımlar (kiosk ve bantlama tableti). Bu beklenen sınır, hata değil |
 
+Tüm senaryoların (T01-T16) tam kaydı: [b47-sim-testleri.md](b47-sim-testleri.md). Özet: 11 geçti, 3 kaldı (T09-T11, modelin depo kapasitesi kuralı), 2 uygulanamaz (T15-T16, model dolu başlangıç deposunu reddediyor).
+
 ## Sınırlar
 
 - Tek kutulu `T01` ve karışık `T07` koşuldu. Tam dolum, kapasite aşımı ve hızlı geliş senaryoları (T08 ve sonrası) denenmedi.

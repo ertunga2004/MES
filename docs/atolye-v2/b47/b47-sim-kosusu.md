@@ -38,6 +38,6 @@ Tüm senaryoların (T01-T16) tam kaydı: [b47-sim-testleri.md](b47-sim-testleri.
 
 ## Sınırlar
 
-- Tek kutulu `T01` ve karışık `T07` koşuldu. Tam dolum, kapasite aşımı ve hızlı geliş senaryoları (T08 ve sonrası) denenmedi.
+- Tek kutulu `T01` ve karışık `T07` koşuldu. Bu belge yalnız bu iki koşuyu anlatır; T01–T16 sonuçları [b47-sim-testleri.md](b47-sim-testleri.md) içindedir.
 - Koşu başsız yapıldı; AnyLogic arayüzünde (F5) elle koşu ayrıca denenmedi.
 - Ortak broker kullanıldığı için eşzamanlı koşular birbirini görebilir.

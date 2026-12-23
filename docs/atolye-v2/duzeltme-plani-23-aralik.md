@@ -47,9 +47,9 @@
 ## Durum (23 Aralık akşamı)
 | İş | PR | Durum |
 |---|---|---|
-| Z1 kesim tabletinde emir seçimi | #54 | Birleşti (`06ef4d9`); ekran görüntüsü bekleniyor |
-| Z2 kiosk durdurma tuşu | #55 | Revize: komut okumaya bağlı olmasın, yanlış duruş teyidi giderilsin |
+| Z1 kesim tabletinde emir seçimi | #54 | Birleşti (`06ef4d9`); ekran görüntüsü PR'da |
+| Z2 kiosk durdurma tuşu | #55 | Birleşti (`09c1832`); hat provasında düğme birkaç kez denenecek (bilinen sınır: "teyit edilemedi" görülebilir) |
 | Z3 ikizde bant rengi | #56 | Birleşti (`f096e04`); görsel kabul hat provasında |
 | Y1 teslim belgesi, Y2 kiosk provası | #47 | Taslak, bekleniyor |
 
-Birleşik dal: 470 test OK. Z1 ve Z3 gerçek hatta denenmedi.
+Birleşik dal: 470 test OK. Z1, Z2, Z3 gerçek hatta denenmedi.

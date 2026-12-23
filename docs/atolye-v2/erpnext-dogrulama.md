@@ -37,4 +37,13 @@ Windows üzerinde yerel Atölye ERPNext ile canlı prova geçti. ERPNext API oku
 | ERPNext kimlikleri | Stok kaydında `MES-MFG-WO-2026-00004-b81e8a9bd52d4fe7-FG`, emirde `MES-MFG-WO-2026-00004-b81e8a9bd52d4fe7-CLOSE` |
 | Depolar ve BOM bayrağı | `Stores - ATL` → `Finished Goods - ATL`. Provadan sonra yapılan ayrı, salt okunur API çağrısında stok kaydı için `use_multi_level_bom=1` okundu. |
 
-Aracın olumsuz kontrolleri `python -m doctest tools/erpnext_smoke.py` ile ağ bağlantısı olmadan çalıştırılır.
+Aracın olumsuz kontrolleri, `tests/test_erpnext_smoke.py` üzerinden
+`python -m unittest discover -s tests` paketinde ağ bağlantısı olmadan çalışır.
+
+### B3.7 · Bilinen sınırlar
+
+`--expect-clean`, başlangıçta emrin `Closed` durumunda olup olmadığına ve bağlı
+`Stock Entry` sayısının sıfır olmasına bakar. Araç, `MES-TEST` açıklamasını emri
+ilk okuduğunda doğrular. ERPNext'e yazmadan hemen önce açıklamayı yeniden
+doğrulamaz. Bozuk bir API yanıtı işlemi Python hata iziyle kesebilir. Bu
+durumda araç başarı sonucu yazmaz.

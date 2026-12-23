@@ -24,7 +24,7 @@ Sonuc: Yalniz konveyor calistirilip paketleme yapilmazsa OEE toplam sayaci 0 kal
 
 Not: Eski belgeler (Nisan 2026) "`PICKPLACE_DONE` ile tamamlanan urun OEE'ye girer" diyordu. Bu kural 2026-05-16 ile 2026-06-01 arasinda degisti ([KARARLAR.md](KARARLAR.md) K10).
 
-Renk bazli OEE kirilimi (`counts.byColor`) paketleme sayiminda hep sifir yazilir (`:2427-2431`). Trenddeki `mavi_s`, `kirmizi_h` gibi sutunlar bu yuzden bugun 0'dir (cikarim: paket cevriminde renk bilgisi sayaca tasinmiyor).
+Renk bazli OEE kirilimi (`counts.byColor`) paketleme kalite kararindan hesaplanir: paketin butun kutu kalemleri tek renkteyse o renk paket cevrimine yazilir. Karisik ya da renksiz paket ve renk alani olmayan eski cevrim yalniz genel toplama girer. (23 Aralik 2026 oncesi hep sifir yaziliyordu.)
 
 ## 3. Sureler
 

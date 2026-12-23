@@ -19,6 +19,7 @@ from mes_web.excel_runtime import WorkbookProjector
 from mes_web.stations import giyotin, routes_giyotin
 from mes_web.stations.routes import build_station_router
 from test_stations import _Sink, _manager
+from tools.sim_hat import Hat
 
 KOK = "sau/iot/sim/giyotin"
 ZAMAN = "2026-12-15T10:00:00.000+03:00"
@@ -120,6 +121,50 @@ class GiyotinTests(unittest.TestCase):
         self.assertEqual([satir["event_type_id"] for satir in satirlar], [42, 43, 40])
         kesim = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]["istasyonlar"]["kesim"]
         self.assertEqual(kesim["adet"], 1)
+
+    def test_sim_cevrimi_emir_degisiminde_yeni_emre_yazilmaz(self):
+        self.manager.import_work_orders([{
+            "order_id": "WO-2", "stock_code": "BOX-RED", "stock_name": "Kırmızı Kutu",
+            "qty": 3, "color": "red", "cycle_time_sec": 15,
+        }], replace_existing=False, validate_ferp_labels=False)
+        self.basla()
+
+        def ilet(konu, yuk):
+            if konu.startswith(f"{KOK}/"):
+                self.mesaj(konu.rsplit("/", 1)[-1], yuk)
+
+        def izin(emir):
+            hat.komut(None, None, SimpleNamespace(
+                topic=f"{KOK}/cmd", payload=f"IZIN|1|wo={emir}".encode(), retain=False,
+            ))
+
+        hat = Hat(ilet)
+        hat.nabiz()
+        izin("WO-1")
+        hat.olay("KESIM_BASLADI;A;;")
+        self.manager.rollback_active_work_order()
+        cevap = self.client.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b2", "order_id": "WO-2"})
+        self.assertEqual(cevap.status_code, 200, cevap.text)
+        izin("WO-2")
+        hat.olay("KESIM_BITTI;A;;")
+        hat.durum()  # Aynı durum kaydı tekrar gelebilir.
+
+        kesim = self.manager.read_state()["stations"]["orders"]["WO-2"]["kesim"]
+        self.assertEqual(kesim.get("adet", 0), 0)
+        kalkis = [e for e in self.olaylar() if e["event_type_id"] == 40]
+        self.assertEqual([(e["order_id"], e["sayildi"], e.get("neden")) for e in kalkis],
+                         [("WO-1", False, "IS_EMRI_DEGISTI")])
+        excel = [yuk["note"] for kod, yuk in self.sink.events if kod == "giyotin_kalkti"]
+        self.assertEqual(len(excel), 1)
+        self.assertTrue(excel[0].startswith("order=WO-1;"))
+
+        hat.olay("KESIM_BASLADI;B;;")
+        hat.olay("KESIM_BITTI;B;;")
+        hat.durum()
+        kesim = self.manager.read_state()["stations"]["orders"]["WO-2"]["kesim"]
+        self.assertEqual(kesim["adet"], 1)
+        kalkis = [e for e in self.olaylar() if e["event_type_id"] == 40]
+        self.assertEqual([(e["order_id"], e["sayildi"]) for e in kalkis], [("WO-1", False), ("WO-2", True)])
 
     def test_yarim_cevrim_sayilmaz_ve_status_kayip_up_boslugunu_kapatir(self):
         self.basla()

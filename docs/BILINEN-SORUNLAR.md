@@ -17,7 +17,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 | S6 | Is emri satirina yazilan metrikler dosyada kalici degil | Dusuk |
 | S7 | Renk uyusmazliginda otomatik hurda yok | Orta |
 | S8 | Eksik uretimle is emri kapatilamiyor | Orta |
-| S9 | OEE sayaci yalniz paketlemeden; renk kirilimi bos | Bilgi |
+| S9 | OEE sayaci yalniz paketlemeden | Bilgi |
 | S10 | Kalp atisi icerigine bakilmiyor | Dusuk |
 | S11 | FastAPI `@app.on_event` eski API | Dusuk |
 | S12 | Station 1 / Station 2 adlandirmasi karisik | Orta (yeni istasyonlarda) |
@@ -81,7 +81,7 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 
 ### S9. OEE sayaci yalniz paketlemeden
 - Kanit: [OEE.md](OEE.md) bolum 2.
-- Etki: Yalniz konveyor calisirsa OEE toplam 0, kalite %100, performans 0 gorunur. Renk kirilimi (`counts.byColor`) paketleme sayiminda hep 0 (`mes_web/oee_state.py:2427-2431`); trend ve `5_OEE_Anliklari`'daki renk sutunlari bu yuzden 0.
+- Etki: Yalniz konveyor calisirsa OEE toplam 0, kalite %100, performans 0 gorunur. Renk kirilimi (`counts.byColor`) `atolye-mes-v2`'de paketleme kararindan dolar (23 Aralik 2026); paketleme yoksa renk sutunlari da 0'dir.
 - Cozum: tasarim karari (K10). Belgelendi.
 
 ### S10. Kalp atisi icerigine bakilmiyor

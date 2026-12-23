@@ -292,11 +292,11 @@
   <div class="lanes">
     <div class="lane zehra"><p class="lane-title">Zehra</p>
       <div class="task done"><div><span class="id">B5.2</span> <span class="t">Nano izin + ayar yazılımı</span></div>
-        <div class="stamp part">◐ Kod birleşti · PR #37 · 16 Ara 19:31 · Nano'ya yüklendi, HB ve iki el masa denemesi geçti (18 Ara, bıçaksız, servo bağlı); ESP32 köprüsüyle uçtan uca kabul B5.5'te (tamamlandı)</div>
+        <div class="stamp">✓ Tamamlandı · PR #37 · 16 Ara 19:31 · Nano'ya yüklendi, HB ve iki el masa denemesi geçti (18 Ara, bıçaksız, servo bağlı); ESP32 köprüsüyle uçtan uca kabul 18 Ara B5.5'te yapıldı</div>
         <div class="meta">6 sa · ön koşul B5.1 · yalnız derleme</div>
         <div class="d">94 satırlık koddan kopya (<code>Giyotin_kontrol/izin/</code>): <code>IZIN 1/0</code> mandalı, UST/ALT/HIZ + EEPROM, <code>HB</code> 4 sn bekçisi, iki el. Kart denemesi B5.5'te.</div></div>
       <div class="task done"><div><span class="id">B5.3</span> <span class="t">ESP32 köprüsü</span></div>
-        <div class="stamp part">◐ Kod birleşti · PR #40 · 17 Ara 19:37 · karta yükleme, kopma ve HB koşuları ve gecikmiş retained davranışı B5.5'te</div>
+        <div class="stamp">✓ Tamamlandı · PR #40 · 17 Ara 19:37 · karta yükleme, kopma ve HB koşuları 18 Ara B5.5 masa kabulünde yapıldı (kayıt giyotin-kabul.md; yeniden açılma 4,0-5,4 sn; ölçüt ≤ 6 sn, Ertunga onayı 22 Ara)</div>
         <div class="meta">6 sa · ön koşul B5.2, B1.9</div>
         <div class="d">Konveyör köprüsünden kopya. Seri, <code>HB</code> (500 ms) ve bekçi ayrı FreeRTOS görevinde; ağ çağrıları beklemez. Açılışta önce <code>IZIN|0</code>.</div></div>
       <div class="task done"><div><span class="id">B5.4b</span> <span class="t">Giyotin izni</span></div>
@@ -389,7 +389,8 @@
         <div class="d">Kip tablosu iki işletim sisteminde; Ertunga'nın bilgisayarında <code>fiziksel erp</code> provası.</div></div>
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
-      <div class="task"><div><span class="id">B3.8</span> <span class="t">Masa başında uçtan uca</span></div>
+      <div class="task done"><div><span class="id">B3.8</span> <span class="t">Masa başında uçtan uca</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #46 · 23 Ara 11:31</div>
         <div class="meta">3 sa × 2 · ön koşul B3.7, B2.5 (B3.7 kesilirse B3.6, B2.5 ve tekrar gönderimde ikinci Stock Entry oluşmadığı kabulü buraya geçer)</div>
         <div class="d"><code>demo erp</code>: ERPNext emri → sahte kesim → bantlama → sahte konveyör (1 yanlış renk) → eksik kapama → ERPNext'te tek Stock Entry. İptal şeridinin görsel kanıtı.</div></div>
     </div>
@@ -410,7 +411,8 @@
         <div class="stamp">✓ Tamamlandı · PR #31 · 15 Ara 20:54</div>
         <div class="meta">6 sa · ön koşul B3.5, B2.8</div>
         <div class="d">Outbox, iyi adet &gt; 0 ise tek Manufacture, eksikte Close; aynı bildirim ikinci kayıt üretmez; iptal emri <code>rejected</code>.</div></div>
-      <div class="task"><div><span class="id">B3.7</span> <span class="t">Canlı deneme</span></div>
+      <div class="task done"><div><span class="id">B3.7</span> <span class="t">Canlı deneme</span></div>
+        <div class="stamp">✓ Tamamlandı · PR #44 · 23 Ara 11:30</div>
         <div class="meta">3 sa · ön koşul B3.6</div>
         <div class="d">Yalnız <code>MES-TEST</code> emrine <code>erpnext_smoke.py</code>.</div>
         <div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
@@ -433,7 +435,8 @@
         <div class="tags"><span class="chip c-crit">kritik yol</span></div></div>
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p>
-      <div class="task"><div><span class="id">B5.6</span> <span class="t">Hat provası</span></div>
+      <div class="task done"><div><span class="id">B5.6</span> <span class="t">Hat provası</span></div>
+        <div class="stamp">✓ Tamamlandı · 18 Ara 17:35 · sapmayla kabul (Ertunga, 22 Ara): 7 yerine 6 kesim (fazla kesim ve ara stok +1 denenmedi); "eksik kapat" yapılmadı, 1 hurdaya rağmen paketleme 3/3 bitti (paketleme tampona bakmaz); tablet sayacı görüntüsü yok. Hatta 2 onay, 1 hurda</div>
         <div class="meta">1,5 sa × 2 · B5.5'ten sonra</div>
         <div class="d">3 kutu: 7 kesim, 3 bantlama, 1 yanlış renk, eksik kapama. Kesim sayısı = Excel = tablet.</div></div>
     </div>
@@ -484,7 +487,7 @@
   <div class="phase-head"><h3>Kesilebilir / süre kalırsa</h3><span class="note">Kesme sırası ray planı bölüm 8'de.</span></div>
   <div class="lanes">
     <div class="lane zehra"><p class="lane-title">Zehra</p>
-      <div class="task"><div><span class="id">B4.1 · B4.6 · B4.7</span> <span class="t">AnyLogic</span></div><div class="meta">1,5 + 8 + 3 sa</div><div class="d">Dosyaları taşı, hat diline çevir, SİM koşusu.</div><div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
+      <div class="task done"><div><span class="id">B4.1 · B4.6 · B4.7</span> <span class="t">AnyLogic</span></div><div class="stamp part">◐ B4.1 PR #48 · 20 Ara 23:07 · B4.6 PR #49 · 21 Ara 02:30 · B4.7 SİM koşusu yapıldı (21 Ara 02:50, belge: b47/b47-sim-kosusu.md); lisans türü belgede (Professional, dosya anahtarı)</div><div class="meta">1,5 + 8 + 3 sa</div><div class="d">Dosyaları taşı, hat diline çevir, SİM koşusu.</div><div class="tags"><span class="chip c-cut">kesilebilir</span></div></div>
     </div>
     <div class="lane ortak"><p class="lane-title">Ortak</p><p class="empty">—</p></div>
     <div class="lane zeynep"><p class="lane-title">Zeynep</p>

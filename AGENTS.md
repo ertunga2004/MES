@@ -76,6 +76,7 @@ Kartlarin ayrica izin verdigi dosyalar (yalniz o kartta, kartin "Dokun" satirind
 - PlatformIO ayarlari: yeni `donanim/` (B1.9, Zehra; yalniz `platformio.ini` dosyalari ve `donanim/README.md`, kaynak `CPP/` altinda kalir). `Giyotin_kontrol/src/main.cpp` ve `CPP/*` kilitli.
 - ERPNext kurulumu: kok `erpnext/` (B3.1, B3.2; B3.5 yalniz `erpnext/README.md`), `.gitignore` (yalniz `!erpnext/.env.example` satiri). B3.1 birlesince Atolye `erpnext/pwd.yml`'i kilitler.
 - `docs/atolye-v2/` (kartin istedigi belge), kok `README.md` (yalniz B6.4, "atolye-mes-v2" bolumu), AnyLogic kartlari icin `simulation/anylogic`, `mes_web/prepare_anylogic.py`, `mes_web/anylogic_assets`.
+- Operator kiosk: `mes_web/static/kiosk.html`, `kiosk.js`, `kiosk.css` (yalniz Z2, sahibi Zehra; `docs/atolye-v2/duzeltme-plani-23-aralik.md`, Ertunga onayi 23 Aralik).
 Olay numaralari: 40-51 donmus; 52 Zehra'nin, 53 ve sonrasi Zeynep'in.
 Cekirdek bu klasorlere yalniz su prizlerden girer (Faz 1, Atolye): `app.py` `include_router`, `app._erpnext_report`,
 `runtime._erpnext_loop`, `stations/routes.py` ray iskeleti (`RAYLAR`), `oee_state.edit_stations`, `drop_queued_orders`, `hurda_tampondan_dus` (P-hurda: hurdaya ayrilan kutu

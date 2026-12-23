@@ -2376,6 +2376,17 @@ def _station2_cycles(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return cycles
 
 
+def _package_box_color(order: dict[str, Any]) -> str:
+    """Paketin butun kutu kalemleri tek renkteyse o renk; karisik ya da renksiz recetede bos."""
+    colors = {
+        normalize_color(str(row.get("color") or ""))
+        for row in order.get("materials") or []
+        if isinstance(row, dict) and str(row.get("itemType") or row.get("item_type") or "").strip().lower() == "box"
+    }
+    color = next(iter(colors)) if len(colors) == 1 else ""
+    return color if color in ("red", "yellow", "blue") else ""
+
+
 def _counted_package_cycles_for_work_order(state: dict[str, Any], order_id: str) -> list[dict[str, Any]]:
     normalized_order_id = str(order_id or "").strip()
     if not normalized_order_id:
@@ -2422,16 +2433,19 @@ def _recompute_station2_package_counts(state: dict[str, Any]) -> None:
         counted_cycles.append(cycle)
     totals = _package_quality_totals(counted_cycles)
     station["qualityCounts"] = totals
+    by_color = {color: empty_color_counts() for color in ("red", "yellow", "blue")}
+    for cycle in counted_cycles:
+        row = by_color.get(str(cycle.get("color") or ""))  # rengi olmayan cevrim yalniz genel toplama girer
+        quality = str(cycle.get("quality") or "").strip().lower()
+        if row is not None and quality in ("good", "rework", "scrap"):
+            row[quality] += 1
+            row["total"] += 1
     state["counts"] = {
         "total": totals["GOOD"] + totals["REWORK"] + totals["SCRAP"],
         "good": totals["GOOD"],
         "rework": totals["REWORK"],
         "scrap": totals["SCRAP"],
-        "byColor": {
-            "red": empty_color_counts(),
-            "yellow": empty_color_counts(),
-            "blue": empty_color_counts(),
-        },
+        "byColor": by_color,
     }
 
 
@@ -4672,6 +4686,7 @@ class OeeRuntimeStateManager:
             "stationId": "station2",
             "oeeScope": "station2_final_package",
             "workOrderId": work_order_id,
+            "color": _package_box_color(order),
             "productId": str(order.get("productId") or order.get("productCode") or ""),
             "productName": str(order.get("productName") or order.get("stockName") or ""),
             "state": "packaging",

@@ -43,7 +43,7 @@ Durum: **tamamlandı, imzalandı (18 Aralık 2026).** Giyotine bıçak takılmaz
 
 ## Sapmalar ve notlar
 
-- **Yeniden açılma süresi.** Plan "≤ 3 sn" yazıyor; gözlenen 4,0 ve 5,4 sn. Sebep: PR #40'taki 3000 ms retained yoksayma penceresi (güvenlik tercihi) ve MES'in 2 sn'lik tazelemesi. Ölçüt B5.5 için "≤ 6 sn" önerildi (Ertunga onayı bekliyor).
+- **Yeniden açılma süresi.** Plan "≤ 3 sn" yazıyor; gözlenen 4,0 ve 5,4 sn. Sebep: PR #40'taki 3000 ms retained yoksayma penceresi (güvenlik tercihi) ve MES'in 2 sn'lik tazelemesi. Ölçüt B5.5 için "≤ 6 sn" olarak onaylandı (Ertunga, 22 Aralık 2026); gözlenen süreler bu sınırın içinde.
 - **(i1) yöntemi.** Plan ESP32'nin USB gücünü kesmeyi söylüyor. Tek besleme düzeninde bu Nano ve servoyu da kapattığı için `EN` basılı tutma kullanıldı. Bu, "ESP32 donar ya da resetler" durumunu temsil eder; tam güç kaybında servo da durur.
 - **Eski retained mesaj.** Broker'da eski yazılımdan kalan retained `sau/iot/giyotin/bridge/status` mesajı var (eski protokol 4). Yeni kod yayınlamaz; MES dinleyicisi o konuya bakıyorsa eski bir mesaj görür.
 - **ESP32 yükleme.** Otomatik reset çalışmıyor: bu kart için elle indirme modu gerekiyor.

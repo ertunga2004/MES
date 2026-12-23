@@ -8,6 +8,7 @@ rem   MES Web.cmd izle       gercek hat brokeri, yalniz dinler
 rem   MES Web.cmd fiziksel   gercek hat brokeri, komutlar donanimi hareket ettirir
 rem   MES Web.cmd sim        ayrik SIM broker konulari ve kayitlar (127.0.0.1:8090)
 rem   MES Web.cmd demo erp   is emirlerini yerel ERPNext'ten ceker
+rem ERPNext erisim kontrolunu ve uyarisini Start-MesKip.ps1 yapar.
 rem Sunucu bu pencerede on planda calisir; pencere kapaninca kapanir.
 rem Ajan kullanimi: cmd /c "Baslaticilar\MES Web.cmd" demo
 

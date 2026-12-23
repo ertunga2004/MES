@@ -1,10 +1,10 @@
 # 23 Aralık hat testi sonrası düzeltme planı
 
-Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`. Plan: Claude Opus taslağı ve Codex `gpt-6.2-sol` denetimi.
+**Bütün işler bugün (23 Aralık) biter.** Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`. Plan: Claude Opus taslağı ve Codex `gpt-6.2-sol` denetimi.
 
 **Test sonucu:** kesimden ERPNext kaydına ana akış çalıştı. Fazla kesim, hurda kutu, eksik kapama ve tek `Manufacture` aynı emirde görüldü (`MFG-WO-2026-00005`).
 
-## Teslimden önce (şart)
+## Bugün yapılacaklar
 
 ### Z1 · Kesim tabletinde yanlış emir seçimi (madde 1) · Zehra · ~2 sa
 - **Neden:** Listenin ilk emri kendiliğinden seçili geliyor ve paket emirleri de listede.
@@ -21,8 +21,6 @@ Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`.
 - Yalnız deneme, kod yok. Demo kipinde üç kutuyla kiosk sayacı 1, 2, 3 ilerliyor mu; ilerlemiyorsa ekran görüntüsü ve adımlar. Paketleme doğru sırayla denenir.
 - **Bitti:** sonuç PR #47 belgesine yazıldı.
 
-## Yetişirse (Z1 birleştikten sonra, 24 Aralık 12:00'ye kadar)
-
 - **Z2 · Kiosk'ta konveyör durdurma tuşu (madde 3), Zehra.** `kiosk.*` izni verildi (23 Aralık). Mevcut komut ucu; 409/503 hatası ekranda görünür; duruş cihaz durumundan teyit edilir; "acil durdurma değildir" yazar.
 - **Z3 · İkizde bant rengi (madde 2), Zehra.** Renk şu an sabit mavi. Yalnız `digital-twin.js` ve `ikiz-olaylar.js`.
 
@@ -35,15 +33,11 @@ Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`.
 | 5 · OEE 0 | Tasarım böyle: OEE yalnız paketleme kalite kararını sayar; paketleme yapılınca hesaplandı. |
 | 7 · Renk performansı 0 | **Düzeltildi** (`9da1de1`, Atölye): renk paketleme kalite kararından sayılır. |
 
-## Takvim
+## Sıra
 
-| Zaman | İş |
-|---|---|
-| 23 Aralık akşam | Z1 başlar; Y1 metinleri |
-| 24 Aralık 11:00 | Z1 PR |
-| 24 Aralık 12:00 | Z2/Z3 PR son saat |
-| 24 Aralık 14:00 | Hat tekrarı (ayrı, kullanılmamış kutu ve paket emirleriyle), sonra kod dondurma |
-| 25 Aralık | Teslim; kod değişmez |
+1. Zehra: Z1 → Z2 → Z3, her biri ayrı PR. Zeynep: Y2 → Y1.
+2. Her PR hemen incelenir ve birleştirilir.
+3. Hepsi birleşince hat tekrarı (ayrı, kullanılmamış kutu ve paket emirleriyle), sonra kod dondurma.
 
 ## Atölye / Ertunga
 

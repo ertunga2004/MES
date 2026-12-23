@@ -1,6 +1,6 @@
 # Atölye MES v2 · Demo ve tasarım raporu
 
-B6.4 için ölçülen sonuçlar, demo akışı ve sözlü kabul hazırlığı burada. B1.7/B6.2 saha tutanakları, B6.3 demo kaydı ve sözlü kabul sonucu bekleniyor. B5.5 bıçaksız kart kabulü, B3.8 masa provası ve B4.5 geçmiş kayıt oynatması kendi koşullarıyla verilmiştir. [Teslim planı](ray-plani-atolye-mes-v2.md#durak-6-kabul) · [Hat günü eşgüdümü](https://github.com/ertunga2004/MES/issues/43)
+B6.4 raporu, 23 Aralık saha bulgularını, Y2 Windows Demo provasını ve sözlü kabul hazırlığını bir araya getirir. Saha tekrarının ölçümleri, Ek A tutanağı ve sözlü kabul sonucu kayda geçtiğinde eklenir. B5.5 bıçaksız kart kabulü, B3.8 masa provası ve B4.5 geçmiş kayıt oynatması kendi koşullarıyla verilmiştir. [Teslim planı](ray-plani-atolye-mes-v2.md#durak-6-kabul) · [23 Aralık test sonrası iş bölümü](https://github.com/ertunga2004/MES/issues/52)
 
 ## Güvenlik ve izin
 
@@ -33,6 +33,28 @@ Nano’nun tamamlanmış çevrim için gönderdiği `UP|n`, ESP32 üzerinden MQT
 | B3.8 · Windows Demo | 7 kesim, 3 kutu teslimi, 2 onay, 1 hurda, `Closed` ve miktarı 2 olan tek Manufacture. Tekrarda kayıt sayısı değişmedi. Üç Excel olay 47 ve ikinci emirde iki iptal uyarısı görüldü. | [Windows kanıtı](https://github.com/ertunga2004/MES/pull/46) |
 | B3.8 · macOS Demo | `MES Web.command demo erp`, yerel ERPNext 8081 ve broker 18883. Otomatik izin, 7 kesim (1 fazla), 3 kutu teslimi, 2 onay ve 1 mavi hurda. `MFG-WO-2026-00007` `Closed`, `MAT-STE-2026-00002` tek Manufacture, miktar 2. Excel’de üç olay 47, ayrı iptal emrinde iki kırmızı şerit ve 0 Stock Entry. | [Tutanak, Excel ve ekran kaydı](https://github.com/ertunga2004/MES/blob/01290fb128bc929e80f6beeb64892d52d6ad9b59/docs/atolye-v2/b38-macos/b38-macos-prova.md) · [Görev kaydı](https://github.com/ertunga2004/MES/issues/43#issuecomment-7893496770) |
 | B4.5 · SİM | 30 Haziran arşiv kopyasından 48 Mega satırı içerik ve sıra korunarak SİM Excel’ine geçti. `completedQty` 0’dan 4’e çıktı. Son sürüm sentetik provasında 12/12 satır eşleşti, GERÇEK ve Demo dosyalarının listeleri ve özetleri aynı kaldı. | [B4.5 kabul kaydı](https://github.com/ertunga2004/MES/pull/39) |
+| B4.7 · AnyLogic SİM | T01 ve T07 ayrı koşularda doğrulandı. T01–T16 toplamında 11 geçti, 3 kaldı ve 2 senaryo uygulanamadı. T09–T11 depo kapasitesi kuralına takıldı. | [Koşu tutanağı](b47/b47-sim-kosusu.md) · [T01–T16 sonuçları](b47/b47-sim-testleri.md) |
+
+## 23 Aralık saha bulguları
+
+Hat koşusu `b41b734` üzerinden kaydedildi. `MFG-WO-2026-00005` emrinde kesimden ERPNext’e giden ana akış çalıştı. Fazla kesim, hurda kutu, eksik kapama ve aynı emirde tek `Manufacture` gözlendi. Düzeltme planı kesin kesim ve iyi kutu adetlerini ya da Stock Entry kimliğini vermiyor. [23 Aralık saha sonucu ve düzeltme planı](duzeltme-plani-23-aralik.md)
+
+Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemesi olarak açıldı. Z1 emir seçimi ile Z3 ikiz bant rengi birleşti. Z2 kiosk durdurma ayrı PR’da izleniyor. Düzeltmelerin ardından ayrı, kullanılmamış kutu ve paket emirleriyle hat tekrarı yapılacak, sonra çalışan sürüm dondurulacak. [İş bölümü ve sıra](https://github.com/ertunga2004/MES/issues/52) · [Z2 incelemesi](https://github.com/ertunga2004/MES/pull/55)
+
+## Y2 · Kiosk sayacı ve paketleme provası
+
+23 Aralık’ta Windows’ta `0aae0a2` sürümü, ayrı depo kopyasında `MES Web.cmd demo` ve `127.0.0.1:18883` yerel broker ile çalıştırıldı. Demo vardiyası ve açılış bakımı kioskta tamamlandı. Üç adetlik `Y2-DEMO-RED-003` emri başlatıldı, `fake_mega` ile kırmızı kutu olayları tek tek gönderildi. [Y2 ekran kanıtları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116)
+
+| Gönderim | Kiosk aktif emir sayacı | Kalan |
+| --- | --- | --- |
+| Başlangıç | 0/3 | 3 |
+| `item_id=9801` | 1/3 | 2 |
+| `item_id=9802` | 2/3 | 1 |
+| `item_id=9803` | 3/3, onay bekliyor | 0 |
+
+Kutu emri onaylanıp kapatıldı. Kioskta ayrı `WO-PKT-RED-001` emri başlatıldı. **Paketleme Başlat → Paketleme Bitir → GOOD → Onayla ve Kapat** sırası izlendi. Bitir’den sonra tamamlanan adet 0 kaldı ve kalite seçimi açıldı. `GOOD` ile adet 1/1 ve kalite sayacı 1 oldu. Kiosk “Eksik kutu doğrulaması” uyarısını gösterdi. Uyarı paketlemeyi engellemedi ve onaydan sonra emir `completed` durumuna geçti. [Kiosk ve paketleme ekranları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116)
+
+Y2, yerel FERP demo emri ve sahte Mega olaylarıyla kiosk davranışını doğruladı. Fiziksel hat ve ERPNext bu koşuya dahil değildi. Saha tekrarında gerçek ERPNext emrindeki sayaç ayrıca izlenecek. [Y2 kabul ölçütü](duzeltme-plani-23-aralik.md)
 
 ## Kör noktalar ve bilinen sınırlar
 
@@ -42,8 +64,11 @@ Nano’nun tamamlanmış çevrim için gönderdiği `UP|n`, ESP32 üzerinden MQT
 | K3, K16, K18 · Cihaz | B5.1’de eski protokol 4, iki buton ve Nano seri bağlantısı kaydedildi. B5.5 yeni sürümde seri iletişim ve çevrim gözlemlerini verir. Hız alt sınırında ayrı `STATE` aralık serisi ile mekanik güvenli açı aralığına ilişkin bir ölçüm bu tutanaklarda bulunmuyor. | [B5.1 okuma kaydı](giyotin-mevcut.md) · [B5.5 imzalı tutanak](giyotin-kabul.md) |
 | K1, K6, K7–K10 · ERP ve kalite | Operasyonsuz BOM ile Manufacture kabul edildi. B3.8’de ERP emri 2 iyi ve 1 hurda olarak işlendi. Tek aktif emir ve eksik kapama kuralları geçerli. P-hurda tampon göstergesini düzeltir. Operatör, hurda kutuyu fiziksel olarak ayırır çünkü paketleme, tamponu başlatma koşulu olarak kullanmaz. | [ERPNext K6 kaydı](erpnext-dogrulama.md) · [B3.8 Mac ve Windows](https://github.com/ertunga2004/MES/pull/46) · [Tasarım ve sınırlar](ray-plani-atolye-mes-v2.md#9-bilinen-sınırlar) |
 | K2 · İzlenebilirlik | Bantlama ilk adımda `box_id` oluşturur. Bekleyen teslimler konveyör ENQ sırasıyla eşleşir. İlk kutu fiziksel olarak hatta girmezse sonraki sonuç yanlış kimliğe bağlanabilir. Paketlemede `item_id` tutulmadığı için zincir konveyörde biter. | [Kutu kimliği zinciri](id-zinciri.md) · [Bantlama](../../mes_web/stations/bantlama.py) · [Eşleme](../../mes_web/stations/izleyici.py) |
-| K12–K14 · Kayıt ve SİM | `99_Raw_Logs` geçmiş Mega `logs` satırlarını sağlar. Oynatma ayrı SİM köküne gider. Excel’deki gösterim metni ağ yönlendirmesinin kaynağı değildir. AnyLogic canlı koşusu ayrı B4.7 kabulüdür ve lisanslı bilgisayardaki sonuç bekleniyor. | [Oynatıcı](../../tools/sim_oynat.py) · [Bilinen sınırlar](ray-plani-atolye-mes-v2.md#9-bilinen-sınırlar) · [B4.7 eşgüdümü](https://github.com/ertunga2004/MES/issues/43) |
+| K12–K14 · Kayıt ve SİM | `99_Raw_Logs` geçmiş Mega `logs` satırlarını sağlar. Oynatma ayrı SİM köküne gider. Excel’deki gösterim metni ağ yönlendirmesinin kaynağı değildir. AnyLogic B4.7 sonuçları lisanslı bilgisayarda kaydedildi. | [Oynatıcı](../../tools/sim_oynat.py) · [Bilinen sınırlar](ray-plani-atolye-mes-v2.md#9-bilinen-sınırlar) · [AnyLogic koşusu](b47/b47-sim-kosusu.md) · [Senaryo sonuçları](b47/b47-sim-testleri.md) |
 | Kayıt ve hata sonrası durum | Durum yazıldıktan sonra süreç Excel satırından önce kesilirse Excel satırı kaybolabilir. Outbox yazılamadığında MES emri kapalı kalır ve hata ERPNext durum ucunda görülür. Tablet olayları operatör kimliği taşımaz. | [Kayıt kapısı](../../mes_web/stations/kayit.py) · [Outbox hata testi](../../tests/test_erpnext_reporter.py) · [Bilinen sınırlar](ray-plani-atolye-mes-v2.md#9-bilinen-sınırlar) |
+| Paket emrinin oluşturulması | Paket emri MES açıkken `tools/paket_emri_yukle.py` ile elle yüklenir. Otomatik açma, iptal ve yeniden başlatma davranışı tasarlandıktan sonra ele alınacak. | [B3.5 kararı ve saha hazırlığı](duzeltme-plani-23-aralik.md) |
+| Paketleme ekranı | Paketleme şu an kiosk panelinde. Ayrı ekran teslim sonrasında ele alınacak. | [Düzeltme planı](duzeltme-plani-23-aralik.md) |
+| OEE ve renk performansı | OEE’nin üretim sayımı paketleme kalite kararıyla ilerler. Saha kaydında paketleme yapıldığında hesaplandı. Renk kırılımına paketleme kalite kararının yazılması `9da1de1` ile düzeltildi. | [Saha kararı](duzeltme-plani-23-aralik.md) · [Renk kırılımı düzeltmesi](https://github.com/ertunga2004/MES/commit/9da1de1ba33c816462cb5e51158191f44e37ab27) |
 
 ## Konveyör regresyonu · B1.7 ve B6.2
 
@@ -54,6 +79,12 @@ Nano’nun tamamlanmış çevrim için gönderdiği `UP|n`, ESP32 üzerinden MQT
 | B1.7 · H1 / B6.2 · H2 | B1.7 tek Ek A koşusu. B6.2 H2 yalnız H1’den sonra yeni kartlar birleştiğinde tekrarlanır. | Geçti/kaldı tutanağı, ekran kanıtı ve imza bekleniyor. [Eşgüdüm](https://github.com/ertunga2004/MES/issues/43) |
 | B6.2 · H4 | Normal akışta giyotin ve tabletler açıkken ve kapalıyken karşılaştırılır. §8/7 akışında Ertunga’nın kararıyla giyotin kapalı koşulur. | Ek A 10/10 ve Ertunga imzası bekleniyor. [B6.2 ve B6.3 planı](ray-plani-atolye-mes-v2.md#durak-6-kabul) |
 
+## Operatör için hatırlatmalar
+
+- MES açılınca kioskta **Vardiya Başlat** ile başlayın ve açılış bakım listesini tamamlayın. [23 Aralık iş emri, adım 2.2](test-is-emri-23-aralik.md)
+- Giyotin “bağlı değil” gösterirse düzeltme planı, sahadayken Ertunga gözetiminde ESP32’nin **EN** düğmesine bir kez basıp bağlantının dönmesini kontrol etmeyi belirtir. [23 Aralık kullanım notları](duzeltme-plani-23-aralik.md)
+- ERP kipinde panelde **İş emirlerini yeniden yükle** düğmesine basmayın. Paket emrini ayrı yükleyip kioskta başlatın. Ardından **Paketleme Başlat → Paketleme Bitir → kalite kararı → Onayla ve Kapat** sırasını izleyin. [ERPNext kılavuzu](../../erpnext/README.md) · [23 Aralık iş emri](test-is-emri-23-aralik.md)
+
 ## Demo akışı · B6.3
 
 Windows’ta `MES Web.cmd`, macOS’te `MES Web.command` kullanılır. B3.8’de iki makinede `demo erp` çalıştırıldı. Mac B3.5 kaydında Atölye ERPNext bağlantısı kesilince kuyruk korundu. `izle` gerçek kayıt yolunu kullanır ve kiosk “Arıza Bildir” hattı durdurabilir. Demo bilgisayarındaki `fiziksel erp` provası B6.1’in ayrı kabulüdür. [Windows başlatıcısı](../../Baslaticilar/MES%20Web.cmd) · [Mac başlatıcısı](../../Baslaticilar/MES%20Web.command) · [Mac bağlantı kaydı](ortam-zehra.md#b35--mac-demo-erp-provası) · [İzle sınırı](../BILINEN-SORUNLAR.md#s22-izle-kipinde-ariza-bildir-hatta-stop-gonderir-bilerek-korunur)
@@ -61,15 +92,15 @@ Windows’ta `MES Web.cmd`, macOS’te `MES Web.command` kullanılır. B3.8’de
 1. Ertunga’nın bilgisayarındaki B6.1 prova sonucunu, B6.2 H4 kabulünü ve B4.5 oynatma kaydını hazırla. Hat koşusunda ortak dal commit’i ve kural 16 yedeği kayda girer. Super MES ERPNext’ini yalnız Ertunga durdurur ve yeniden başlatır. Atölye ERPNext 8081’de ping verir, MES 8080’de açılır. [B6.1 ve B6.3 planı](ray-plani-atolye-mes-v2.md#durak-6-kabul)
 2. Normal akışta `fiziksel erp` ile ERPNext kutu emrinden kesim, bantlama, kalite kararı, kapanış ve ayrı paket emri gösterilir. Paket emri `tools/paket_emri_yukle.py` ile eklenir. ERP kipinde panelin yeniden yükleme düğmesi bekleyen kuyruğun üzerine yazabilir. ERPNext’e iyi adet için tek Manufacture gider. Eksik üretimde iş emri `Closed` olur. [B6.3 sırası](ray-plani-atolye-mes-v2.md#durak-6-kabul) · [ERPNext kılavuzu](../../erpnext/README.md)
 3. Geçmiş günün Excel kopyası SİM’de oynatılır. SİM, 8090, `sau/iot/sim/…` kökleri ve `logs/sim/` kullanır. `/ikiz` rozeti `GET /api/v2/kip` yanıtına dayanır. SİM’de ERPNext yoklaması ve kapanış bildirimi kapalıdır. Demo ERP provası ise 8080, yerel broker ve `logs/demo/` kullanır. Mac B3.8’de görülen GERÇEK rozeti, ERPNext’e bağlı Demo sürecinin kip değeriydi. [macOS başlatıcısı](../../Baslaticilar/MES%20Web.command) · [Windows kip ayarları](../../Baslaticilar/ps1/Start-MesKip.ps1) · [Kip ucu](../../mes_web/stations/routes_ikiz.py) · [Yoklama](../../mes_web/runtime.py) · [ERP kapısı](../../mes_web/erpnext/kapi.py) · [Mac provası](https://github.com/ertunga2004/MES/pull/46)
-4. Demo sonunda video, Excel ve ERPNext kayıtları eşleştirilir. SİM koşusunun ERPNext’e kayıt eklemediği karşılaştırılır. Atölye süreçleri kapanır ve Ertunga Super MES ERPNext’ini geri açıp çalıştığını doğrular. Demo günü kod değişikliği yapılmaz. §8/7 yolunda yalnız Ertunga kararıyla önce masa gösterimi, ardından ayrı fiziksel konveyör koşusu kullanılır. [Normal ve alternatif sıra](ray-plani-atolye-mes-v2.md#durak-6-kabul)
+4. B6.3, Ertunga’ya canlı gösterimle değerlendirilir. Demo sonunda sahada gözlenen sonuçlar, Excel ve ERPNext kayıtları eşleştirilir. SİM koşusunun ERPNext’e kayıt eklemediği karşılaştırılır. Atölye süreçleri kapanır ve Ertunga Super MES ERPNext’ini geri açıp çalıştığını doğrular. Demo günü kod değişikliği yapılmaz. §8/7 yolunda yalnız Ertunga kararıyla önce masa gösterimi, ardından ayrı fiziksel konveyör koşusu kullanılır. [Normal ve alternatif sıra](ray-plani-atolye-mes-v2.md#durak-6-kabul)
 
 | B6.3 kayıt alanı | Sonuç | Beklenen kanıt |
 | --- | --- | --- |
-| Tarih, commit, seçilen akış ve Ek A | Bekleniyor | İmzalı saha tutanağı ve varsa §8/7 kararı |
-| Kesim, tablet sayacı, olay 40 ve fazla bant | Bekleniyor | Tablet görüntüsü ve aynı emrin Excel satırları |
-| Bantlama, onay, hurda, paketleme ve ERPNext | Bekleniyor | Kutu ve paket emri kimlikleri, ERPNext iş emri ve Stock Entry kimliği ile miktar |
-| Operasyon 47 ve SİM ayrımı | Bekleniyor | Excel’de operasyon adları ve adetler, iki kipin ekranı, ERPNext kayıt karşılaştırması |
-| Kapanış | Bekleniyor | Kesintisiz demo videosu, Super MES ERPNext geri açılış kanıtı ve Ertunga onayı |
+| Tarih, commit, seçilen akış ve Ek A | İlk saha koşusu 23 Aralık, `b41b734`. Hat tekrarı ve imzalı Ek A tutanağı bekleniyor. | [Düzeltme planı](duzeltme-plani-23-aralik.md) |
+| Kesim, tablet sayacı ve olay 40 | Fazla kesim gözlendi. Kesim adedi ve Excel satırları yayımlanan saha özetinde yer almıyor. | [Saha özeti](duzeltme-plani-23-aralik.md) |
+| Bantlama, kalite, paketleme ve ERPNext | `MFG-WO-2026-00005` için hurda, eksik kapama ve tek Manufacture gözlendi. Ayrı paket emri, Windows Demo’da 1/1 kapandı. | [Saha özeti](duzeltme-plani-23-aralik.md) · [Y2 ekran kanıtları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116) |
+| Operasyon 47 ve SİM ayrımı | B3.8 masa provasında üç olay 47 kaydedildi. 23 Aralık saha tekrarının Excel satırları ve ERPNext kayıt karşılaştırması bekleniyor. | [B3.8 kanıtları](https://github.com/ertunga2004/MES/pull/46) · [Hat iş emri, SİM](test-is-emri-23-aralik.md) |
+| Kapanış | Canlı gösterim kabul ölçütü. Super MES ERPNext’in geri açılışı ve Ertunga’nın saha onayı bekleniyor. | [23 Aralık kararı](duzeltme-plani-23-aralik.md) |
 
 ## Sözlü kabul hazırlığı
 

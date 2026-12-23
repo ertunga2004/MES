@@ -39,7 +39,7 @@ Nano’nun tamamlanmış çevrim için gönderdiği `UP|n`, ESP32 üzerinden MQT
 
 Hat koşusu `b41b734` üzerinden kaydedildi. `MFG-WO-2026-00005` emrinde kesimden ERPNext’e giden ana akış çalıştı. Fazla kesim, hurda kutu, eksik kapama ve aynı emirde tek `Manufacture` gözlendi. Düzeltme planı kesin kesim ve iyi kutu adetlerini ya da Stock Entry kimliğini vermiyor. [23 Aralık saha sonucu ve düzeltme planı](duzeltme-plani-23-aralik.md)
 
-Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemesi olarak açıldı. Z1 emir seçimi ile Z3 ikiz bant rengi birleşti. Z2 kiosk durdurma ayrı PR’da izleniyor. Düzeltmelerin ardından ayrı, kullanılmamış kutu ve paket emirleriyle hat tekrarı yapılacak, sonra çalışan sürüm dondurulacak. [İş bölümü ve sıra](https://github.com/ertunga2004/MES/issues/52) · [Z2 incelemesi](https://github.com/ertunga2004/MES/pull/55)
+Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemesi olarak açıldı. Z1 emir seçimi, Z2 kiosk durdurma ve Z3 ikiz bant rengi birleşti. Tüm PR’lar birleşince ayrı, kullanılmamış kutu ve paket emirleriyle hat tekrarı yapılacak, sonra çalışan sürüm dondurulacak. Ertunga, hat tekrarında durdurma düğmesinin birkaç kez denenmesini ve konveyör durduğu hâlde “teyit edilemedi” görülürse bunun kaydedilmesini istedi. [Ertunga’nın son saha notu](https://github.com/ertunga2004/MES/issues/52#issuecomment-8000744886) · [Z2 PR’ı](https://github.com/ertunga2004/MES/pull/55)
 
 ## Y2 · Kiosk sayacı ve paketleme provası
 
@@ -53,6 +53,8 @@ Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemes
 | `item_id=9803` | 3/3, onay bekliyor | 0 |
 
 Kutu emri onaylanıp kapatıldı. Kioskta ayrı `WO-PKT-RED-001` emri başlatıldı. **Paketleme Başlat → Paketleme Bitir → GOOD → Onayla ve Kapat** sırası izlendi. Bitir’den sonra tamamlanan adet 0 kaldı ve kalite seçimi açıldı. `GOOD` ile adet 1/1 ve kalite sayacı 1 oldu. Kiosk “Eksik kutu doğrulaması” uyarısını gösterdi. Uyarı paketlemeyi engellemedi ve onaydan sonra emir `completed` durumuna geçti. [Kiosk ve paketleme ekranları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116)
+
+Z2 birleştikten sonra `1305219` üzerinde aynı Windows Demo akışı tekrar geçti. Kiosk yine 1/3, 2/3 ve 3/3 gösterdi. Paket emri yine 1/1 kapandı.
 
 Y2, yerel FERP demo emri ve sahte Mega olaylarıyla kiosk davranışını doğruladı. Fiziksel hat ve ERPNext bu koşuya dahil değildi. Saha tekrarında gerçek ERPNext emrindeki sayaç ayrıca izlenecek. [Y2 kabul ölçütü](duzeltme-plani-23-aralik.md)
 

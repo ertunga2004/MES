@@ -37,21 +37,22 @@ yanıtı veren başka bir servis varsa `ERPNext kapalı` uyarısı görünmeyebi
 
 | Kip | macOS | Windows |
 | --- | --- | --- |
-| `demo` | Geçici depo kopyasında çalışma denemesi | Başlatıcı metni, çalışma denemesi bekliyor |
-| `demo erp` | Yerel 8081 yanıtıyla ve deneme amaçlı zaman aşımıyla açılış | Başlatıcı metni, çalışma denemesi bekliyor |
-| `izle` | Başlatıcının hazırladığı ortam değişkenleri | Başlatıcı metni, çalışma denemesi bekliyor |
-| `fiziksel` | Başlatıcının hazırladığı ortam değişkenleri | Başlatıcı metni, çalışma denemesi bekliyor |
-| `fiziksel erp` | Başlatıcının hazırladığı ortam değişkenleri | Başlatıcı metni, Ertunga'nın bilgisayarında prova bekliyor |
-| `sim` | Geçici depo kopyasında çalışma denemesi | Başlatıcı metni, çalışma denemesi bekliyor |
+| `demo` | Geçici depo kopyasında çalışma denemesi | 8080'de HTTP 200, yerel broker ayarı ve `logs/demo/` doğrulandı |
+| `demo erp` | Yerel 8081 yanıtıyla ve deneme amaçlı zaman aşımıyla açılış | ERPNext açıkken 8081'de `pong`, uyarısız açılış ve `connected`. Kapalıyken `ERPNext kapalı` uyarısı ve `offline`. İki koşuda da 8080'de HTTP 200 |
+| `izle` | Başlatıcının hazırladığı ortam değişkenleri | 8080'de HTTP 200, `read_only`, konveyör yayını ve elle komut kapalı. Dış MQTT bağlantısı yalıtıldı |
+| `fiziksel` | Başlatıcının hazırladığı ortam değişkenleri | Operatörün Windows açılış ve ayar kanıtı bekleniyor |
+| `fiziksel erp` | Başlatıcının hazırladığı ortam değişkenleri | Ertunga'nın bilgisayarında birleşme sonrası prova bekleniyor |
+| `sim` | Geçici depo kopyasında çalışma denemesi | 8090'da HTTP 200, `veri_ayrik=true`, `logs/sim/` ve SİM MQTT kökleri doğrulandı. `sim erp` çıkış kodu 1 ile reddedildi |
 
 macOS ortam denemesinde Python çağrısı ortam değişkenlerini kaydeden bir deneme
 betiğine yönlendirildi. `demo erp` ve `fiziksel erp` için başarılı ve başarısız ping
 yanıtları bu şekilde denendi. Ayrıca `demo erp` yerel 8081 yanıt verdiğinde
 uyarısız, ping için deneme amaçlı zaman aşımı üretildiğinde uyarıyla açıldı.
 Her iki koşuda `/health` HTTP 200 döndü. `sim` kipinde `veri_ayrik=true` doğrulandı.
-Windows'ta ERPNext kapalıyken `demo erp` uyarı verdi ve MES `/health` için HTTP 200
-döndürdü. Bu sonuç incelemede bildirildi. Zeynep'in kendi Windows çalışma
-kanıtlarını PR'a eklemesi ve tablonun Windows sütununu güncellemesi bekleniyor.
+Windows koşuları PR'ın `d31e059` sürümünün ayrı bir depo kopyasında yapıldı.
+`izle` ve `sim` koşularında dış MQTT erişimi engellendi. Uygulamanın
+`/health` ve kip yanıtları ile başlattığı sürecin ayarları incelendi.
+[Windows ekran kanıtları · PR #50](https://github.com/ertunga2004/MES/pull/50#issuecomment-7982195482).
 `check_launchers.py` başlatıcı bağlantılarını denetler.
 
 ## Ertunga'nın bilgisayarındaki prova

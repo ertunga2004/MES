@@ -23,7 +23,7 @@ Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`.
 
 ## Yetişirse (Z1 birleştikten sonra, 24 Aralık 12:00'ye kadar)
 
-- **Z2 · Kiosk'ta konveyör durdurma tuşu (madde 3), Zehra.** `kiosk.*` izni Ertunga onayına bağlı; onaysız başlama. Mevcut komut ucu; 409/503 hatası ekranda görünür; duruş cihaz durumundan teyit edilir; "acil durdurma değildir" yazar.
+- **Z2 · Kiosk'ta konveyör durdurma tuşu (madde 3), Zehra.** `kiosk.*` izni verildi (23 Aralık). Mevcut komut ucu; 409/503 hatası ekranda görünür; duruş cihaz durumundan teyit edilir; "acil durdurma değildir" yazar.
 - **Z3 · İkizde bant rengi (madde 2), Zehra.** Renk şu an sabit mavi. Yalnız `digital-twin.js` ve `ikiz-olaylar.js`.
 
 ## Sonraya (teslimden sonra, B6.4'e bilinen sınır olarak yazılır)
@@ -33,7 +33,7 @@ Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`.
 | 8 · Paket emrinin kendiliğinden açılması | Hata değil, B3.5 kararı: paket emri elle yüklenir. Otomatik açma iptal ve yeniden başlatma durumları tasarlanınca yapılır. |
 | 6 · Ayrı paketleme ekranı | Planda zaten teslim sonrası. |
 | 5 · OEE 0 | Tasarım böyle: OEE yalnız paketleme kalite kararını sayar; paketleme yapılınca hesaplandı. |
-| 7 · Renk performansı 0 | Gerçek eksik, kilitli `oee_state.py` içinde (Atölye). |
+| 7 · Renk performansı 0 | **Düzeltildi** (`9da1de1`, Atölye): renk paketleme kalite kararından sayılır. |
 
 ## Takvim
 
@@ -47,5 +47,5 @@ Teslim 25 Aralık. Kaynak: 23 Aralık hat testi bulguları (8 madde), `b41b734`.
 
 ## Atölye / Ertunga
 
-- Hat öncesi: yedek alıp kuyruktaki üç `TEST-FERP-*` emrini çıkarmak (gerçek veri, onaylı); prova ve gösterim için ayrı emirler hazırlamak.
-- **Açık kararlar:** kesintisiz video yerine canlı gösterim (teyide kadar B6.3 ölçütü değişmez); Z2 için `kiosk.*` izni; madde 7'nin teslimden önce düzeltilmesi.
+- Yapıldı: gerçek kuyruktan ERPNext dışı bütün emirler çıkarıldı. Prova ve gösterim için paket emirleri `tools/paket_emri_yukle.py` ile yeniden yüklenir (MES açıkken).
+- **Kararlar (Ertunga, 23 Aralık):** kesintisiz video yerine canlı gösterim; Z2 için `kiosk.*` izni; madde 7 teslimden önce düzeltildi.

@@ -77,7 +77,7 @@ MES'i açan pencere kapatılmaz; kapanırsa MES kapanır.
 
 ## 4. Uçtan uca demo (~45 dk, B6.3)
 
-**Video:** 4.1'den 4.14'e tek çekim; telefon hattı ve ekranı görsün. Kaydı E başlatır.
+**Gösterim:** hocaya canlı yapılır (Ertunga kararı, 23 Aralık); kesintisiz video şart değil.
 Ekranda **İş emirlerini yeniden yükle** düğmesine **basılmaz**.
 
 | Adım | Kim | Yap | Beklenen |
@@ -96,7 +96,7 @@ Ekranda **İş emirlerini yeniden yükle** düğmesine **basılmaz**.
 | 4.12 | Z | Kiosk'ta iş listesinden `WO-PKT-RED-001` → **Bu Isi Baslat** → **Paketleme Baslat** → kutuyu paketle → **Paketleme Bitir** → **GOOD** → **Onayla ve Kapat**. | Paket emri 1/1 kapanır; ERPNext'e yeni kayıt gitmez. |
 | 4.13 | Z | `http://127.0.0.1:8080/api/v2/izleme/<K001 kimliği>` (B2.4). | Emir → bantlama → `item_id` → onay zinciri. |
 | 4.14 | H | Aynı adresle mavi kutunun kimliğini aç. | Sonuç **hurda**. |
-| 4.15 | E | Videoyu durdur. | Kesintisiz video. |
+| 4.15 | E | Gösterimi bitir. | Akış baştan sona canlı görüldü. |
 
 ## 5. SİM aynı anda (~15 dk)
 

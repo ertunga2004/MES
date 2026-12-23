@@ -4,6 +4,7 @@ const state = {
   snapshot: null,
   socket: null,
   busy: false,
+  conveyorStopPending: false,
   drafts: {
     faultReasonText: "",
     qualityReasonByItem: {},
@@ -15,6 +16,8 @@ const els = {
   operatorSelect: document.getElementById("operatorSelect"),
   connectionState: document.getElementById("connectionState"),
   lineStateText: document.getElementById("lineStateText"),
+  conveyorStopButton: document.getElementById("conveyorStopButton"),
+  conveyorStopStatus: document.getElementById("conveyorStopStatus"),
   deviceMetaText: document.getElementById("deviceMetaText"),
   metricOee: document.getElementById("metricOee"),
   metricAvailability: document.getElementById("metricAvailability"),
@@ -883,6 +886,53 @@ async function handlePackageQuality(quality) {
   });
 }
 
+async function handleConveyorStop() {
+  if (state.conveyorStopPending || !state.moduleId) return;
+  state.conveyorStopPending = true;
+  els.conveyorStopButton.disabled = true;
+  const status = els.conveyorStopStatus;
+  const base = `/api/modules/${encodeURIComponent(state.moduleId)}`;
+  const readDashboard = () => fetchJson(`${base}/dashboard`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(2500),
+  });
+
+  try {
+    status.textContent = "Durdurma isteği gönderiliyor…";
+    const before = await readDashboard();
+    await fetchJson(`${base}/commands`, {
+      method: "POST",
+      body: JSON.stringify({kind: "preset", value: "stop"}),
+      signal: AbortSignal.timeout(4000),
+    });
+
+    status.textContent = "Cihazdan duruş teyidi bekleniyor…";
+    const deadline = performance.now() + 10000;
+    while (performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const snapshot = await readDashboard().catch(() => null);
+      if (snapshot?.connection?.mqtt?.connected === true &&
+          snapshot.connection.mega_heartbeat?.state === "online" &&
+          snapshot.system_status?.conveyor_state === "stop" &&
+          Date.parse(snapshot.timestamps?.last_status_at) > Date.parse(before.timestamps?.snapshot_at)) {
+        status.textContent = "Konveyör durdu. Cihaz duruşu teyit etti.";
+        return;
+      }
+    }
+    status.textContent = "Duruş cihazdan teyit edilemedi.";
+  } catch (error) {
+    const messages = {
+      409: "409 · Bu kipte komut yayını kapalı.",
+      503: "503 · MQTT bağlantısı komutu iletemedi.",
+    };
+    status.textContent = messages[error.status] ||
+      "Durdurma isteğinin sonucu alınamadı. Cihaz duruşu teyit edilmedi.";
+  } finally {
+    state.conveyorStopPending = false;
+    els.conveyorStopButton.disabled = false;
+  }
+}
+
 async function handleShiftStop() {
   await performAction(async () => {
     await fetchJson(`/api/modules/${state.moduleId}/kiosk/shift/stop`, {
@@ -1029,6 +1079,7 @@ async function init() {
     await registerDevice();
     await loadBootstrap();
     connectSocket();
+    els.conveyorStopButton.disabled = false;
   } catch (error) {
     setConnectionState("Hata");
     window.alert(String(error.message || error));
@@ -1042,6 +1093,7 @@ els.packageFinishButton.addEventListener("click", handlePackageFinish);
 els.packageGoodButton.addEventListener("click", () => handlePackageQuality("GOOD"));
 els.packageReworkButton.addEventListener("click", () => handlePackageQuality("REWORK"));
 els.packageScrapButton.addEventListener("click", () => handlePackageQuality("SCRAP"));
+els.conveyorStopButton.addEventListener("click", handleConveyorStop);
 els.secondaryShiftStopButton.addEventListener("click", handleShiftStop);
 els.helpButton.addEventListener("click", handleHelpRequest);
 els.faultReasonButton.addEventListener("click", handleFaultReasonEdit);

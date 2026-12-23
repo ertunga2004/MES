@@ -17,15 +17,19 @@ async function readMode() {
   }
 }
 
-function showPackage(workOrders) {
-  const order = workOrders?.active_order;
+function isPackageOrder(order) {
   // The dashboard projection omits materials on this branch.
-  const isPackage = order && (
+  return Boolean(order && (
     order.materials?.length > 0 ||
     [order.product_code, order.stock_code].some(code => /^PKT-/i.test(code || "")) ||
     /paket/i.test(order.erp_type || "") ||
     /^packaging$/i.test(order.operation_code || "")
-  );
+  ));
+}
+
+function showPackage(workOrders) {
+  const order = workOrders?.active_order;
+  const isPackage = isPackageOrder(order);
   packagePanel.hidden = !isPackage;
   if (!isPackage) return;
 
@@ -58,8 +62,10 @@ function connectDashboard(acceptDashboardSnapshot, signal) {
 
       const snapshot = message.data;
       const counts = snapshot.counts ?? {};
+      const order = snapshot.work_orders?.active_order;
       acceptDashboardSnapshot({
         ...snapshot,
+        cuttingTapeColor: isPackageOrder(order) ? undefined : order?.product_color,
         connection: { ...snapshot.connection, mega_status: snapshot.connection?.mega_heartbeat },
         counts: { ...counts, total: (counts.red ?? 0) + (counts.yellow ?? 0) + (counts.blue ?? 0) },
       });

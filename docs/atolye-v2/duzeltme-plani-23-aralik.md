@@ -43,3 +43,13 @@
 
 - Yapıldı: gerçek kuyruktan ERPNext dışı bütün emirler çıkarıldı. Prova ve gösterim için paket emirleri `tools/paket_emri_yukle.py` ile yeniden yüklenir (MES açıkken).
 - **Kararlar (Ertunga, 23 Aralık):** kesintisiz video yerine canlı gösterim; Z2 için `kiosk.*` izni; madde 7 teslimden önce düzeltildi.
+
+## Durum (23 Aralık akşamı)
+| İş | PR | Durum |
+|---|---|---|
+| Z1 kesim tabletinde emir seçimi | #54 | Birleşti (`06ef4d9`); ekran görüntüsü bekleniyor |
+| Z2 kiosk durdurma tuşu | #55 | Revize: komut okumaya bağlı olmasın, yanlış duruş teyidi giderilsin |
+| Z3 ikizde bant rengi | #56 | Birleşti (`f096e04`); görsel kabul hat provasında |
+| Y1 teslim belgesi, Y2 kiosk provası | #47 | Taslak, bekleniyor |
+
+Birleşik dal: 470 test OK. Z1 ve Z3 gerçek hatta denenmedi.

@@ -7,6 +7,7 @@ const durumAdlari = {bekliyor: "Bekliyor", basladi: "Başladı", bitti: "Bitti"}
 const mesajlar = {
   VARDIYA_KAPALI: "Önce vardiyayı açın.",
   BASKA_IS_EMRI_AKTIF: "Başka bir iş emri etkin.",
+  PAKET_EMRI_ISTASYONDA_BASLATILAMAZ: "Paket emrini kiosk ekranından başlatın.",
   IS_EMRI_SECILMEDI: "Bir iş emri seçin.",
   WORK_ORDER_NOT_FOUND: "İş emri bulunamadı.",
   ZATEN_BASLADI: "İstasyon zaten başladı.",
@@ -35,6 +36,8 @@ const select = $("emir-sec");
 let sonVeri = null;
 let suAnGonderiliyor = false;
 let yenileme = 0;
+const secimAnahtari = "mes-kesim-emir-secimi";
+let secilenEmir = kesim ? sessionStorage.getItem(secimAnahtari) || "" : "";
 
 function metin(id, value) {
   const element = $(id);
@@ -56,20 +59,28 @@ function dugmeleriGuncelle() {
   const order = sonVeri?.progress.order;
   const row = order?.istasyonlar[stationId];
   $("basla").disabled = suAnGonderiliyor || !sonVeri?.vardiya_acik ||
-    (order ? row?.durum !== "bekliyor" : kesim && !select.value);
+    (order ? order.paket_emri || row?.durum !== "bekliyor" : kesim && !select.value);
   $("bitir").disabled = suAnGonderiliyor || !row?.bitir_acik;
 }
 
 function istasyonuGoster(data) {
   const order = data.progress.order;
   const row = order?.istasyonlar[stationId];
-  const queue = data.progress.sirada || [];
-  if (kesim && !order && queue.join("\n") !== Array.from(select.options, option => option.value).join("\n")) {
-    const selected = select.value;
-    select.replaceChildren(...queue.map(id => new Option(id, id)));
-    if (queue.includes(selected)) select.value = selected;
+  const queue = data.progress.kesim_sirasi || [];
+  if (kesim && !order) {
+    const options = [new Option("İş emri seçin", ""), ...queue.map(({order_id, renk, kutu}) =>
+      new Option(`${order_id} · ${renkAdlari[renk] || renk} · ${kutu} adet`, order_id))];
+    if (options.length !== select.options.length || options.some((option, index) =>
+      option.value !== select.options[index].value || option.text !== select.options[index].text)) {
+      select.replaceChildren(...options);
+    }
+    select.value = queue.some(item => item.order_id === secilenEmir) ? secilenEmir : "";
+    if (!select.value && secilenEmir) {
+      secilenEmir = "";
+      sessionStorage.removeItem(secimAnahtari);
+    }
   }
-  $("emir-alani").hidden = !kesim || Boolean(order) || !queue.length;
+  $("emir-alani").hidden = !kesim || Boolean(order);
   metin("baslik", kesim ? "Kesim tableti" : data.stations.find(s => s.id === stationId)?.name || stationId);
   metin("vardiya", data.vardiya_acik ? "Açık" : "Kapalı");
   metin("emir", order?.order_id || "Aktif iş emri yok");
@@ -132,7 +143,7 @@ function istekKimligi() {
 }
 
 async function gonder(eylem) {
-  if (suAnGonderiliyor || !sonVeri) return;
+  if (suAnGonderiliyor || !sonVeri || $(eylem).disabled) return;
   suAnGonderiliyor = true;
   dugmeleriGuncelle();
   bildir("hata", "");
@@ -172,7 +183,11 @@ async function gonder(eylem) {
 
 $("giyotin").hidden = !kesim;
 if (kesim) metin("olay-baslik", "Son giyotin olayları");
-select.addEventListener("change", dugmeleriGuncelle);
+select.addEventListener("change", () => {
+  secilenEmir = select.value;
+  sessionStorage.setItem(secimAnahtari, secilenEmir);
+  dugmeleriGuncelle();
+});
 $("basla").addEventListener("click", () => gonder("basla"));
 $("bitir").addEventListener("click", () => gonder("bitir"));
 

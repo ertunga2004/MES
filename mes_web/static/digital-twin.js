@@ -62,6 +62,7 @@ function showSample(sample) {
 
 export function acceptDashboardSnapshot(snapshot) {
   dashboard = snapshot;
+  if (source.value === "live") model?.setCuttingTapeColor(snapshot?.cuttingTapeColor);
   if (source.value === "live" && !panel.classList.contains("hidden")) updateLive();
 }
 
@@ -97,6 +98,13 @@ export function acceptAnyLogicFrame(packet) {
 }
 
 const modelColors = { kirmizi: "red", mavi: "blue", sari: "yellow", red: "red", blue: "blue", yellow: "yellow" };
+const tapeColors = {
+  red: [0.9, 0.22, 0.2],
+  blue: [0.12, 0.53, 0.9],
+  yellow: [0.99, 0.82, 0.21],
+  green: [0.16, 0.62, 0.32],
+  unknown: [0.54, 0.58, 0.62],
+};
 
 function mapModelPoint([x, y, z], { start, end }) {
   const scale = 9.6 / (end[0] - start[0]);
@@ -368,13 +376,19 @@ async function mountModel() {
   selector.disabled = false;
   playback.disabled = false;
   time.parentElement.hidden = false;
+  const tape = factory.scene.getMeshByName("Sarı bant şeridi");
+  const originalTapeMaterial = tape?.material;
+  const liveTapeMaterial = originalTapeMaterial?.clone("İş emri bant rengi");
+
   model = {
     demo() {
+      if (tape) tape.material = originalTapeMaterial;
       factory.setGiyotinLights("idle");
       selectScenario(selected());
       sceneStatus.textContent = cameraHint;
     },
     live() {
+      this.setCuttingTapeColor(dashboard?.cuttingTapeColor);
       setPlayback(false, "Hazır");
       controller.reset();
       controller.pauses = [];
@@ -382,6 +396,14 @@ async function mountModel() {
       livePosition = 0;
       factory.setGiyotinLights(giyotinState);
       sceneStatus.textContent = "Sahne, gözlenen cihaz olaylarıyla güncellenir.";
+    },
+    setCuttingTapeColor(color) {
+      if (!tape || !liveTapeMaterial) return;
+      const code = String(color ?? "").trim().toLowerCase();
+      const normalized = Object.hasOwn(modelColors, code) ? modelColors[code] : code;
+      const rgb = Object.hasOwn(tapeColors, normalized) ? tapeColors[normalized] : tapeColors.unknown;
+      liveTapeMaterial.albedoColor.set(...rgb);
+      tape.material = liveTapeMaterial;
     },
     setGiyotinLights: factory.setGiyotinLights,
     applyLive(events, at) {
@@ -395,6 +417,7 @@ async function mountModel() {
       livePosition = Math.max(livePosition, at);
     },
     anylogic() {
+      if (tape) tape.material = originalTapeMaterial;
       setPlayback(false, "Hazır");
       controller.reset();
       factory.setGiyotinLights(giyotinState);

@@ -899,23 +899,32 @@ async function handleConveyorStop() {
 
   try {
     status.textContent = "Durdurma isteği gönderiliyor…";
-    const before = await readDashboard();
-    await fetchJson(`${base}/commands`, {
+    const command = fetchJson(`${base}/commands`, {
       method: "POST",
       body: JSON.stringify({kind: "preset", value: "stop"}),
       signal: AbortSignal.timeout(4000),
     });
+    const [, before] = await Promise.all([command, readDashboard().catch(() => null)]);
+    const baseline = Date.parse(before?.timestamps?.snapshot_at);
+    if (!Number.isFinite(baseline)) {
+      status.textContent = "Duruş cihazdan teyit edilemedi.";
+      return;
+    }
 
     status.textContent = "Cihazdan duruş teyidi bekleniyor…";
     const deadline = performance.now() + 10000;
     while (performance.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 500));
       const snapshot = await readDashboard().catch(() => null);
+      const device = snapshot?.system_status;
+      const reportedAt = Date.parse(snapshot?.timestamps?.last_status_at);
       if (snapshot?.connection?.mqtt?.connected === true &&
           snapshot.connection.mega_heartbeat?.state === "online" &&
-          snapshot.system_status?.conveyor_state === "stop" &&
-          Date.parse(snapshot.timestamps?.last_status_at) > Date.parse(before.timestamps?.snapshot_at)) {
-        status.textContent = "Konveyör durdu. Cihaz duruşu teyit etti.";
+          reportedAt > baseline &&
+          device?.conveyor_state === "stop" && device.mode === "manual" &&
+          (device.system_state === "stopped" || device.stop_request === true)) {
+        const time = new Date(reportedAt).toLocaleTimeString("tr-TR");
+        status.textContent = `${time} · Cihaz duruşu teyit etti.`;
         return;
       }
     }

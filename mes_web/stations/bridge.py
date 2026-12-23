@@ -28,6 +28,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Callable
 
+from ..oee_state import _is_package_work_order
 from .kayit import Kayit, section
 from .table import STATIONS, Station, manual_stations, station_by_id
 
@@ -99,6 +100,8 @@ def basla(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str
     order = order_by_id(state, oid)
     if order is None:
         raise ValueError("WORK_ORDER_NOT_FOUND")
+    if _is_package_work_order(order):
+        raise ValueError("PAKET_EMRI_ISTASYONDA_BASLATILAMAZ")
     order_rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
     if order_rows.get("erp_iptal"):
         raise ValueError("ERP_IPTAL")
@@ -218,8 +221,21 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
     oid = order_id or active_order_id(state)
     order = order_by_id(state, oid) if oid else None
     sira = [str(x) for x in _work_orders(state).get("orderSequence") or []]
-    sirada = [x for x in sira if (order_by_id(state, x) or {}).get("status") == "queued"]
-    out: dict[str, Any] = {"order": None, "ara_stok": dict(raw.get("ara_stok") or {}), "sirada": sirada[:10]}
+    sirada = []
+    kesim_sirasi = []
+    for queued_id in sira:
+        queued = order_by_id(state, queued_id)
+        if queued is None or queued.get("status") != "queued":
+            continue
+        sirada.append(queued_id)
+        if len(kesim_sirasi) < 10 and not _is_package_work_order(queued):
+            kesim_sirasi.append({
+                "order_id": queued_id, "renk": renk(queued), "kutu": max(0, int(queued.get("quantity") or 0)),
+            })
+    out: dict[str, Any] = {
+        "order": None, "ara_stok": dict(raw.get("ara_stok") or {}),
+        "sirada": sirada[:10], "kesim_sirasi": kesim_sirasi,
+    }
     if order is None:
         return out
     iptal = bool(((raw.get("orders") or {}).get(oid) or {}).get("erp_iptal"))
@@ -234,7 +250,8 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
             "bitir_acik": row.get("durum") == BASLADI and (iptal or adet >= alt_sinir),
         }
     out["order"] = {"order_id": oid, "status": str(order.get("status") or ""), "renk": renk(order),
-                    "kutu": max(0, int(order.get("quantity") or 0)), "istasyonlar": rows}
+                    "kutu": max(0, int(order.get("quantity") or 0)), "istasyonlar": rows,
+                    "paket_emri": _is_package_work_order(order)}
     if iptal:
         out["order"].update(erp_iptal=True, uyari=ERP_IPTAL_UYARISI)
     return out

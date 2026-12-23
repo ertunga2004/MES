@@ -6,14 +6,14 @@ kip ayarlarını kullanır. HTTP sunucusu bu altı kipte `127.0.0.1` adresini di
 
 | Kip | HTTP portu | MQTT broker | Konveyör MQTT kökü | Kayıt dizini ve gerçek veri | Konveyör komut yayını | Giyotin yayın yetkisi | Kutu emri kaynağı | Elle komut kutusu | Paket emri kaynağı |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `demo` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı | Açık, yerel broker | FERP dosyası | Kapalı | Aynı FERP dosyası |
-| `demo erp` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı | Açık, yerel broker | Atölye ERPNext (8081) | Kapalı | FERP dosyası, `tools/paket_emri_yukle.py` ile |
+| `demo` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | FERP dosyası | Kapalı | Aynı FERP dosyası |
+| `demo erp` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | Atölye ERPNext (8081) | Kapalı | FERP dosyası, `tools/paket_emri_yukle.py` ile |
 | `izle` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Kapalı¹ | Kapalı | FERP dosyası | Kapalı | Aynı FERP dosyası |
 | `fiziksel` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | FERP dosyası | Açık | Aynı FERP dosyası |
 | `fiziksel erp` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | Atölye ERPNext (8081) | Açık | FERP dosyası, `tools/paket_emri_yukle.py` ile |
-| `sim` | 8090 | `broker.emqx.io:1883` | `sau/iot/sim/mega/konveyor` | `logs/sim/`, ayrık | Kapalı | Açık, yalnız SİM kökü | FERP dosyası | Kapalı | Aynı FERP dosyası |
+| `sim` | 8090 | `broker.emqx.io:1883` | `sau/iot/sim/mega/konveyor` | `logs/sim/`, ayrık | Kapalı¹ | Açık, yalnız SİM kökü | FERP dosyası | Kapalı | Aynı FERP dosyası |
 
-¹ **`izle` kipinde Arıza Bildir hattı durdurur.** [Bilinen sorunlar, S22](../BILINEN-SORUNLAR.md#s22-izle-kipinde-ariza-bildir-hatta-stop-gonderir-bilerek-korunur)
+¹ **Yayın kapalı olsa da kiosk "Arıza Bildir" o kipin konveyör köküne `stop` yollar.** `izle` kipinde bu gerçek hattı durdurur ([S22](../BILINEN-SORUNLAR.md#s22-izle-kipinde-ariza-bildir-hatta-stop-gonderir-bilerek-korunur)); `demo` yerel brokera, `sim` SİM köküne yollar.
 
 Giyotin yayın kökü `sim` için `sau/iot/sim/giyotin`, diğer kipler için
 `sau/iot/giyotin` olur. Yayın yetkisi açıkken giyotinin çalışma iznini MES'in

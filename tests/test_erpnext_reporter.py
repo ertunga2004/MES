@@ -259,6 +259,23 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(durum["reddedilenler"], [{"emir": "A", "is": "kesim", "sebep": "erpnext_iptal"}])
         self.assertEqual(self.erp.writes, [])
 
+    def test_order_cancelled_after_manufacture_draft_is_never_submitted(self) -> None:
+        self._bitir()
+        self.erp.lose = {STOCK}
+        self._poll()  # taslak açıldı, yanıt kayboldu
+        self.erp.orders["A"].update(docstatus=2, status="Cancelled")
+        self.assertEqual(self._poll()["reddedilenler"], [{"emir": "A", "is": "mamul_girisi", "sebep": "erpnext_iptal"}])
+        self.assertEqual([s["docstatus"] for s in self.erp.stock], [0])
+
+    def test_corrupt_job_file_is_rebuilt_from_state_without_a_second_write(self) -> None:
+        self._bitir()
+        self._poll()
+        yazilan = list(self.erp.writes)
+        for path in self.directory.glob("*.json"):
+            path.write_text('{"status":', encoding="utf-8")
+        self.assertEqual(self._poll()["emirler"]["A"]["gonderilen"], 5)
+        self.assertEqual(self.erp.writes, yazilan)
+
     def test_rejected_job_blocks_only_its_own_order_and_can_be_retried(self) -> None:
         self._setup("A", "B")
         self._bitir("A")

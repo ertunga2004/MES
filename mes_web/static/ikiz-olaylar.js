@@ -14,6 +14,16 @@ async function readMode() {
   }
 }
 
+// Giyotin, konveyorden farkli bir emirde calisabilir; bant rengi kesim istasyonunun emrinden gelir.
+let cuttingTapeColor;
+
+async function readCuttingColor(signal) {
+  const reply = await fetch("/api/v2/istasyonlar", { cache: "no-store", signal });
+  if (!reply.ok) throw new Error("Station state unavailable");
+  const { progress } = await reply.json();
+  cuttingTapeColor = progress.emirler.find(row => row.order_id === progress.aktif.kesim)?.renk || undefined;
+}
+
 function connectDashboard(acceptDashboardSnapshot, signal) {
   const url = new URL("/ws/modules/konveyor_main", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -35,10 +45,9 @@ function connectDashboard(acceptDashboardSnapshot, signal) {
 
       const snapshot = message.data;
       const counts = snapshot.counts ?? {};
-      const order = snapshot.work_orders?.active_order;
       acceptDashboardSnapshot({
         ...snapshot,
-        cuttingTapeColor: order?.product_color,
+        cuttingTapeColor,
         connection: { ...snapshot.connection, mega_status: snapshot.connection?.mega_heartbeat },
         counts: { ...counts, total: (counts.red ?? 0) + (counts.yellow ?? 0) + (counts.blue ?? 0) },
       });
@@ -73,6 +82,7 @@ function pollStationEvents(acceptGiyotinCycle, signal) {
   async function poll() {
     const started = performance.now();
     try {
+      await readCuttingColor(AbortSignal.any([signal, AbortSignal.timeout(4000)]));
       const reply = await fetch(`/api/v2/olaylar?after=${seq}`, {
         cache: "no-store",
         signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),

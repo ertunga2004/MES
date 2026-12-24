@@ -71,6 +71,21 @@ class ErpNextSourceTests(unittest.TestCase):
             imported.assert_not_called()
         self.assertEqual(self.manager.read_state()["workOrders"], orders)
 
+    def test_order_from_older_version_is_checked_again_before_it_can_start(self) -> None:
+        self.manager.import_work_orders([
+            {**BOX, "orderId": name, "erpnext": {"name": name, "creation": "2026-12-14 14:10:00.000000"}}
+            for name in ("ERP-IYI", "ERP-ROTASIZ")
+        ])
+        self.documents.update({name: {**erp_order(name), "docstatus": 1, "status": "Not Started"}
+                               for name in ("ERP-IYI", "ERP-ROTASIZ")})
+        self.documents["ERP-ROTASIZ"]["operations"] = []
+        self.erp.list_open_work_orders.return_value = [{"name": "ERP-IYI"}, {"name": "ERP-ROTASIZ"}]
+        hooks.poll(self.manager, self.config)
+        orders = self.manager.read_state()["workOrders"]
+        self.assertEqual(orders["orderSequence"], ["ERP-IYI"])
+        self.assertEqual(orders["ordersById"]["ERP-IYI"]["erpnext"]["planlanan_baslangic"], "2026-12-15 08:00:00")
+        self.assertEqual(source.for_manager(self.manager).status()["durum"], "degraded")
+
     def test_empty_or_offline_keeps_queue_and_exposes_cached_connection_status(self) -> None:
         self.manager.import_work_orders([{**BOX, "orderId": "FILE"}, {**BOX, "orderId": "FILE-2"}])
         before = self.manager.read_state()

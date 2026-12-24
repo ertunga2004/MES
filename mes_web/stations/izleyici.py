@@ -200,6 +200,9 @@ def kalite_ozeti(state: dict) -> dict:
     return ozet
 
 
+GELMEYEN = ("bekliyor", "bantta", "rework_bekleniyor")
+
+
 class _KararHazir(ValueError):
     """Kutuya bu arada karar verilmis; otomatik yazim atlanir."""
 
@@ -286,15 +289,13 @@ class Kalite:
                                    "order_id": oid, "box_id": bid}, uygula)
 
     def kayip(self, oid: str, request_id: str) -> dict[str, Any]:
-        """Karar bekleyen butun kutulari kayip hurda sayar. Ayni istek tekrarlanirsa yeni kayit acilmaz."""
+        """Henuz gelmeyen kutulari kayip hurda sayar; operator karari bekleyen kutuya dokunmaz."""
         manager = self._ortam.get_manager()
         if bridge.aktif(manager.read_state(), "konveyor") != oid:
             raise ValueError("ACTIVE_ORDER_MISMATCH")
         self.tur()
         kayip = []
-        for bid, box in bridge.emrin_kutulari(manager.read_state(), oid).items():
-            if box.get("durum") != "teslim" or box.get("karar"):
-                continue
+        for bid in [k["box_id"] for k in kalite_ozeti(manager.read_state())["kutular"] if k["durum"] in GELMEYEN]:
             try:
                 self._yaz(oid, bid, "hurda", f"{request_id}-{bid}", neden="kayip")
                 kayip.append(bid)

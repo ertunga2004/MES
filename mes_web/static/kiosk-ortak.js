@@ -125,7 +125,7 @@ export function istasyonKiosku(s) {
   }
 
   function goster() {
-    const {ortak, ozel} = veri || {};
+    const {ortak, ozel, red} = veri || {};
     const emir = ortak?.progress.order;
     if (s.icerik) s.icerik.hidden = !emir;
     dugme.classList.toggle("bekliyor", gonderiliyor);
@@ -134,7 +134,8 @@ export function istasyonKiosku(s) {
       dugme.disabled = true;
       return;
     }
-    bildir(uyari, emir?.uyari);
+    bildir(uyari, emir?.uyari || (red.length
+      ? "ERPNext " + [...new Set(red.map(r => r.emir))].join(", ") + " bildirimini reddetti. Panelde İş Emirleri sekmesine bakın." : ""));
     const oturum = ortak.progress.oturum[s.istasyon];
     if (!oturum.basladi) {
       isaretli.clear();
@@ -180,10 +181,11 @@ export function istasyonKiosku(s) {
   async function yenile() {
     const kimlik = ++tur;
     try {
-      const [ortak, ozel] = await Promise.all([
-        oku("/api/v2/istasyonlar?istasyon=" + s.istasyon), s.yukle ? s.yukle() : null]);
+      const [ortak, ozel, erp] = await Promise.all([
+        oku("/api/v2/istasyonlar?istasyon=" + s.istasyon), s.yukle ? s.yukle() : null,
+        oku("/api/v2/erpnext").catch(() => null)]);
       if (kimlik !== tur) return;
-      veri = {ortak, ozel};
+      veri = {ortak, ozel, red: erp?.reddedilenler || []};
       if (baglantiKoptu) bildir(hata, "");
       baglantiKoptu = false;
     } catch {

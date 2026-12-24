@@ -161,6 +161,14 @@ class KaliteTests(unittest.TestCase):
         ozet = bridge.emir_ozeti(self.manager.read_state(), "WO-1")
         self.assertEqual((ozet["siradaki"], ozet["istasyonlar"]["paketleme"]["durum"]), ("", "bitti"))
 
+    def test_lost_action_leaves_boxes_waiting_for_a_decision(self) -> None:
+        self._mega("KIRMIZI", "MAVI")
+        self._durumlar()
+        yanit = self.client.post("/api/v2/kalite/kayip", json={"request_id": "kayip", "order_id": "WO-1"}).json()
+        self.assertEqual(yanit["kayip"], ["WO-1-K003"])
+        self._karar("WO-1-K002", "saglam")
+        self.assertEqual(self._bitir()["adet"], 2)
+
     def test_lost_boxes_become_scrap_once_and_late_item_stays_scrap(self) -> None:
         self._mega("KIRMIZI")
         self._mega("KIRMIZI", ilk=701, yalniz_enq=True)

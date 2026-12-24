@@ -77,8 +77,8 @@ const ekranlar = {
           : el("p", {metin: "Bütün paketler tamamlandı."}),
       ]);
     },
-    ana({ozel}) {
-      if (!ozel.paket) return {bitir: true};
+    ana({emir, ozel}) {
+      if (!ozel.paket || emir.erp_iptal) return {bitir: true};
       return {etiket: "Tamamla: " + ozel.paket.adimlar[ozel.siradaki_adim - 1],
         yol: "/api/v2/paketleme/adim", govde: {paket: ozel.paket.no, adim: ozel.siradaki_adim}};
     },

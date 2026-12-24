@@ -2183,6 +2183,33 @@ els.workOrderInventory.addEventListener("click", (event) => {
   if (state.snapshot) renderWorkOrders(state.snapshot);
 });
 
+async function refreshErpnextStatus() {
+  const text = document.getElementById("erpnext-status-text");
+  const retry = document.getElementById("erpnext-retry");
+  try {
+    const response = await fetch("/api/v2/erpnext", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const erp = await response.json();
+    document.getElementById("erpnext-status").hidden = !erp.son_yoklama;
+    const rejected = erp.reddedilenler || [];
+    text.textContent = [
+      `ERPNext: ${{ connected: "bagli", offline: "baglanti yok", degraded: "hata var" }[erp.durum] || erp.durum}`,
+      `bekleyen bildirim ${erp.bekleyen_is || 0}`,
+      ...rejected.map((row) => `REDDEDILDI ${row.emir} ${row.is}: ${row.sebep}`),
+    ].join(" | ");
+    retry.hidden = rejected.length === 0;
+  } catch (error) {
+    text.textContent = `ERPNext durumu okunamadi: ${error.message}`;
+  }
+}
+
+document.getElementById("erpnext-retry").addEventListener("click", async () => {
+  await fetch("/api/v2/erpnext/yeniden-dene", { method: "POST" }).catch(() => null);
+  refreshErpnextStatus();
+});
+refreshErpnextStatus();
+setInterval(refreshErpnextStatus, 10000);
+
 async function bootstrap() {
   setActiveTab(state.activeTab);
   setRuntime("bootstrapping");

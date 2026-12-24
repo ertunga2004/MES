@@ -43,6 +43,13 @@ def _listed_as_new(summary: dict, existing: dict) -> bool:
     return not isinstance(name, str) or name.strip() not in existing
 
 
+def _eski_bicimli(state: dict) -> set[str]:
+    """Operasyon denetiminden önceki sürümde alınmış, işe başlanmamış ERPNext emirleri."""
+    return {oid for oid, order in state["workOrders"]["ordersById"].items()
+            if order.get("status") == "queued" and (order.get("erpnext") or {}).get("name")
+            and "planlanan_baslangic" not in order["erpnext"] and not bridge.emir_satirlari(state, oid).get("akis")}
+
+
 def _is_closed(detail: dict) -> bool:
     return detail.get("docstatus") == 2 or detail.get("status") in _CLOSED
 
@@ -87,7 +94,7 @@ class ErpNextSource:
         reporter.sirala(self._outbox, manager.read_state())  # iptaller işlendikten sonra
         degraded = reporter.flush(self._outbox, config.erpnext_url, token) or degraded
         self._status = {
-            "durum": "degraded" if degraded else "connected",
+            "durum": "degraded" if degraded or outbox.ozet(self._outbox)["reddedilenler"] else "connected",
             "son_yoklama": at,
             "son_basarili_yoklama": at if not degraded else self._status["son_basarili_yoklama"],
         }
@@ -97,7 +104,8 @@ class ErpNextSource:
         summaries = erp.list_open_work_orders()
         state = manager.read_state()
         existing = state["workOrders"]["ordersById"]
-        new_summaries = [row for row in summaries if _listed_as_new(row, existing)]
+        eski = _eski_bicimli(state)
+        new_summaries = [row for row in summaries if _listed_as_new(row, existing) or row["name"].strip() in eski]
         details = {}
 
         def read_order(name: str) -> dict:
@@ -118,7 +126,9 @@ class ErpNextSource:
             if detail.get("docstatus") == 1 and not _is_closed(detail):
                 incoming.append(row)
 
-        closed_ids = []
+        # Yeni denetimden geçmeyen eski emir kioskta seçilemesin; ERPNext'te düzelince yeniden gelir.
+        listed = {row["name"].strip() for row in new_summaries if isinstance(row.get("name"), str)}
+        closed_ids = sorted((eski & listed) - {row["orderId"] for row in incoming})
         cancellations = {}
         for oid, order in existing.items():
             name = order.get("erpnext", {}).get("name")

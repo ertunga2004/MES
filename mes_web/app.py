@@ -703,10 +703,19 @@ def _build_technician_snapshot(module_id: str, device_id: str, technician_name: 
     }
 
 
+class TazeStatik(StaticFiles):
+    """Kiosklar guncellemeden sonra eski ekran dosyasini kullanmasin: her istekte ETag sorulur."""
+
+    async def get_response(self, path: str, scope: Any) -> Any:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="MES Web", version="0.1.0")
     static_dir = Path(config.static_dir)
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.mount("/static", TazeStatik(directory=static_dir), name="static")
     app.include_router(build_station_router(lambda: oee_state_manager, lambda: runtime_service.excel_sink, utc_now_text, static_dir))
 
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:

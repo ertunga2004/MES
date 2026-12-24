@@ -722,7 +722,7 @@ function kutulariCiz(kalite) {
       return satir;
     })
     : el("li", {sinif: "istasyon-ikincil", metin: "İş emri başlayınca kutular burada görünür."}));
-  els.lostButton.hidden = !kalite.kutular.some(k => k.durum === "bekliyor" || k.durum === "bantta");
+  els.lostButton.hidden = !kalite.kutular.some(k => ["bekliyor", "bantta", "rework_bekleniyor"].includes(k.durum));
   els.lostButton.dataset.emir = kalite.order_id;
 }
 

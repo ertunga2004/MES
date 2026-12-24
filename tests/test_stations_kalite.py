@@ -5,309 +5,225 @@ import ortam_izolasyonu  # noqa: F401
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mes_web.erpnext import hooks, kapi
-from mes_web.oee_state import OeeRuntimeStateManager, default_runtime_state
-from mes_web.stations import routes_kutu
-from mes_web.stations.izleyici import Kalite
+from mes_web.stations import bridge, izleyici, routes_kutu
+from mes_web.stations.izleyici import Kalite, kalite_ozeti
 from mes_web.stations.kayit import section
 from mes_web.stations.ortam import RayOrtami
 from test_fake_cihazlar import fake_mega
-from test_stations import _Sink, _kayit
-from test_stations_link import stamp
+from test_stations import _Sink, _kayit, _manager
+from test_stations_link import konveyoru_baslat, stamp
 
 
 class KaliteTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
-        self.manager = OeeRuntimeStateManager(Path(directory.name) / "state.json")
-        self.manager.write_state(default_runtime_state())
-        self.manager.import_work_orders([
-            {"orderId": order_id, "productCode": "BOX-BLUE", "productColor": "blue", "quantity": 3}
-            for order_id in ("WO", "NEXT")
-        ])
-        self.manager.apply_control("shift_start")
-        self.manager.start_work_order("WO", operator_code="OP-1")
+        self.manager = _manager(directory.name, qty=3, orders=2)
         self.sink = _Sink()
         self.kayit = _kayit(self.manager, self.sink)
-        ortam = RayOrtami(lambda: self.manager, lambda: self.sink, lambda: stamp(0),
-                        Path(directory.name), self.kayit)
+        ortam = RayOrtami(lambda: self.manager, lambda: self.sink, lambda: stamp(50), Path(directory.name), self.kayit)
         self.kalite = Kalite(ortam)
         app = FastAPI()
         app.include_router(routes_kutu.build_router(ortam))
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
+        konveyoru_baslat(self.manager, "WO-1", 3)
+        self.saniye = 10
+        self.istek = 0
 
-    def _teslim(self, count: int, *, iptal: bool = False, bantlama_bitti: bool = False) -> None:
-        def update(state):
-            data = section(state)
-            boxes = data.setdefault("kutular", {})
-            for i in range(1, count + 1):
-                boxes.setdefault(f"WO-K{i:03d}", {
-                    "order_id": "WO", "durum": "teslim", "teslim_at": stamp(i), "karar": "",
-                })
-            rows = data["orders"].setdefault("WO", {})
-            if iptal:
-                rows["erp_iptal"] = True
-            if bantlama_bitti:
-                rows["bantlama"] = {"durum": "bitti", "adet": count}
-            return None, True
-        self.manager.edit_stations(update)
+    def _satir(self, line: str) -> None:
+        self.manager.apply_mega_log(line, stamp(self.saniye))
+        self.saniye += 1
 
-    def _mega(self, colors: list[str], *, only_enq: bool = False) -> None:
-        for index, line in enumerate(fake_mega.uret(colors, 700)):
-            if not only_enq or "QUEUE=ENQ" in line:
-                self.manager.apply_mega_log(line, stamp(10 + index))
+    def _mega(self, *renkler: str, ilk: int = 700, yalniz_enq: bool = False) -> None:
+        for line in fake_mega.uret(list(renkler), ilk):
+            if not yalniz_enq or "QUEUE=ENQ" in line:
+                self._satir(line)
 
-    def _post(self, path: str, key: str = "operator-1", order_id: str = "WO"):
-        return self.client.post(path, json={"request_id": key, "order_id": order_id})
+    def _belirsiz(self, measure_id: int, final: str = "BELIRSIZ") -> None:
+        self._satir(f"MEGA|TCS3200|STATE=MEASURING|MEASURE_ID={measure_id}|ITEM_ID=0|FINAL={final}|REVIEW=1")
 
-    def _events(self) -> list[dict]:
-        return self.manager.read_state()["stations"]["events"]
+    def _karar(self, box: str, karar: str, kod: int = 200):
+        self.istek += 1
+        yanit = self.client.post("/api/v2/kalite/karar", json={
+            "request_id": f"k{self.istek}", "order_id": "WO-1", "box_id": box, "karar": karar})
+        self.assertEqual(yanit.status_code, kod, yanit.text)
+        return yanit.json()
 
-    def test_color_decisions_finish_and_short_close_with_good_quantity(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI", "MAVI", "KIRMIZI"])
-        before = self.manager.read_state()["station1"]["componentBuffer"]["byColor"]
-        self.assertEqual((before["blue"], before["red"]), (2, 1))
+    def _durumlar(self) -> list[str]:
         self.kalite.tur()
+        return [k["durum"] for k in kalite_ozeti(self.manager.read_state())["kutular"]]
+
+    def _bitir(self):
+        self.istek += 1
+        return bridge.bitir_kaydi(self.kayit, self.manager, "konveyor", {"request_id": f"b{self.istek}"})["olay"]
+
+    def _sayac(self) -> tuple[int, int, int]:
+        c = self.manager.read_state()["counts"]
+        return c["good"], c["rework"], c["scrap"]
+
+    def test_matching_boxes_are_good_by_default_and_finish_frees_the_belt(self) -> None:
+        self._mega("KIRMIZI", "KIRMIZI", "KIRMIZI")
+        self.assertEqual(self._durumlar(), ["saglam"] * 3)
         self.kalite.tur()
-        events = self._events()
-        self.assertEqual([event["event_type_id"] for event in events], [48, 48, 49, 47])
-        self.assertEqual((events[-1]["erp_op"], events[-1]["adet"]), ("Renk Ayirma", 2))
-        buffer = self.manager.read_state()["station1"]["componentBuffer"]["byColor"]
-        self.assertEqual((buffer["blue"], buffer["red"]), (2, 0))
-        quality = self.client.get("/api/v2/kalite").json()
-        self.assertEqual((quality["konveyor"], quality["onay"], quality["hurda"]), ("bitti", 2, 1))
-        self.assertIn("hurda kabına koy", quality["kutular"][-1]["uyari"])
-        closed = self._post("/api/v2/is-emri/kapat-eksik").json()
-        self.assertEqual((closed["status"], closed["order"]["goodQty"]), ("completed", 2))
-        self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").json()["status"], "already_closed")
-        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
-        mismatch = self._post("/api/v2/is-emri/kapat-eksik")
-        self.assertEqual((mismatch.status_code, mismatch.json()["detail"]), (409, "ACTIVE_ORDER_MISMATCH"))
-
-    def test_same_hurda_resumes_after_buffer_decrement_before_excel_record(self) -> None:
-        self._teslim(1)
-        self._mega(["KIRMIZI"] * 3)
-        self.assertEqual(self.manager.read_state()["station1"]["componentBuffer"]["byColor"]["red"], 3)
-        write = self.kayit.kaydet
-        repeat_results = []
-
-        def interrupted(olay, apply=None):
-            if olay.get("kod") == "konveyor_hurda":
-                raise OSError("kayıt kesildi")
-            return write(olay, apply)
-
-        with patch.object(self.kayit, "kaydet", side_effect=interrupted), self.assertRaises(OSError):
-            self.kalite.tur()
-        self.assertEqual(self.manager.read_state()["station1"]["componentBuffer"]["byColor"]["red"], 2)
-        drop_once = self.manager.hurda_tampondan_dus
-
-        def replay(*args, **kwargs):
-            result = drop_once(*args, **kwargs)
-            repeat_results.append(result)
-            return result
-
-        with patch.object(self.manager, "hurda_tampondan_dus", side_effect=replay) as drop:
-            self.kalite.tur()
-            self.kalite.tur()
-        drop.assert_called_once_with("red", anahtar="WO-K001", adet=1)
-        [repeat] = repeat_results
-        self.assertEqual((repeat["yinelenen"], repeat["dusen"]), (True, 0))
+        olay = self._bitir()
+        self.assertEqual((olay["erp_op"], olay["adet"]), ("Renk Ayirma", 3))
         state = self.manager.read_state()
-        self.assertEqual(state["station1"]["componentBuffer"]["byColor"]["red"], 2)
-        self.assertEqual(state["stations"]["hurda_tampon"], ["WO-K001"])
-        self.assertEqual([event["event_type_id"] for event in self._events()], [49])
+        self.assertEqual(state["workOrders"]["activeOrderId"], "")
+        self.assertEqual(state["workOrders"]["ordersById"]["WO-1"]["status"], "completed")
+        self.assertEqual(bridge.aktif(state, "konveyor"), "")
+        self.assertEqual([e["event_type_id"] for e in state["stations"]["events"]].count(48), 3)
+        self.assertEqual(self._sayac(), (3, 0, 0))
 
-    def test_kayip_only_after_deliveries_and_preserves_already_completed_item(self) -> None:
-        self._teslim(1)
-        self._mega(["MAVI"])
-        early = self._post("/api/v2/kalite/kayip")
-        self.assertEqual((early.status_code, early.json()["detail"]), (409, "KUTULAR_BITMEDI"))
-        self._teslim(3)
-        self.assertTrue(self.client.get("/api/v2/kalite").json()["kayip_acik"])
-        response = self._post("/api/v2/kalite/kayip").json()
-        self.assertEqual(response["kayip"], ["WO-K002", "WO-K003"])
-        self.assertTrue(self._post("/api/v2/kalite/kayip").json()["duplicate"])
-        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 49, 49, 47])
-        self.assertEqual([event["okunan"] for event in self._events() if event["event_type_id"] == 49],
-                         ["yok", "yok"])
-        self.assertEqual(self.manager.read_state()["stations"].get("hurda_tampon", []), [])
-        closed = self._post("/api/v2/is-emri/kapat-eksik")
-        self.assertEqual(closed.status_code, 200)
-        self.assertEqual((closed.json()["status"], closed.json()["order"]["goodQty"]), ("completed", 1))
+    def test_mismatch_waits_for_operator_and_scrap_reduces_packing_target(self) -> None:
+        self._mega("KIRMIZI", "MAVI", "KIRMIZI")
+        self.assertEqual(self._durumlar(), ["saglam", "uyusmazlik", "saglam"])
+        with self.assertRaisesRegex(ValueError, "KARAR_BEKLEYEN_KUTU"):
+            self._bitir()
+        self.assertEqual(self._sayac(), (2, 0, 0))  # kararsiz kutu OEE'de saglam gorunmez
+        self.assertEqual(self._karar("WO-1-K002", "hurda")["event"]["event_type_id"], 49)
+        self.assertEqual(self._sayac(), (2, 0, 1))
+        self.assertEqual(self._bitir()["adet"], 2)
+        ozet = bridge.emir_ozeti(self.manager.read_state(), "WO-1")
+        self.assertEqual((ozet["siradaki"], ozet["istasyonlar"]["paketleme"]["minimum"]), ("paketleme", 2))
 
-    def test_kayip_does_not_overwrite_a_result_arriving_during_the_request(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI"], only_enq=True)
-        write = self.kayit.kaydet
-        sent = False
+    def test_operator_can_change_a_default_decision_until_finish(self) -> None:
+        self._mega("KIRMIZI", "KIRMIZI", "KIRMIZI")
+        self._durumlar()
+        self._karar("WO-1-K001", "hurda")
+        self._karar("WO-1-K002", "rework")
+        self.assertEqual(self._durumlar(), ["hurda", "rework", "saglam"])
+        self.assertEqual(self._sayac(), (1, 1, 1))
+        self._karar("WO-1-K001", "saglam")
+        self.assertEqual(self._sayac(), (2, 1, 0))
+        self._bitir()
+        self.assertEqual(self._karar("WO-1-K001", "hurda", 409)["detail"], "ACTIVE_ORDER_MISMATCH")
 
-        def complete_first(olay, apply=None):
-            nonlocal sent
-            if olay.get("neden") == "kayip" and not sent:
-                sent = True
-                for index, line in enumerate(fake_mega.uret(["MAVI"], 700)[1:], 20):
-                    self.manager.apply_mega_log(line, stamp(index))
-            return write(olay, apply)
+    def test_uncertain_box_is_reworked_by_next_suitable_box(self) -> None:
+        self._mega("KIRMIZI")
+        self._belirsiz(90)
+        self.assertEqual(self._durumlar(), ["saglam", "belirsiz", "bekliyor"])
+        self.assertEqual(self._karar("WO-1-K002", "saglam", 409)["detail"], "BELIRSIZ_KUTU")
+        self.assertEqual(self._karar("WO-1-K002", "rework")["event"]["event_type_id"], 58)
+        self.assertEqual(self._durumlar()[1], "rework_bekleniyor")
+        self._mega("KIRMIZI", "KIRMIZI", ilk=800)
+        self.assertEqual(self._durumlar(), ["saglam", "rework", "saglam"])
+        self.assertEqual(self._sayac(), (2, 1, 0))
+        self.assertEqual(self._bitir()["adet"], 3)
 
-        with patch.object(self.kayit, "kaydet", side_effect=complete_first):
-            lost = self._post("/api/v2/kalite/kayip")
-        self.assertEqual(lost.json()["kayip"], ["WO-K002", "WO-K003"])
-        [approved] = [event for event in self._events() if event["event_type_id"] == 48]
-        self.assertEqual(approved["box_id"], "WO-K001")
+    def test_refed_uncertain_box_counts_as_rework_without_a_click(self) -> None:
+        self._belirsiz(90)
+        self._mega("KIRMIZI", "KIRMIZI")
+        self.assertEqual(self._durumlar(), ["belirsiz", "saglam", "saglam"])
+        self._mega("KIRMIZI", ilk=800)
+        self.assertEqual(self._durumlar(), ["rework", "saglam", "saglam"])
 
-    def _cancel_requires_operator(self, *, enq: bool) -> None:
-        self._teslim(2, iptal=True)
-        self._mega(["MAVI"])
-        if enq:
-            for line in fake_mega.uret(["MAVI"], 701):
-                if "QUEUE=ENQ" in line:
-                    self.manager.apply_mega_log(line, stamp(30))
-        with (
-            patch.object(hooks, "report", return_value={"status": "rejected"}) as report,
-            patch.object(kapi, "kapat_kisa", wraps=kapi.kapat_kisa) as close,
-        ):
-            self.kalite.tur()
-            self.assertEqual([event["event_type_id"] for event in self._events()], [48])
-            self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "WO")
-            early = self._post("/api/v2/kalite/kayip")
-            self.assertEqual((early.status_code, early.json()["detail"]), (409, "KUTULAR_BITMEDI"))
-            close.assert_not_called()
-            self._teslim(2, iptal=True, bantlama_bitti=True)
-            lost = self._post("/api/v2/kalite/kayip")
-            self.assertEqual((lost.status_code, lost.json()["kayip"]), (200, ["WO-K002"]))
-            self.kalite.tur()
-            self.kalite.tur()
-        close.assert_called_once()
-        self.assertEqual(close.call_args.args, (self.manager, "erp_iptal"))
-        self.assertEqual(close.call_args.kwargs["expected_order_id"], "WO")
-        report.assert_called_once()
-        result = report.call_args.args[0]
-        self.assertTrue(result["kisa_kapama"])
-        self.assertEqual((result["order"]["status"], result["order"]["goodQty"]), ("completed", 1))
-        events = self._events()
-        self.assertEqual([event["event_type_id"] for event in events], [48, 49, 47])
-        self.assertEqual(events[1]["neden"], "kayip")
-        self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "")
-        self.assertTrue(self._post("/api/v2/kalite/kayip").json()["duplicate"])
-        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
+    def test_uncertain_twice_keeps_one_box_waiting(self) -> None:
+        self._mega("KIRMIZI", "KIRMIZI")
+        self._belirsiz(90)
+        self._durumlar()
+        self._karar("WO-1-K003", "rework")
+        self._belirsiz(91)
+        self.assertEqual(self._durumlar()[2], "belirsiz")
+        self._karar("WO-1-K003", "hurda")
+        self.assertEqual(self._durumlar()[2], "hurda")
+        self.assertEqual(self._sayac(), (2, 0, 1))
+        self.assertEqual(self._bitir()["adet"], 2)
 
-    def test_cancel_without_enq_requires_operator_then_auto_closes_once(self) -> None:
-        self._cancel_requires_operator(enq=False)
+    def test_box_dropped_by_full_mega_queue_waits_like_uncertain(self) -> None:
+        self._belirsiz(90, final="KIRMIZI")
+        self.assertEqual(self._durumlar(), ["belirsiz", "bekliyor", "bekliyor"])
+        self.assertEqual(self.manager.read_state()["stations"]["belirsiz"][0]["neden"], "kuyruk_dolu")
 
-    def test_cancel_with_unfinished_enq_requires_operator_then_auto_closes_once(self) -> None:
-        self._cancel_requires_operator(enq=True)
+    def test_extra_box_is_shown_but_not_written_to_the_order(self) -> None:
+        self._mega("KIRMIZI", "KIRMIZI", "KIRMIZI", "KIRMIZI")
+        self._durumlar()
+        ozet = kalite_ozeti(self.manager.read_state())
+        self.assertEqual((ozet["fazla"], ozet["saglam"], ozet["bitir_acik"]), (1, 3, True))
+        self.assertEqual(self._sayac(), (3, 0, 0))
+        self.assertEqual(self._bitir()["adet"], 3)
 
-    def test_cancelled_order_waits_for_conveyor_and_core_good_counts_to_match(self) -> None:
-        self._teslim(0, iptal=True, bantlama_bitti=True)
-        self._mega(["MAVI"])
-        with (
-            patch.object(hooks, "report", return_value={"status": "rejected"}) as report,
-            patch.object(kapi, "kapat_kisa", wraps=kapi.kapat_kisa) as close,
-        ):
-            with self.assertLogs("mes_web.stations.izleyici", level="ERROR") as logs:
-                self.kalite.tur()
-                self.kalite.tur()
-            self.assertEqual(len(logs.output), 1)
-            self.assertIn("WO", logs.output[0])
-            self.assertIn("onay=0", logs.output[0])
-            self.assertIn("goodQty=1", logs.output[0])
-            self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "WO")
-            close.assert_not_called()
-            report.assert_not_called()
+    def test_queue_size_and_limit_are_reported(self) -> None:
+        self._mega(*["KIRMIZI"] * 6, yalniz_enq=True)
+        ozet = kalite_ozeti(self.manager.read_state())
+        self.assertEqual((ozet["kuyruk"], ozet["kuyruk_dolu"]), (izleyici.MEGA_KUYRUK_SINIRI, True))
 
-            self._teslim(1, iptal=True, bantlama_bitti=True)
-            self.kalite.tur()
-            self.kalite.tur()
-            close.assert_called_once()
-            report.assert_called_once()
-            closed = report.call_args.args[0]["order"]
-            self.assertEqual((closed["status"], closed["goodQty"]), ("completed", 1))
-        self.assertEqual(self.manager.read_state()["workOrders"]["activeOrderId"], "")
+    def test_all_scrap_skips_packing(self) -> None:
+        self._mega("MAVI", "MAVI", "MAVI")
+        self._durumlar()
+        for no in (1, 2, 3):
+            self._karar(f"WO-1-K00{no}", "hurda")
+        self.assertEqual(self._bitir()["adet"], 0)
+        ozet = bridge.emir_ozeti(self.manager.read_state(), "WO-1")
+        self.assertEqual((ozet["siradaki"], ozet["istasyonlar"]["paketleme"]["durum"]), ("", "bitti"))
 
-    def test_previous_order_does_not_finish_again_after_receipt_expires(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI", "MAVI", "KIRMIZI"])
+    def test_lost_action_leaves_boxes_waiting_for_a_decision(self) -> None:
+        self._mega("KIRMIZI", "MAVI")
+        self._durumlar()
+        yanit = self.client.post("/api/v2/kalite/kayip", json={"request_id": "kayip", "order_id": "WO-1"}).json()
+        self.assertEqual(yanit["kayip"], ["WO-1-K003"])
+        self._karar("WO-1-K002", "saglam")
+        self.assertEqual(self._bitir()["adet"], 2)
+
+    def test_lost_boxes_become_scrap_once_and_late_item_stays_scrap(self) -> None:
+        self._mega("KIRMIZI")
+        self._mega("KIRMIZI", ilk=701, yalniz_enq=True)
+        govde = {"request_id": "kayip", "order_id": "WO-1"}
+        self.assertEqual(self.client.post("/api/v2/kalite/kayip", json=govde).json()["kayip"], ["WO-1-K002", "WO-1-K003"])
+        self.assertTrue(self.client.post("/api/v2/kalite/kayip", json=govde).json()["duplicate"])
+        self.assertEqual(self._sayac(), (1, 0, 1))  # K003 hic olculmedi; K002 bantta, tamamlaninca sayilir
+        for line in fake_mega.uret(["KIRMIZI"], 701)[1:]:
+            self._satir(line)
         self.kalite.tur()
-        self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").json()["status"], "completed")
-        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
+        self.assertEqual(self._sayac(), (1, 0, 2))
 
-        def expire_previous_order(state):
-            data = section(state)
-            del data["orders"]["WO"]
-            del data["receipts"]["konveyor-bitti-WO"]
+    def test_good_needs_a_box_that_left_the_belt(self) -> None:
+        self._mega("KIRMIZI", yalniz_enq=True)
+        self.assertEqual(self._karar("WO-1-K001", "saglam", 409)["detail"], "KUTU_BANTTA")
+
+    def test_only_the_conveyor_order_is_matched(self) -> None:
+        def ikinci_emir(state):
+            section(state)["kutular"]["WO-2-K001"] = {"order_id": "WO-2", "durum": "teslim", "teslim_at": stamp(0), "karar": ""}
             return None, True
 
-        self.manager.edit_stations(expire_previous_order)
-        snapshot = self.manager.read_state()
-        self.assertEqual(snapshot["workOrders"]["activeOrderId"], "NEXT")
-        self.assertIn("WO-K001", snapshot["stations"]["kutular"])
-        self.kalite.tur()
-        completions = [event["order_id"] for event in self._events() if event["event_type_id"] == 47]
-        self.assertEqual(completions, ["WO"])
+        self.manager.edit_stations(ikinci_emir)
+        self._mega("KIRMIZI", "KIRMIZI", "KIRMIZI", "KIRMIZI")
+        self._durumlar()
+        state = self.manager.read_state()
+        self.assertNotIn("WO-2-K001", state["stations"]["links"])
+        self.assertEqual(state["stations"]["kutular"]["WO-2-K001"]["karar"], "")
 
-    def test_endpoints_reject_missing_empty_and_nonstring_request_fields(self) -> None:
-        for path in ("/api/v2/kalite/kayip", "/api/v2/is-emri/kapat-eksik"):
+    def test_interrupted_finish_can_be_repeated(self) -> None:
+        self._mega("KIRMIZI", "KIRMIZI", "KIRMIZI")
+        self._durumlar()
+        self.manager.accept_active_work_order()  # cekirdek kapandi, istasyon satiri yazilmadan kesildi
+        self.assertEqual(self._bitir()["adet"], 3)
+
+    def test_interrupted_start_can_be_repeated(self) -> None:
+        def istasyon_satiri_kayip(state):
+            state["stations"]["aktif"].pop("konveyor")
+            state["stations"]["orders"]["WO-1"].pop("konveyor")
+            return None, True
+
+        self.manager.edit_stations(istasyon_satiri_kayip)
+        bridge.basla_kaydi(self.kayit, self.manager, "konveyor", {"request_id": "tekrar", "order_id": "WO-1"})
+        self.assertEqual(bridge.aktif(self.manager.read_state(), "konveyor"), "WO-1")
+
+    def test_endpoints_validate_request_fields(self) -> None:
+        for path in ("/api/v2/kalite/kayip", "/api/v2/kalite/karar"):
             for field, detail in (("request_id", "REQUEST_ID_GEREKLI"), ("order_id", "IS_EMRI_SECILMEDI")):
                 for value in (None, "", " ", 12):
                     with self.subTest(path=path, field=field, value=value):
-                        payload = {"request_id": "operator-1", "order_id": "WO"}
-                        if value is None:
-                            del payload[field]
-                        else:
-                            payload[field] = value
+                        payload = {"request_id": "operator-1", "order_id": "WO-1", field: value}
                         response = self.client.post(path, json=payload)
                         self.assertEqual((response.status_code, response.json()["detail"]), (400, detail))
+        self.assertEqual(self._karar("WO-1-K001", "belki", 409)["detail"], "KARAR_GECERSIZ")
+        self.assertEqual(self._karar("YOK", "hurda", 409)["detail"], "KUTU_BULUNAMADI")
 
-    def test_all_good_preserves_main_approval(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI"] * 3)
-        self.kalite.tur()
-        state = self.manager.read_state()
-        self.assertEqual(state["workOrders"]["ordersById"]["WO"]["status"], "pending_approval")
-        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48, 47])
-        self.assertEqual(self._post("/api/v2/is-emri/kapat-eksik").status_code, 409)
 
-    def test_kiosk_approval_before_quality_pass_still_records_conveyor_finish_once(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI"] * 3)
-        self.assertEqual(self._events(), [])
-        accepted = self.manager.accept_active_work_order()
-        self.assertEqual(accepted["order"]["status"], "completed")
-        self.assertEqual(accepted["state"]["workOrders"]["activeOrderId"], "")
-        self.manager.start_work_order("NEXT", operator_code="OP-1", transition_reason="sonraki")
-
-        self.kalite.tur()
-        self.kalite.tur()
-        events = self._events()
-        self.assertEqual([event["event_type_id"] for event in events], [48, 48, 48, 47])
-        self.assertEqual((events[-1]["order_id"], events[-1]["adet"]), ("WO", 3))
-        state = self.manager.read_state()
-        self.assertEqual(state["workOrders"]["activeOrderId"], "NEXT")
-        self.assertEqual(state["stations"]["orders"]["WO"]["konveyor"]["durum"], "bitti")
-
-    def test_conveyor_finish_retries_after_last_decision_is_saved(self) -> None:
-        self._teslim(3)
-        self._mega(["MAVI"] * 3)
-        self.manager.accept_active_work_order()
-        write = self.kayit.kaydet
-
-        def interrupted(event, apply=None):
-            if event["kod"] == "operasyon_tamamlandi":
-                raise OSError("Konveyör bitiş kaydı kesildi")
-            return write(event, apply)
-
-        with patch.object(self.kayit, "kaydet", side_effect=interrupted), self.assertRaises(OSError):
-            self.kalite.tur()
-        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48])
-
-        self.kalite.tur()
-        self.kalite.tur()
-        self.assertEqual([event["event_type_id"] for event in self._events()], [48, 48, 48, 47])
+if __name__ == "__main__":
+    unittest.main()

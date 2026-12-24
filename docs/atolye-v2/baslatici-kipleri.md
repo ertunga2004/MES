@@ -2,16 +2,17 @@
 
 Windows'ta depo kökünden `"Baslaticilar\MES Web.cmd" <kip>`, macOS'te
 `"Baslaticilar/MES Web.command" <kip>` kullanılır. İki başlatıcı aşağıdaki
-kip ayarlarını kullanır. HTTP sunucusu bu altı kipte `127.0.0.1` adresini dinler.
+kip ayarlarını kullanır. `fiziksel` kipte ekranlar ortak ağa açılır (`0.0.0.0`, PIN yok) ve
+adresler pencereye yazılır; aynı ağdaki herkes komut gönderebilir. Diğer kipler yalnız `127.0.0.1` adresini dinler.
 
-| Kip | HTTP portu | MQTT broker | Konveyör MQTT kökü | Kayıt dizini ve gerçek veri | Konveyör komut yayını | Giyotin yayın yetkisi | Kutu emri kaynağı | Elle komut kutusu | Paket emri kaynağı |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `demo` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | FERP dosyası | Kapalı | Aynı FERP dosyası |
-| `demo erp` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | Atölye ERPNext (8081) | Kapalı | FERP dosyası, `tools/paket_emri_yukle.py` ile |
-| `izle` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Kapalı¹ | Kapalı | FERP dosyası | Kapalı | Aynı FERP dosyası |
-| `fiziksel` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | FERP dosyası | Açık | Aynı FERP dosyası |
-| `fiziksel erp` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | Atölye ERPNext (8081) | Açık | FERP dosyası, `tools/paket_emri_yukle.py` ile |
-| `sim` | 8090 | `broker.emqx.io:1883` | `sau/iot/sim/mega/konveyor` | `logs/sim/`, ayrık | Kapalı¹ | Açık, yalnız SİM kökü | FERP dosyası | Kapalı | Aynı FERP dosyası |
+| Kip | HTTP portu | MQTT broker | Konveyör MQTT kökü | Kayıt dizini ve gerçek veri | Konveyör komut yayını | Giyotin yayın yetkisi | Kutu emri kaynağı | Elle komut kutusu |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `demo` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | Örnek emir dosyası | Kapalı |
+| `demo erp` | 8080 | `127.0.0.1:18883` | `sau/iot/mega/konveyor` | `logs/demo/`, ayrık | Kapalı¹ | Açık, yerel broker | Atölye ERPNext (8081) | Kapalı |
+| `izle` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Kapalı¹ | Kapalı | Örnek emir dosyası | Kapalı |
+| `fiziksel` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | Örnek emir dosyası | Açık |
+| `fiziksel erp` | 8080 | `broker.emqx.io:1883` | `sau/iot/mega/konveyor` | `logs/`, gerçek | Açık | Açık, gerçek hat | Atölye ERPNext (8081) | Açık |
+| `sim` | 8090 | `broker.emqx.io:1883` | `sau/iot/sim/mega/konveyor` | `logs/sim/`, ayrık | Kapalı¹ | Açık, yalnız SİM kökü | Örnek emir dosyası | Kapalı |
 
 ¹ **Yayın kapalı olsa da kiosk "Arıza Bildir" o kipin konveyör köküne `stop` yollar.** `izle` kipinde bu gerçek hattı durdurur ([S22](../BILINEN-SORUNLAR.md#s22-izle-kipinde-ariza-bildir-hatta-stop-gonderir-bilerek-korunur)); `demo` yerel brokera, `sim` SİM köküne yollar.
 
@@ -19,10 +20,9 @@ Giyotin yayın kökü `sim` için `sau/iot/sim/giyotin`, diğer kipler için
 `sau/iot/giyotin` olur. Yayın yetkisi açıkken giyotinin çalışma iznini MES'in
 istasyon ve cihaz kuralları belirler.
 
-FERP iş emri dosyaları `mes_web/ferp_import/` dizinindedir. `erp` kiplerinde
-**panelde İş emirlerini yeniden yükle kullanılmaz**. Bu işlem ERPNext'ten gelen
-bekleyen emirlerin üzerine dosya kuyruğunu yazar. Paket emirleri için
-`python tools/paket_emri_yukle.py` çalıştırılır. [ERPNext kılavuzu](../../erpnext/README.md)
+Örnek emir dosyası `mes_web/ornek_emirler.json`'dur. `erp` kiplerinde
+iş emirleri yalnız istasyon kiosklarından yürür; panelden yükleme, başlatma, onay
+ve geri alma 409 döner. [ERPNext kılavuzu](../../erpnext/README.md)
 
 `erp` verildiğinde başlatıcı MES'ten önce
 `http://127.0.0.1:8081/api/method/ping` adresine bakar. Ping başarısız olursa

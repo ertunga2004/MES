@@ -54,21 +54,15 @@ $env:MES_WEB_VISION_UI_VISIBLE = 'false'
 $env:MES_WEB_EXCEL_ENABLED = 'true'
 $env:MES_WEB_OEE_RUNTIME_STATE_PATH = Join-Path $projectRoot 'logs\oee_runtime_state.json'
 $env:MES_WEB_EXCEL_TEMPLATE_PATH = Join-Path $projectRoot 'MES_Konveyor_Veritabani_Sablonu.xlsx'
-$env:MES_WEB_FERP_IMPORT_DIR = Join-Path $projectRoot 'mes_web\ferp_import'
-$env:MES_WEB_WORK_ORDERS_DIR = $env:MES_WEB_FERP_IMPORT_DIR
-$env:MES_WEB_FERP_EXPORT_PENDING_DIR = Join-Path $projectRoot 'logs\ferp_exports\pending'
-$env:MES_WEB_FERP_EXPORT_EXAMPLES_DIR = Join-Path $projectRoot 'logs\ferp_exports\examples\ferp_xls_seeded'
 $env:MES_WORKBOOK_SCHEMA_VALIDATION_ENABLED = 'false'
 $env:MES_MASTERDATA_VALIDATION_ENABLED = 'false'
 
-# demo gercek veriye dokunmaz: durum dosyasi, Excel ve FERP ciktisi logs\demo altinda.
+# demo gercek veriye dokunmaz: durum dosyasi ve Excel logs\demo altinda.
 if ($Mode -eq 'Demo') {
     $demoDir = Join-Path $projectRoot 'logs\demo'
-    New-Item -ItemType Directory -Force -Path (Join-Path $demoDir 'ferp_exports\pending') | Out-Null
+    New-Item -ItemType Directory -Force -Path $demoDir | Out-Null
     $env:MES_WEB_OEE_RUNTIME_STATE_PATH = Join-Path $demoDir 'oee_runtime_state.json'
     $env:MES_WEB_EXCEL_WORKBOOK_PATH = Join-Path $demoDir 'MES_Konveyor_Veritabani_demo.xlsx'
-    $env:MES_WEB_FERP_EXPORT_PENDING_DIR = Join-Path $demoDir 'ferp_exports\pending'
-    $env:MES_WEB_FERP_EXPORT_EXAMPLES_DIR = Join-Path $demoDir 'ferp_exports\examples\ferp_xls_seeded'
     Write-Host ('Demo verisi: {0} (gercek veriye dokunulmaz)' -f $demoDir)
 }
 
@@ -87,11 +81,9 @@ if ($Mode -eq 'Sim') {
     $env:MES_WEB_WORK_ORDER_SOURCE = 'file'
 
     $simDir = Join-Path $projectRoot 'logs\sim'
-    New-Item -ItemType Directory -Force -Path (Join-Path $simDir 'ferp_exports\pending') | Out-Null
+    New-Item -ItemType Directory -Force -Path $simDir | Out-Null
     $env:MES_WEB_OEE_RUNTIME_STATE_PATH = Join-Path $simDir 'oee_runtime_state.json'
     $env:MES_WEB_EXCEL_WORKBOOK_PATH = Join-Path $simDir 'MES_SIM.xlsx'
-    $env:MES_WEB_FERP_EXPORT_PENDING_DIR = Join-Path $simDir 'ferp_exports\pending'
-    $env:MES_WEB_FERP_EXPORT_EXAMPLES_DIR = Join-Path $simDir 'ferp_exports\examples\ferp_xls_seeded'
     Write-Host ('SIM verisi: {0}' -f $simDir)
 }
 
@@ -100,15 +92,30 @@ if ($Mode -in @('Observe', 'Physical')) {
     $env:MES_WEB_MQTT_PORT = '1883'
 }
 if ($Mode -eq 'Physical') {
+    $env:MES_WEB_HOST = '0.0.0.0'  # kiosklar ortak agdan acilir; PIN yok
     $env:MES_WEB_COMMAND_MODE = 'full_live'
     $env:MES_WEB_PUBLISH_ENABLED = 'true'
     $env:MES_WEB_MANUAL_COMMAND_ENABLED = 'true'
 }
 
 Write-Host ('MES Web - Kip: {0} ({1})' -f $Kip.ToLowerInvariant(), $Mode)
-Write-Host ('Dashboard : http://127.0.0.1:{0}/' -f $Port)
-Write-Host ('Kiosk     : http://127.0.0.1:{0}/kiosk/kiosk-test-1' -f $Port)
-Write-Host ('Teknisyen : http://127.0.0.1:{0}/technician/tech-1' -f $Port)
+$adresler = @('127.0.0.1')
+if ($env:MES_WEB_HOST -eq '0.0.0.0') {
+    # Sanal kartlar (Docker, WSL) atlanir: yalniz varsayilan ag gecidi olan kartlarin adresi yazilir.
+    $adresler += @(Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress })
+}
+foreach ($adres in $adresler) {
+    $kok = 'http://{0}:{1}' -f $adres, $Port
+    Write-Host ''
+    Write-Host ('Giyotin    : {0}/istasyon/kesim' -f $kok)
+    Write-Host ('Bantlama   : {0}/istasyon/bantlama' -f $kok)
+    Write-Host ('Konveyor   : {0}/kiosk/konveyor' -f $kok)
+    Write-Host ('Paketleme  : {0}/istasyon/paketleme' -f $kok)
+    Write-Host ('Panel      : {0}/' -f $kok)
+    Write-Host ('Teknisyen  : {0}/technician/tech-1' -f $kok)
+}
+Write-Host ''
 Write-Host ('MQTT      : {0}:{1}' -f $env:MES_WEB_MQTT_HOST, $env:MES_WEB_MQTT_PORT)
 Write-Host 'Raspberry Pi gerekli degil. Durdurmak icin Ctrl+C.'
 if ($Mode -eq 'Demo') {
@@ -117,6 +124,7 @@ if ($Mode -eq 'Demo') {
     Write-Host 'Fiziksel hat dinlenir; MQTT komut gonderimi kapali.'
 } elseif ($Mode -eq 'Physical') {
     Write-Host 'FIZIKSEL KONTROL: Ekrandaki komutlar ESP32/Mega uzerinden donanimi hareket ettirebilir.'
+    Write-Host 'Ekranlar ortak aga acik: ayni agdaki herkes komut gonderebilir.'
 }
 
 Push-Location -LiteralPath $projectRoot

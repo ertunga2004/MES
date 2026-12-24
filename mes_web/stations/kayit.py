@@ -33,6 +33,7 @@ def section(state: dict[str, Any]) -> dict[str, Any]:
     data = state.setdefault("stations", {})
     data.setdefault("orders", {})
     data.setdefault("ara_stok", {})
+    data.setdefault("aktif", {})
     data.setdefault("receipts", {})
     data.setdefault("events", [])
     data.setdefault("seq", 0)
@@ -58,12 +59,17 @@ class Kayit:
         sonuc: dict[str, Any] = {}
 
         def operation(state: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+            nonlocal tanim
             onceki = section(state)["receipts"].get(request_id)
             if onceki is not None:
                 return onceki, False
             aktif_once = _active_order_id(state)
             if uygula is not None:
                 uygula(state, istek)  # state yerinde degisebilir (or. is emri baslatma)
+                tanim = olay_by_kod(istek["kod"], self._olaylar) or tanim  # or. son adim: paketleme_adim -> paket_tamam
+            sistem = istek.pop("_sistem_satiri", "")  # vardiya acildiysa SYSTEM|OEE satiri
+            if sistem:
+                sonuc.update(sistem_satiri=sistem, is_emri_state=state)
             data = section(state)
             data["seq"] = int(data.get("seq") or 0) + 1
             satir = {**istek, "v": 1, "seq": data["seq"], "event_type_id": tanim.no}
@@ -82,6 +88,8 @@ class Kayit:
             sink.record_kiosk_event(tanim.kod, self._excel_payload(tanim, satir), at)
             if "is_emri_state" in sonuc:
                 sink.record_work_order_state(sonuc["is_emri_state"], at)
+            if "sistem_satiri" in sonuc:
+                sink.record_system_oee_log(sonuc["sistem_satiri"], at)
         return {"olay": satir, "yinelenen": not degisti}
 
     @staticmethod

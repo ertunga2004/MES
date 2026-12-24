@@ -1,6 +1,6 @@
 # `atolye-mes-v2` dali
 
-Son guncelleme: 2026-12-11 (Faz 1: B1.1-B1.5, B1.8, T1, F1 inceleme duzeltmeleri).
+Son guncelleme: 2026-12-24. Guncel hedef, sozlesme ve durum: [goal.md](goal.md). Asagidaki Faz 1 tablosu tarihidir.
 
 ## Amac
 Bu dal temiz tabandan (`v1-temiz-taban` = `a3954c5`) acildi. Atolye (ogretmen) once konveyor sozlesmesini

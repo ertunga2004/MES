@@ -7,8 +7,7 @@ Oynatma:  python tools/sim_oynat.py gun-kopyasi.xlsx --hiz 10 --hazirla EMIR-ID
 --hazirla, SİM'e önceden yüklenmiş emri seçer ve gerekirse vardiyayı açar.
 Vardiyayı araç açtığında SİM durumunda bir sim-oynat-<uuid> cihaz kaydı oluşur.
 
-Yol denetiminin sınırı: SİM Excel'ine eklenmiş sabit bağlantıları (hard link)
-ve FERP örnek dizininin içindeki sembolik bağlantılı dosyaları denetlemez.
+Yol denetiminin sınırı: SİM Excel'ine eklenmiş sabit bağlantıları (hard link) denetlemez.
 """
 
 from __future__ import annotations

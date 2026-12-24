@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MES Operator Kiosk</title>
+  <title>Konveyör · MES</title>
   <link rel="stylesheet" href="/static/kiosk.css">
+  <link rel="stylesheet" href="/static/istasyon.css">
 </head>
 <body>
   <div class="kiosk-shell">
     <header class="topbar">
       <div>
-        <p class="eyebrow">MES Operator Kiosk</p>
-        <h1 id="screenTitle">Hat Ekrani</h1>
+        <h1>Konveyör</h1>
       </div>
       <div class="topbar-actions">
         <label class="operator-picker" for="operatorSelect">
-          <span>Operator</span>
+          <span>Operatör</span>
           <select id="operatorSelect"></select>
         </label>
-        <div class="connection-pill" id="connectionState">Baglaniyor</div>
+        <div class="connection-pill" id="connectionState">Bağlanıyor</div>
       </div>
     </header>
 
@@ -26,137 +26,79 @@
       <section class="status-strip card">
         <div class="status-main">
           <div>
-            <p class="section-label">Hat Durumu</p>
             <h2 id="lineStateText">Veri bekleniyor</h2>
-            <p id="deviceMetaText" class="muted">-</p>
-            <button id="conveyorStopButton" class="secondary-button" type="button"
-                    aria-describedby="conveyorStopNote" disabled>Konveyörü durdur</button>
-            <p id="conveyorStopNote" class="muted">Acil durdurma değildir.</p>
-            <p id="conveyorStopStatus" role="status"></p>
+            <p id="conveyorStatus" class="muted" role="status"></p>
           </div>
           <div class="metric-grid">
-            <div class="metric-box">
-              <span>OEE</span>
-              <strong id="metricOee">-</strong>
-            </div>
-            <div class="metric-box">
-              <span>Availability</span>
-              <strong id="metricAvailability">-</strong>
-            </div>
-            <div class="metric-box">
-              <span>Performance</span>
-              <strong id="metricPerformance">-</strong>
-            </div>
-            <div class="metric-box">
-              <span>Quality</span>
-              <strong id="metricQuality">-</strong>
-            </div>
+            <div class="metric-box"><span>OEE</span><strong id="metricOee">-</strong></div>
+            <div class="metric-box"><span>Kullanılabilirlik</span><strong id="metricAvailability">-</strong></div>
+            <div class="metric-box"><span>Performans</span><strong id="metricPerformance">-</strong></div>
+            <div class="metric-box"><span>Kalite</span><strong id="metricQuality">-</strong></div>
           </div>
         </div>
       </section>
 
       <section class="primary-panel card">
-        <div class="panel-head">
-          <div>
-            <p class="section-label">Aktif Is Emri</p>
-            <h2 id="activeOrderTitle">Is emri bekleniyor</h2>
-            <p id="activeOrderMeta" class="muted">-</p>
-          </div>
-          <button id="secondaryShiftStopButton" class="secondary-button" type="button">Vardiya Bitir</button>
+        <div id="ortak" class="istasyon-panel konveyor-akis"></div>
+        <div class="konveyor-dugmeleri">
+          <button id="systemStartButton" class="secondary-button" type="button" disabled>Başlat</button>
+          <button id="conveyorStopButton" class="secondary-button" type="button" disabled>Durdur</button>
+          <button id="secondaryShiftStopButton" class="secondary-button" type="button" disabled>Vardiyayı bitir</button>
         </div>
-
-        <div id="activeOrderContents" class="content-badges"></div>
-
-        <div id="packagePanel" class="package-panel">
-          <div class="package-head">
-            <div>
-              <p class="section-label">Station 2 Packaging OEE</p>
-              <h3 id="packageStateText">Paketleme bekleniyor</h3>
-            </div>
-            <div id="packageWarningText" class="package-warning">-</div>
-          </div>
-          <p id="packageReminderText" class="muted">Bitmis urun, Paketleme Bitir + kalite secimi sonrasi kaydedilir.</p>
-          <div id="packageCounters" class="package-counters"></div>
-          <div id="packageRecipe" class="package-recipe"></div>
-          <div class="package-actions">
-            <button id="packageStartButton" class="secondary-button" type="button">Paketleme Baslat</button>
-            <button id="packageFinishButton" class="secondary-button" type="button">Paketleme Bitir</button>
-            <button id="packageGoodButton" class="quality-good-button" type="button">GOOD</button>
-            <button id="packageReworkButton" class="quality-rework-button" type="button">REWORK</button>
-            <button id="packageScrapButton" class="quality-scrap-button" type="button">SCRAP</button>
-          </div>
-        </div>
+        <p class="muted">“Durdur” acil durdurma değildir.</p>
 
         <div id="maintenancePanel" class="maintenance-panel hidden">
           <div class="maintenance-head">
-            <div>
-              <p class="section-label">Planli Bakim</p>
-              <h3 id="maintenanceTitle">Checklist</h3>
-            </div>
+            <h3 id="maintenanceTitle">Kontrol listesi</h3>
             <div id="maintenanceProgress" class="progress-pill">0 / 0</div>
           </div>
           <div id="maintenanceChecklist" class="checklist-list"></div>
           <label class="note-field" for="maintenanceNote">
             <span>Not</span>
-            <textarea id="maintenanceNote" rows="3" placeholder="Opsiyonel not"></textarea>
+            <textarea id="maintenanceNote" rows="2" placeholder="İsteğe bağlı"></textarea>
           </label>
+          <button id="maintenanceButton" class="ana-dugme" type="button" disabled>Tamamla</button>
         </div>
+      </section>
 
-        <div class="primary-actions">
-          <button id="bigActionButton" class="big-action" type="button">Hazirlaniyor</button>
-          <button id="systemStartButton" class="secondary-button" type="button">Sistem Start</button>
-        </div>
+      <section class="quality-panel card">
+        <div class="panel-head compact"><h2>Kutular</h2><span id="queueState" class="progress-pill"></span></div>
+        <p id="queueWarning" class="istasyon-uyari" role="alert" hidden></p>
+        <div id="boxCounts" class="kutu-sayaclari"></div>
+        <ul id="boxList" class="kutu-listesi"></ul>
+        <button id="lostButton" class="secondary-button" type="button" hidden>Kalan kutuları kayıp say</button>
       </section>
 
       <section class="critical-panel card">
         <div class="fault-block">
           <div class="fault-head">
             <div>
-              <p class="section-label">Acil Durdur / Ariza</p>
-              <h2 id="faultStateText">Aktif ariza yok</h2>
+              <p class="section-label">Arıza</p>
+              <h2 id="faultStateText">Aktif arıza yok</h2>
             </div>
           </div>
           <div class="fault-actions">
-            <button id="helpButton" class="help-button" type="button">Yardim Cagir</button>
-            <button id="faultClearButton" class="secondary-button" type="button">Ariza Bitir</button>
+            <button id="helpButton" class="help-button" type="button">Yardım çağır</button>
+            <button id="faultClearButton" class="secondary-button" type="button">Arızayı bitir</button>
           </div>
           <label class="field" for="faultSelect">
-            <span>Hazir sebep</span>
+            <span>Hazır sebep</span>
             <select id="faultSelect"></select>
           </label>
           <div class="field">
-            <span>Harici sebep</span>
+            <span>Yazılı sebep</span>
             <div class="reason-tools">
-              <button id="faultReasonButton" class="secondary-button note-button" type="button">Sebep Yaz</button>
-              <p id="faultReasonPreview" class="reason-preview">Harici sebep yok</p>
+              <button id="faultReasonButton" class="secondary-button note-button" type="button">Sebep yaz</button>
+              <p id="faultReasonPreview" class="reason-preview">Yazılı sebep yok</p>
             </div>
           </div>
-          <button id="faultStartButton" class="danger-button" type="button">Ariza Bildir</button>
-          <p id="helpStateText" class="muted">Teknisyen cagrisi yok</p>
+          <button id="faultStartButton" class="danger-button" type="button">Arıza bildir</button>
+          <p id="helpStateText" class="muted">Teknisyen çağrısı yok</p>
         </div>
       </section>
 
-      <section class="queue-panel card">
-        <div class="panel-head compact">
-          <div>
-            <p class="section-label">Is Emri Sirasi</p>
-            <h2>Salt Gorunum</h2>
-          </div>
-        </div>
-        <div id="workOrderList" class="work-order-list"></div>
-      </section>
-
-      <section class="quality-panel card">
-        <div class="panel-head compact">
-          <div>
-            <p class="section-label">Son 5 Urun</p>
-            <h2>Kalite Duzeltme</h2>
-          </div>
-        </div>
-        <div id="recentItemsList" class="recent-items-list"></div>
-      </section>
     </main>
   </div>
-  <script src="/static/kiosk.js" defer></script>
+  <script type="module" src="/static/kiosk.js"></script>
 </body>
 </html>

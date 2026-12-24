@@ -16,7 +16,7 @@ from mes_web.stations.kayit import section
 from mes_web.stations.ortam import RayOrtami
 from mes_web.stations.routes import build_station_router
 from test_fake_cihazlar import fake_mega
-from test_stations import _Sink, _kayit, _manager
+from test_stations import _Sink, _hazirla, _kayit, _manager
 from test_stations_link import stamp
 
 
@@ -46,11 +46,12 @@ class TraceTests(unittest.TestCase):
         return result.json()
 
     def test_cut_tape_and_conveyor_decisions_trace_by_box(self) -> None:
+        _hazirla(self.client, "kesim", "bantlama", "konveyor")
         self._post("/api/v2/istasyonlar/kesim/basla", order_id="WO-1")
         for cut in range(4):
             bridge.kesim_kaydi(self.kayit, request_id=f"cut-{cut}")
         self._post("/api/v2/istasyonlar/kesim/bitir")
-        self._post("/api/v2/istasyonlar/bantlama/basla")
+        self._post("/api/v2/istasyonlar/bantlama/basla", order_id="WO-1")
         boxes = {}
         for _ in range(2):
             times = []
@@ -59,10 +60,13 @@ class TraceTests(unittest.TestCase):
                 times.append(event["ts"])
             self.assertEqual(times, sorted(set(times)))
             boxes[event["box_id"]] = times
+        self._post("/api/v2/istasyonlar/bantlama/bitir")
+        self._post("/api/v2/istasyonlar/konveyor/basla", order_id="WO-1")
         for index, line in enumerate(fake_mega.uret(["KIRMIZI", "MAVI"], 700)):
-            self.manager.apply_mega_log(line, stamp(30 + index))
+            self.manager.apply_mega_log(line, stamp(40 + index))
         self.kalite.tur()
-        self._post("/api/v2/is-emri/kapat-eksik", order_id="WO-1")
+        self._post("/api/v2/kalite/karar", order_id="WO-1", box_id="WO-1-K002", karar="hurda")
+        self._post("/api/v2/istasyonlar/konveyor/bitir")
         before = self.manager.read_state()
         self.assertFalse(before["workOrders"]["activeOrderId"])
         for box_id, item, decision in zip(boxes, ("700", "701"), ("onay", "hurda")):

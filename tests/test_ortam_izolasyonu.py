@@ -37,8 +37,6 @@ class OrtamIzolasyonuTests(unittest.TestCase):
         gercek_logs = config.logs_dir.resolve()
         for yol in (
             config.oee_runtime_state_path,
-            config.ferp_export_pending_dir,
-            config.ferp_export_examples_dir,
             config.excel_workbook_path,
         ):
             with self.subTest(yol=str(yol)):

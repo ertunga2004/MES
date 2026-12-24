@@ -19,7 +19,6 @@ Son guncelleme: 2026-12-10 (`faz0-temizlik` dali, B0.7).
 | Bilinen hatalar ve sinirlar neler? | [BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) |
 | Donanim parcalari | [hardware.md](hardware.md) |
 | Fiziksel hatta saha testi nasil yapilir? | [field-test-plan.md](field-test-plan.md) |
-| FERP dosya aktarimi | [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md) |
 | Atolye v2 plani, sira bende hangi adim? | [atolye-v2/README.md](atolye-v2/README.md), [atolye-v2/ray-plani-atolye-mes-v2.md](atolye-v2/ray-plani-atolye-mes-v2.md), [atolye-v2/son-urun-atolye-v2.md](atolye-v2/son-urun-atolye-v2.md) |
 | Yapay zeka asistanina ne soylemeliyim? | [../AGENTS.md](../AGENTS.md), [AI_GUIDE.md](AI_GUIDE.md) |
 | MES Web uygulamasinin ayarlari (ortam degiskenleri) | [../mes_web/README.md](../mes_web/README.md) |
@@ -34,7 +33,6 @@ Asagidaki belgeler basinda "Durum: tarihi belge" notu tasir. Bugunku sistemi tam
 
 - [roadmap.md](roadmap.md): Nisan-Mayis 2026 yol haritasi.
 - [tablet_plan.md](tablet_plan.md): kiosk ve teknisyen ekraninin ilk durum notu.
-- [FERP_INTEGRATION.md](FERP_INTEGRATION.md), [FERP_JSON_CONTRACT.md](FERP_JSON_CONTRACT.md): FERP dosya aktarimi. Kod hala calisir; ama hedef ERP artik ERPNext ([KARARLAR.md](KARARLAR.md) K17).
 
 ## Referans ve arsiv
 
@@ -47,10 +45,6 @@ Asagidaki belgeler basinda "Durum: tarihi belge" notu tasir. Bugunku sistemi tam
   - [masterdata-field-dictionary.md](referans/masterdata-field-dictionary.md)
   - [canonical-work-order-model.md](referans/canonical-work-order-model.md)
 - [arsiv/](arsiv/): tarihi notlar ([TODO-2026-04.md](arsiv/TODO-2026-04.md)). Arsivdeki `picktolight` maddeleri artik gecersizdir; modul 2026-12-10'da kaldirildi ([KARARLAR.md](KARARLAR.md) K14).
-
-## Calisma zamani klasoru (belge degil)
-
-`FERP_XLS/`: FERP sablonlari. Kod bu klasoru okur (`mes_web/config.py:158`, `mes_web/ferp_labels.py:17`); yolu degistirmeyin.
 
 ## Bu belgeleri yazarken uyulan kural
 

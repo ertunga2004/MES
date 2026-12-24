@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from mes_web.stations import giyotin, routes_giyotin
 from mes_web.stations.routes import build_station_router
-from test_stations import _Sink, _manager
+from test_stations import _Sink, _hazirla, _manager
 
 KOK = "sau/iot/sim/giyotin"
 UC = "/api/v2/giyotin/komut"
@@ -57,7 +57,7 @@ class GiyotinKomutTests(unittest.TestCase):
         self.mesaj("status", f"STATE|izin={izin}|busy={busy}|n=0|boot=T1", retain=retain)
 
     def kesimi_hazirla(self):
-        self.manager.apply_control("shift_start")
+        _hazirla(self.http, "kesim")
         self.assertEqual(self.http.post("/api/v2/istasyonlar/kesim/basla", json={
             "request_id": "basla", "order_id": "WO-1",
         }).status_code, 200)
@@ -109,7 +109,7 @@ class GiyotinKomutTests(unittest.TestCase):
 
     def test_izin_acikken_yayin_yok(self):
         self.istemci()
-        self.manager.apply_control("shift_start")
+        _hazirla(self.http, "kesim")
         self.assertEqual(self.http.post("/api/v2/istasyonlar/kesim/basla", json={
             "request_id": "basla", "order_id": "WO-1",
         }).status_code, 200)

@@ -94,22 +94,17 @@ class KayitKapisiTests(unittest.TestCase):
             self.assertEqual((len(events), events[0]["seq"], events[-1]["seq"]), (200, 6, 205))
 
     def test_only_kayit_module_writes_excel(self) -> None:
-        # Kural: Excel'e yalniz stations/kayit.py yazar. Tek izinli istisna: erpnext/kapi.py kisa kapamadan
-        # sonra is emri durumunu record_work_order_state ile gonderir (AGENTS.md). Kapsam: ogrenci alanlari.
+        # Kural: Excel'e yalniz stations/kayit.py yazar. Kapsam: istasyon, ERPNext ve arac kodu.
         sink_cagrisi = re.compile(r"\brecord_(kiosk_event|work_order_state|quality_override|system_oee_log|local_counts_reset|[a-z_]+)\s*\(")
         dogrudan = re.compile(r"\bWorkbook\s*\(|\.save\s*\(|load_workbook\s*\((?![^)]*read_only\s*=\s*True)")
-        istisna = {ROOT / "mes_web" / "stations" / "kayit.py": None,
-                   ROOT / "mes_web" / "erpnext" / "kapi.py": {"record_work_order_state"}}
+        kapi = ROOT / "mes_web" / "stations" / "kayit.py"
         for kok in (ROOT / "mes_web" / "stations", ROOT / "mes_web" / "erpnext", ROOT / "tools"):
             for path in sorted(kok.rglob("*.py")):
                 metin = path.read_text(encoding="utf-8")
                 with self.subTest(dosya=str(path.relative_to(ROOT))):
                     self.assertIsNone(dogrudan.search(metin), "openpyxl ile dogrudan Excel yazimi")
-                    if path in istisna and istisna[path] is None:
-                        continue
-                    izinli = istisna.get(path, set())
-                    bulunan = {m.group(0).split("(")[0].strip() for m in sink_cagrisi.finditer(metin)}
-                    self.assertEqual(bulunan - izinli, set())
+                    if path != kapi:
+                        self.assertIsNone(sink_cagrisi.search(metin))
 
 if __name__ == "__main__":
     unittest.main()

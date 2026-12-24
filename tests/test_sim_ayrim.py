@@ -22,8 +22,6 @@ SIM_AYARLARI = {
 SIM_DOSYALARI = {
     "OEE_RUNTIME_STATE_PATH": "oee_runtime_state.json",
     "EXCEL_WORKBOOK_PATH": "MES_SIM.xlsx",
-    "FERP_EXPORT_PENDING_DIR": "ferp_exports/pending",
-    "FERP_EXPORT_EXAMPLES_DIR": "ferp_exports/examples/ferp_xls_seeded",
 }
 
 
@@ -46,7 +44,7 @@ class SimAyrimTests(unittest.TestCase):
             "PORT=8090",
             'export MES_WEB_PORT="$PORT"',
             'SIM_DIR="$REPO_ROOT/logs/sim"',
-            'mkdir -p "$SIM_DIR/ferp_exports/pending"',
+            'mkdir -p "$SIM_DIR"',
         ):
             self.assertIn(satir, satirlar)
         for ayar, deger in SIM_AYARLARI.items():
@@ -64,7 +62,7 @@ class SimAyrimTests(unittest.TestCase):
             "$Port = 8090",
             "$env:MES_WEB_PORT = [string]$Port",
             "$simDir = Join-Path $projectRoot 'logs\\sim'",
-            r"New-Item -ItemType Directory -Force -Path (Join-Path $simDir 'ferp_exports\pending') | Out-Null",
+            "New-Item -ItemType Directory -Force -Path $simDir | Out-Null",
         ):
             self.assertIn(satir, satirlar)
         for ayar, deger in SIM_AYARLARI.items():

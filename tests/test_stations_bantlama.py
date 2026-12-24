@@ -17,7 +17,7 @@ from mes_web.excel_runtime import ExcelRuntimeSink
 from mes_web.stations import bridge
 from mes_web.stations.kayit import Kayit
 from mes_web.stations.routes import build_station_router
-from test_stations import _Sink, _manager
+from test_stations import _Sink, _hazirla, _manager
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +38,7 @@ class BantlamaTests(unittest.TestCase):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.request_count = 0
+        _hazirla(self.client, "kesim", "bantlama")
 
     def istegim(self) -> str:
         self.request_count += 1
@@ -55,7 +56,7 @@ class BantlamaTests(unittest.TestCase):
         for _ in range(cuts):
             bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
         self.assertEqual(self.istasyon("kesim", "bitir").status_code, 200)
-        self.assertEqual(self.istasyon("bantlama", "basla").status_code, 200)
+        self.assertEqual(self.istasyon("bantlama", "basla", order_id).status_code, 200)
 
     def kutuyu_tamamla(self, teslim_id: str = "") -> str:
         for step in range(1, 6):
@@ -66,7 +67,7 @@ class BantlamaTests(unittest.TestCase):
     def test_cutting_must_finish_and_taping_must_start(self) -> None:
         self.istasyon("kesim", "basla", "WO-1")
         response = self.adim(1)
-        self.assertEqual((response.status_code, response.json()["detail"]), (409, "KESIM_BITMEDI"))
+        self.assertEqual((response.status_code, response.json()["detail"]), (409, "BANTLAMA_BASLAMADI"))
         for _ in range(6):
             bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
         self.istasyon("kesim", "bitir")
@@ -74,7 +75,7 @@ class BantlamaTests(unittest.TestCase):
         self.assertEqual((response.status_code, response.json()["detail"]), (409, "BANTLAMA_BASLAMADI"))
         state = self.manager.read_state()
         progress = self.client.get("/api/v2/bantlama").json()
-        self.assertEqual((progress["kalan_bant"], progress["siradaki_adim"]), (6, None))
+        self.assertEqual((progress["order_id"], progress["siradaki_adim"]), ("", None))
         self.assertEqual(state, self.manager.read_state())
 
     def test_step_validation_and_skipping(self) -> None:
@@ -104,7 +105,7 @@ class BantlamaTests(unittest.TestCase):
         self.assertEqual((response.status_code, response.json()["detail"]), (409, "BANT_YOK"))
         progress = self.client.get("/api/v2/bantlama").json()
         self.assertEqual((progress["teslim_sayisi"], progress["kalan_bant"], progress["aktif_kutu"]), (3, 0, None))
-        order = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]
+        order = self.client.get("/api/v2/istasyonlar?istasyon=bantlama").json()["progress"]["order"]
         self.assertTrue(order["istasyonlar"]["bantlama"]["bitir_acik"])
         self.assertEqual(self.istasyon("bantlama", "bitir").status_code, 200)
 
@@ -136,13 +137,13 @@ class BantlamaTests(unittest.TestCase):
             for cut in range(1, cuts + 1):
                 bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
                 if order_id == "WO-2" and cut in (5, 6):
-                    order = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]
+                    order = self.client.get("/api/v2/istasyonlar?istasyon=kesim").json()["progress"]["order"]
                     cutting = order["istasyonlar"]["kesim"]
                     self.assertEqual((cutting["adet"], cutting["minimum"]), (cut, 6))
                     self.assertIs(cutting["bitir_acik"], cut == 6)
             self.assertEqual(self.istasyon("kesim", "bitir").status_code, 200)
-            self.assertEqual(self.istasyon("bantlama", "basla").status_code, 200)
-            order = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]
+            self.assertEqual(self.istasyon("bantlama", "basla", order_id).status_code, 200)
+            order = self.client.get("/api/v2/istasyonlar?istasyon=bantlama").json()["progress"]["order"]
             self.assertEqual(order["istasyonlar"]["kesim"]["minimum"], 6)
             self.assertEqual(self.client.get("/api/v2/bantlama").json()["ara_stok"], 1)
             for serial in range(1, 4):
@@ -151,7 +152,6 @@ class BantlamaTests(unittest.TestCase):
             self.assertEqual(progress["ara_stok"], opening + cuts - 2 * progress["teslim_sayisi"])
             self.assertEqual(progress["ara_stok"], 1)
             self.istasyon("bantlama", "bitir")
-            self.manager.close_active_work_order_short("Bantlama masa provası", expected_order_id=order_id)
             opening = progress["ara_stok"]
 
     def test_excel_contains_box_step_events_once_in_order(self) -> None:

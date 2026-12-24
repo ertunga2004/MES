@@ -1,4 +1,4 @@
-"""ERPNext'ten MES kuyruğuna salt okunur iş emri yoklaması."""
+"""ERPNext yoklaması: açık emirleri MES kuyruğuna alır, biten istasyonları geri bildirir."""
 
 from __future__ import annotations
 
@@ -43,8 +43,20 @@ def _listed_as_new(summary: dict, existing: dict) -> bool:
     return not isinstance(name, str) or name.strip() not in existing
 
 
+def _eski_bicimli(state: dict) -> set[str]:
+    """Operasyon denetiminden önceki sürümde alınmış, işe başlanmamış ERPNext emirleri."""
+    return {oid for oid, order in state["workOrders"]["ordersById"].items()
+            if order.get("status") == "queued" and (order.get("erpnext") or {}).get("name")
+            and "planlanan_baslangic" not in order["erpnext"] and not bridge.emir_satirlari(state, oid).get("akis")}
+
+
 def _is_closed(detail: dict) -> bool:
     return detail.get("docstatus") == 2 or detail.get("status") in _CLOSED
+
+
+def _sahada(rows: dict) -> bool:
+    """Bir istasyonda baslamis, paketlemesi bitmemis emir. Cekirdekte `completed` olsa da ERPNext'te aciktir."""
+    return rows.get("akis") == bridge.AKIS and rows.get("paketleme", {}).get("durum") != bridge.BITTI
 
 
 def _read_document(fetch, name: str):
@@ -63,7 +75,10 @@ class ErpNextSource:
         self.kayit: Kayit | None = None
 
     def status(self) -> dict:
-        return {**self._status, "hatalar": outbox.errors(self._outbox)}
+        return {**self._status, **outbox.ozet(self._outbox), "hatalar": outbox.errors(self._outbox)}
+
+    def yeniden_dene(self) -> int:
+        return outbox.yeniden_dene(self._outbox)
 
     def poll(self, manager, config) -> bool:
         at = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -71,15 +86,15 @@ class ErpNextSource:
             token = _api_token(config.erpnext_url)
             with client.ErpNextClient(base_url=config.erpnext_url, api_token=token) as erp:
                 changed, degraded = self._pull(manager, erp)
-        except ErpUnavailable:
-            self._status = {**self._status, "durum": "offline", "son_yoklama": at}
+        except (ErpUnavailable, ErpResponseError) as exc:
+            reporter.sirala(self._outbox, manager.read_state())
+            durum = "offline" if isinstance(exc, ErpUnavailable) else "degraded"
+            self._status = {**self._status, "durum": durum, "son_yoklama": at}
             return False
-        except ErpResponseError:
-            self._status = {**self._status, "durum": "degraded", "son_yoklama": at}
-            return False
+        reporter.sirala(self._outbox, manager.read_state())  # iptaller işlendikten sonra
         degraded = reporter.flush(self._outbox, config.erpnext_url, token) or degraded
         self._status = {
-            "durum": "degraded" if degraded else "connected",
+            "durum": "degraded" if degraded or outbox.ozet(self._outbox)["reddedilenler"] else "connected",
             "son_yoklama": at,
             "son_basarili_yoklama": at if not degraded else self._status["son_basarili_yoklama"],
         }
@@ -87,8 +102,10 @@ class ErpNextSource:
 
     def _pull(self, manager, erp: client.ErpNextClient) -> tuple[bool, bool]:
         summaries = erp.list_open_work_orders()
-        existing = manager.read_state()["workOrders"]["ordersById"]
-        new_summaries = [row for row in summaries if _listed_as_new(row, existing)]
+        state = manager.read_state()
+        existing = state["workOrders"]["ordersById"]
+        eski = _eski_bicimli(state)
+        new_summaries = [row for row in summaries if _listed_as_new(row, existing) or row["name"].strip() in eski]
         details = {}
 
         def read_order(name: str) -> dict:
@@ -109,11 +126,20 @@ class ErpNextSource:
             if detail.get("docstatus") == 1 and not _is_closed(detail):
                 incoming.append(row)
 
-        closed_ids = []
+        # Yeni denetimden geçmeyen eski emir kioskta seçilemesin; ERPNext'te düzelince yeniden gelir.
+        listed = {row["name"].strip() for row in new_summaries if isinstance(row.get("name"), str)}
+        closed_ids = sorted((eski & listed) - {row["orderId"] for row in incoming})
         cancellations = {}
         for oid, order in existing.items():
             name = order.get("erpnext", {}).get("name")
-            if order.get("status") not in _TRACKED or not isinstance(name, str) or not name.strip():
+            rows = bridge.emir_satirlari(state, oid)
+            sahada = _sahada(rows)
+            if not isinstance(name, str) or not name.strip() or rows.get("erp_iptal_uyari"):
+                continue
+            if rows.get("akis") == bridge.AKIS:
+                if not sahada:
+                    continue
+            elif order.get("status") not in _TRACKED:
                 continue
             try:
                 detail = details.get(name) or read_order(name)
@@ -127,32 +153,27 @@ class ErpNextSource:
                 continue
             if _is_closed(detail):
                 closed_ids.append(oid)
-            if detail.get("docstatus") == 2:
+            if detail.get("docstatus") == 2 or (sahada and _is_closed(detail)):
                 cancellations[oid] = datetime.now().astimezone().isoformat(timespec="microseconds")
 
         changed = False
         if closed_ids:
             changed = bool(manager.drop_queued_orders(closed_ids)["dropped"])
-        if cancellations:
-            changed = self._record_cancellation(manager, cancellations) or changed
+        for oid, at in cancellations.items():
+            changed = self._record_cancellation(manager, oid, at) or changed
         if incoming:
             manager.import_work_orders(incoming, replace_existing=False)
             changed = True
         return changed, degraded
 
-    def _record_cancellation(self, manager, cancellations: dict[str, str]) -> bool:
-        snapshot = manager.read_state()
-        oid = bridge.active_order_id(snapshot)
-        if oid not in cancellations:
-            return False
-        rows = (snapshot.get("stations", {}).get("orders") or {}).get(oid, {})
-        at = rows.get("erp_iptal_at") or cancellations[oid]
+    def _record_cancellation(self, manager, oid: str, at: str) -> bool:
+        at = bridge.emir_satirlari(manager.read_state(), oid).get("erp_iptal_at") or at
 
         def mark(state: dict) -> tuple[dict, bool]:
-            if bridge.active_order_id(state) != oid:
+            rows = bridge.emir_satirlari(state, oid)
+            if not _sahada(rows):
                 return {}, False
             data = section(state)
-            rows = data["orders"].setdefault(oid, {})
             if rows.get("erp_iptal"):
                 return rows, False
             rows.update(erp_iptal=True, erp_iptal_at=at)

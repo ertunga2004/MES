@@ -832,6 +832,7 @@ class DashboardStore:
                 )
             inventory_rows.sort(key=lambda row: (-row["quantity"], row["stock_code"], row["match_key"]))
 
+            panelden = self.config.work_order_source != "erpnext"  # ERPNext emirleri istasyon kiosklarindan yurur
             module["work_orders"] = {
                 "enabled": True,
                 "updated_at": payload.get("lastUpdatedAt") or payload.get("lastSnapshotLoggedAt") or module["work_orders"].get("updated_at"),
@@ -847,9 +848,9 @@ class DashboardStore:
                         ) / 60000.0,
                         3,
                     ),
-                    "can_start": active_order is None,
-                    "can_accept": bool(active_order and active_order.get("status") == "pending_approval"),
-                    "can_rollback": active_order is not None,
+                    "can_start": panelden and active_order is None,
+                    "can_accept": panelden and bool(active_order and active_order.get("status") == "pending_approval"),
+                    "can_rollback": panelden and active_order is not None,
                 },
                 "summary": {
                     "queued_count": len(queue_orders),
@@ -860,7 +861,7 @@ class DashboardStore:
                     "last_completed_at": work_orders_payload.get("lastCompletedAt"),
                 },
                 "source": {
-                    "folder": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("folder") or self.config.work_orders_dir),
+                    "folder": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("folder") or self.config.ornek_emirler_path.parent),
                     "file": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("file") or ""),
                     "loaded_at": (((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("loadedAt")),
                 },

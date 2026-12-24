@@ -1,6 +1,6 @@
 """Zeynep'in ray yonlendiricisi (B2.7, B2.3, B2.8, B2.4). Iskelet: Atolye; icini Zeynep doldurur.
 
-Beklenen uclar: bantlama, kalite, kapat-eksik, izleme uclari; izleyici baslat()'ta.
+Uclar: bantlama, paketleme, kalite, izleme; izleyici baslat()'ta.
 Sozlesme (`routes.py` bunu cagirir, adlari ve imzalari degistirme):
 - `build_router(ortam)`: uclari ekleyip yonlendiriciyi dondurur.
 - `baslat(ortam)`: sunucu acilisinda BIR KEZ cagrilir; arka plan isi (MQTT dinleyici vb.) burada baslar.
@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from . import bantlama
+from . import bantlama, paketleme
 from .izleyici import Kalite, KutuIzleyici, kalite_ozeti
 from .ortam import RayOrtami
 
@@ -53,6 +53,24 @@ def build_router(ortam: RayOrtami) -> APIRouter:
             raise HTTPException(status_code=400, detail="ADIM_GECERSIZ")
         try:
             sonuc = bantlama.adim_kaydi(ortam.kayit, request_id=request_id, adim=adim)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"ok": True, "event": sonuc["olay"], "duplicate": sonuc["yinelenen"]}
+
+    @router.get("/api/v2/paketleme")
+    def paketleme_durumu() -> dict[str, Any]:
+        return paketleme.progress(ortam.get_manager().read_state())
+
+    @router.post("/api/v2/paketleme/adim")
+    def paketleme_adimi(payload: dict[str, Any]) -> dict[str, Any]:
+        request_id = payload.get("request_id")
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise HTTPException(status_code=400, detail="REQUEST_ID_GEREKLI")
+        paket, adim = payload.get("paket"), payload.get("adim")
+        if type(paket) is not int or type(adim) is not int:
+            raise HTTPException(status_code=400, detail="ADIM_GECERSIZ")
+        try:
+            sonuc = paketleme.adim_kaydi(ortam.kayit, request_id=request_id, paket=paket, adim=adim)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"ok": True, "event": sonuc["olay"], "duplicate": sonuc["yinelenen"]}
@@ -116,6 +134,15 @@ def build_router(ortam: RayOrtami) -> APIRouter:
             },
         }
 
+    @router.post("/api/v2/kalite/karar")
+    def kalite_karar(payload: dict[str, Any]) -> dict[str, Any]:
+        request_id, order_id = istek_alanlari(payload)
+        try:
+            sonuc = kalite.karar_ver(order_id, str(payload.get("box_id") or ""), str(payload.get("karar") or ""), request_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"ok": True, "event": sonuc["olay"], "duplicate": sonuc["yinelenen"]}
+
     @router.post("/api/v2/kalite/kayip")
     def kalite_kayip(payload: dict[str, Any]) -> dict[str, Any]:
         request_id, order_id = istek_alanlari(payload)
@@ -123,18 +150,6 @@ def build_router(ortam: RayOrtami) -> APIRouter:
             return kalite.kayip(order_id, request_id)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    @router.post("/api/v2/is-emri/kapat-eksik")
-    def kapat_eksik(payload: dict[str, Any]) -> dict[str, Any]:
-        _, order_id = istek_alanlari(payload)
-        try:
-            result = kalite.eksik_kapat(order_id)
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {
-            "status": "already_closed" if result.get("already_closed") else "completed",
-            "order": result["order"], "erpnext_report": result["erpnext_report"],
-        }
 
     return router
 

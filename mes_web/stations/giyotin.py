@@ -14,6 +14,7 @@ from uuid import uuid4
 from ..config import AppConfig
 from . import bridge
 from .ortam import RayOrtami
+from .table import station_by_id
 
 _LOG = logging.getLogger(__name__)
 _KANALLAR = ("status", "evt", "heartbeat", "log")
@@ -44,6 +45,9 @@ def _cihaz_guncel(online: bool, son_durum_zamani: float | None, simdi: float) ->
     return online and son_durum_zamani is not None and 0 <= simdi - son_durum_zamani <= _DURUM_GECERLILIK_SANIYE
 
 
+_KESIM = station_by_id("kesim")
+
+
 def izin_hesapla(state: dict | None, cihaz: dict, simdi: float) -> tuple[bool, str]:
     """MES ve cihaz durumunun anlık görüntüsünden izin kuralını hesaplar."""
     if not isinstance(state, dict) or not isinstance(vardiya := state.get("shift"), dict):
@@ -55,7 +59,7 @@ def izin_hesapla(state: dict | None, cihaz: dict, simdi: float) -> tuple[bool, s
     emirler = istasyonlar.get("orders", {}) if isinstance(istasyonlar, dict) else None
     if not isinstance(emirler, dict):
         return False, "durum_gecersiz"
-    oid = bridge.active_order_id(state)
+    oid = bridge.aktif(state, "kesim")
     emir = emirler.get(oid, {})
     if not isinstance(emir, dict) or not isinstance(kesim := emir.get("kesim", {}), dict):
         return False, "durum_gecersiz"
@@ -63,6 +67,8 @@ def izin_hesapla(state: dict | None, cihaz: dict, simdi: float) -> tuple[bool, s
         return False, "erp_iptal"
     if not oid or kesim.get("durum") != bridge.BASLADI:
         return False, "is_emri_bitti"
+    if not bridge.oturum(state, _KESIM)["tamam"]:  # vardiyayi baska istasyon acmis olabilir
+        return False, "kontrol_gerekli"
     if not _cihaz_guncel(cihaz.get("online", False), cihaz.get("son_durum_zamani"), simdi):
         return False, "baglanti_koptu"
     return True, ""
@@ -225,7 +231,7 @@ class GiyotinDinleyici:
                 return
             simdi = monotonic()
             kural, neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
-            oid = bridge.active_order_id(state) if isinstance(state, dict) else ""
+            oid = bridge.aktif(state, "kesim") if isinstance(state, dict) else ""
             ayar_bekleniyor = self._ayar_son_tarih is not None
             hedef = oid if kural and self._kapama_nedeni is None and not ayar_bekleniyor else ""
             if ayar_bekleniyor and kural:
@@ -279,7 +285,7 @@ class GiyotinDinleyici:
                     return
                 if hedef:
                     kural, guncel_neden = izin_hesapla(state, self._cihaz_durumu(), simdi)
-                    if not kural or bridge.active_order_id(state) != hedef or self._kapama_nedeni is not None:
+                    if not kural or bridge.aktif(state, "kesim") != hedef or self._kapama_nedeni is not None:
                         self._kapama_nedeni = self._kapama_nedeni or guncel_neden or "is_emri_bitti"
                         hedef, neden = "", self._kapama_nedeni
 
@@ -551,7 +557,7 @@ class GiyotinDinleyici:
             return {"bagli": _cihaz_guncel(self._online, self._son_durum_zamani, simdi),
                     "izin": (self._mqtt_bagli and kural and self._kapama_nedeni is None
                              and not self._izin_dur.is_set()
-                             and self._gonderilen_izin == bridge.active_order_id(state)),
+                             and self._gonderilen_izin == bridge.aktif(state, "kesim")),
                     "kural": kural, "neden": neden if self._yayin_yetkisi else "yayin_yetkisi_yok",
                     "n": self._son.get("n", 0), "boot": self._son.get("boot", ""),
                     **{alan: self._son.get(alan) for alan in _AYARLAR},

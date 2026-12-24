@@ -1,24 +1,31 @@
-"""Teslim edilen kutuları konveyörün ENQ çevrimleriyle eşler."""
+"""Konveyor kalitesi: bandin olaylarini konveyorun emrindeki kutularla esler ve kutu kararlarini yazar.
+
+- Yalniz konveyorun aktif emri islenir; baska istasyondaki emirlerin kutularina dokunulmaz.
+- Banda giren ilk oge, teslim sirasindaki ilk bos kutuya baglanir (FIFO).
+- Renk dogruysa kutu kendiliginden saglam sayilir. Renk uyusmazsa kutu operator karari bekler.
+- BELIRSIZ olcum siradaki kutunun yerini tutar. Operator rework der, kutu banda yeniden konur ve
+  sonra gelen ilk uygun oge o yere gecer. Emirde bos kutu kalmadiysa rework kendiliginden sayilir.
+- Kutulardan fazla gelen ogeler `fazla` gorunur, emre yazilmaz.
+- Kararsiz ve fazla ogeler OEE'ye sayilmaz; karar verilince sayilir.
+- Rework saglam sayilir (pakete girer), OEE'de REWORK olarak gorunur.
+"""
 
 from __future__ import annotations
 
 import logging
-from collections import deque
-from threading import Event, Lock, Thread
+from threading import Event, Thread
+from typing import Any
 
-from ..config import AppConfig
-from ..erpnext import kapi
-from ..oee_state import build_work_order_snapshot
+from ..oee_state import _recompute_item_counts
 from ..parsers import normalize_color
 from ..store import parse_iso_text
 from . import bridge
-from .kayit import MAX_RECEIPTS, section
+from .kayit import Kayit, section
 from .ortam import RayOrtami
 
-
 _LOG = logging.getLogger(__name__)
-_KALITE_KILIDI = Lock()
-_BITIS_BEKLEYEN = "konveyor_bitis_bekleyen"
+MEGA_KUYRUK_SINIRI = 6  # CPP/mega.cpp MAX_PENDING_ITEMS; fazlasini Mega dusurur
+KARARLAR = {"saglam": "GOOD", "rework": "REWORK", "hurda": "SCRAP"}
 
 
 def _cevrim(item: dict) -> tuple[str, str]:
@@ -26,323 +33,275 @@ def _cevrim(item: dict) -> tuple[str, str]:
     return str(item.get("item_id") or "").strip(), stamp if isinstance(stamp, str) else ""
 
 
-def kutulari_bagla(state: dict) -> tuple[int, bool]:
-    """Bir durum kilidi içinde yalnız stations.links alanını günceller."""
-    stations = state.get("stations") or {}
-    links = stations.get("links") or {}
-    boxes = stations.get("kutular") or {}
-    if not boxes and not links:
-        return 0, False
-
-    items = {}
-    for item in (state.get("itemsById") or {}).values():
-        if not isinstance(item, dict):
-            continue
-        identity = _cevrim(item)
-        at = parse_iso_text(identity[1])
-        if identity[0] and at is not None:
-            items.setdefault(identity, (at, item))
-
-    linked = set()
-    changed = False
-    for link in links.values():
-        identity = _cevrim(link)
-        linked.add(identity)
-        kopuk = identity not in items
-        if kopuk != bool(link.get("kopuk")):
-            if kopuk:
-                link["kopuk"] = True
-            else:
-                link.pop("kopuk", None)
-            changed = True
-
-    pending = []
-    for box_id, box in boxes.items():
-        if box_id in links or box.get("durum") != "teslim" or box.get("karar"):
-            continue
-        teslim_at = box.get("teslim_at")
-        at = parse_iso_text(teslim_at if isinstance(teslim_at, str) else None)
-        if at is not None:
-            pending.append((at, box_id))
-
-    available = deque(sorted(
-        ((at, identity, item) for identity, (at, item) in items.items() if identity not in linked),
-        key=lambda entry: entry[0],
-    ))
-    count = 0
-    for teslim_at, box_id in sorted(pending):
-        while available and available[0][0] <= teslim_at:
-            available.popleft()
-        if not available:
-            break
-        _, (item_id, queued_at), item = available.popleft()
-        links[box_id] = {"item_id": item_id, "queued_at": queued_at, "measure_id": item.get("measure_id") or ""}
-        count += 1
-    if count or changed:
-        state.setdefault("stations", {})["links"] = links
-    return count, bool(count or changed)
-
-
-def _kutular(state: dict, oid: str) -> dict:
-    return {bid: box for bid, box in (state.get("stations") or {}).get("kutular", {}).items()
-            if box.get("order_id") == oid}
-
-
 def _item_index(state: dict) -> dict:
     return {_cevrim(item): item for item in (state.get("itemsById") or {}).values() if isinstance(item, dict)}
 
 
-def _sayim(boxes: dict) -> tuple[int, int]:
-    return (sum(box.get("karar") == "onay" for box in boxes.values()),
-            sum(box.get("karar") == "hurda" for box in boxes.values()))
+def _bagsiz_ogeler(state: dict, oid: str) -> list[tuple[Any, tuple[str, str], dict]]:
+    """Konveyor bu emirde basladiktan sonra banda giren ve hicbir kutuya baglanmamis ogeler."""
+    baslangic = parse_iso_text(bridge.emir_satirlari(state, oid).get("konveyor", {}).get("basladi_at"))
+    if baslangic is None:
+        return []
+    bagli = {_cevrim(link) for link in ((state.get("stations") or {}).get("links") or {}).values()}
+    sonuc = []
+    for kimlik, item in _item_index(state).items():
+        at = parse_iso_text(kimlik[1])
+        if kimlik[0] and at is not None and at >= baslangic and kimlik not in bagli:
+            sonuc.append((at, kimlik, item))
+    return sorted(sonuc, key=lambda row: row[:2])
 
 
-def _teslim_hazir(order: dict, rows: dict, boxes: dict) -> bool:
-    if any(box.get("durum") == "bantlaniyor" for box in boxes.values()):
+def kutulari_bagla(state: dict) -> tuple[int, bool]:
+    """Bir durum kilidi icinde yalniz state["stations"] alanini gunceller."""
+    data = state.get("stations") or {}
+    links = data.get("links") or {}
+    index = _item_index(state)
+    degisti = False
+    for link in links.values():
+        kopuk = _cevrim(link) not in index
+        if kopuk != bool(link.get("kopuk")):
+            link.update(kopuk=True) if kopuk else link.pop("kopuk", None)
+            degisti = True
+
+    oid = bridge.aktif(state, "konveyor")
+    if not oid:
+        return 0, degisti
+    kutular = bridge.emrin_kutulari(state, oid)
+    belirsiz = [b for b in data.get("belirsiz") or [] if b.get("order_id") == oid]
+    tutulan = {b["box_id"] for b in belirsiz if b.get("box_id")}
+    bos = [bid for bid, box in sorted(kutular.items(), key=lambda kv: (str(kv[1].get("teslim_at") or ""), kv[0]))
+           if box.get("durum") == "teslim" and not box.get("karar") and bid not in links and bid not in tutulan]
+
+    olaylar = [(at, 1, kimlik, item) for at, kimlik, item in _bagsiz_ogeler(state, oid)]
+    for b in belirsiz:
+        at = parse_iso_text(b.get("at"))
+        if b.get("durum") == "yeni" and at is not None:
+            olaylar.append((at, 0, ("", ""), b))
+    sayi = 0
+    for _at, oge_mi, kimlik, kayit in sorted(olaylar, key=lambda row: row[:3]):
+        if not oge_mi:
+            onceki = next((b for b in belirsiz if b.get("durum") == "rework"), None)
+            if bos:
+                kayit.update(durum="bekliyor", box_id=bos.pop(0))
+            elif onceki is not None:  # yeniden konan kutu yine okunamadi
+                onceki.update(durum="bekliyor", measure_id=kayit.get("measure_id"), at=kayit.get("at"))
+                kayit["durum"] = "yinelendi"
+            else:
+                kayit["durum"] = "fazla"
+            degisti = True
+            continue
+        yer = next((b for b in belirsiz if b.get("durum") == "rework"), None)
+        if yer is None and not bos:
+            yer = next((b for b in belirsiz if b.get("durum") == "bekliyor"), None)
+        if yer is not None:
+            bid = yer["box_id"]
+            yer["durum"] = "yerlesti"
+            kutular[bid]["rework"] = True
+        elif bos:
+            bid = bos.pop(0)
+        else:
+            break  # kalan ogeler fazla
+        links[bid] = {"item_id": kimlik[0], "queued_at": kimlik[1], "measure_id": kayit.get("measure_id") or ""}
+        sayi += 1
+    if sayi:
+        section(state)["links"] = links
+    return sayi, bool(sayi or degisti)
+
+
+def _kutu_ogesi(state: dict, bid: str) -> dict | None:
+    link = ((state.get("stations") or {}).get("links") or {}).get(bid)
+    return _item_index(state).get(_cevrim(link)) if link else None
+
+
+def _uyusmazlik(state: dict, order: dict, bid: str) -> str:
+    """Tamamlanmis ogenin rengi emirden farkliysa okunan renk, degilse bos."""
+    item = _kutu_ogesi(state, bid)
+    if not item or not item.get("completed_at"):
+        return ""
+    okunan = normalize_color(item.get("final_color"))
+    return "" if okunan == normalize_color(order.get("productColor")) and okunan != "unknown" else okunan
+
+
+def _oee_yaz(state: dict, bid: str, box: dict, beklenen: str, at: str) -> bool:
+    """Kutu kararini OEE adedine yansitir. Bantta ogesi olmayan hurda icin sayim satiri acilir."""
+    items = state.setdefault("itemsById", {})
+    sinif = "SCRAP" if box["karar"] == "hurda" else "REWORK" if box.get("rework") else "GOOD"
+    item = _kutu_ogesi(state, bid)
+    if item is None:
+        if sinif != "SCRAP":
+            return False
+        item = items.setdefault(f"kutu:{bid}", {
+            "item_id": bid, "final_color": beklenen, "color": beklenen, "completed_at": at, "count_in_oee": True,
+            "queue_status": "completed", "decision_source": "OPERATOR",
+        })
+    if not item.get("completed_at"):
         return False
-    if rows.get("erp_iptal"):
-        return rows.get("bantlama", {}).get("durum") == bridge.BITTI
-    return sum(box.get("durum") == "teslim" for box in boxes.values()) == int(order["quantity"])
+    bekliyordu = item.pop("oee_karar_bekliyor", False)
+    if item.get("classification") == sinif and not bekliyordu:
+        return False
+    if bekliyordu:
+        item["count_in_oee"] = True
+    item.update(classification=sinif, updated_at=at)
+    _recompute_item_counts(state)
+    return True
+
+
+def _oee_beklet(state: dict, oid: str) -> bool:
+    """Cekirdek tamamlanan her ogeyi saglam sayar; karari olmayan ve fazla ogeleri sayimdan cikar."""
+    ogeler = [item for _at, _kimlik, item in _bagsiz_ogeler(state, oid)]
+    ogeler += [_kutu_ogesi(state, bid) for bid, box in bridge.emrin_kutulari(state, oid).items() if not box.get("karar")]
+    degisti = False
+    for item in ogeler:
+        if item and item.get("completed_at") and item.get("count_in_oee"):
+            item.update(count_in_oee=False, oee_karar_bekliyor=True)
+            degisti = True
+    if degisti:
+        _recompute_item_counts(state)
+    return degisti
 
 
 def kalite_ozeti(state: dict) -> dict:
-    oid = bridge.active_order_id(state)
-    order = bridge.order_by_id(state, oid)
+    oid = bridge.aktif(state, "konveyor")
+    order = bridge.order_by_id(state, oid) if oid else None
     data = state.get("stations") or {}
-    links = data.get("links") or {}
-    linked = {_cevrim(link) for link in links.values()}
-    bagsiz = [{"item_id": key[0], "queued_at": key[1], "measure_id": item.get("measure_id") or ""}
-              for key, item in _item_index(state).items() if key[0] and key[1] and key not in linked]
-    summary = {"order_id": oid, "konveyor": bridge.BEKLIYOR, "erp_iptal": False,
-               "onay": 0, "hurda": 0, "bekleyen": 0, "kutular": [], "bagsiz_ogeler": bagsiz,
-               "kayip_acik": False, "eksik_kapat_acik": False}
+    kuyruk = len(state.get("queueOrder") or [])
+    ozet: dict[str, Any] = {
+        "order_id": oid, "renk": "", "hedef": 0, "erp_iptal": False, "saglam": 0, "rework": 0, "hurda": 0,
+        "bekleyen": 0, "kutular": [], "fazla": 0, "bitir_acik": False,
+        "kuyruk": kuyruk, "kuyruk_siniri": MEGA_KUYRUK_SINIRI, "kuyruk_dolu": kuyruk >= MEGA_KUYRUK_SINIRI,
+    }
     if order is None:
-        return summary
-    rows = (data.get("orders") or {}).get(oid, {})
-    boxes = _kutular(state, oid)
-    onay, hurda = _sayim(boxes)
-    pending = sum(box.get("durum") == "teslim" and not box.get("karar") for box in boxes.values())
-    durum = rows.get("konveyor", {}).get("durum", bridge.BASLADI if boxes else bridge.BEKLIYOR)
-    iptal = bool(rows.get("erp_iptal"))
-    for bid, box in boxes.items():
-        view = {**box, "box_id": bid, "item_id": links.get(bid, {}).get("item_id", "")}
-        if box.get("karar") == "hurda":
-            view["uyari"] = f"HURDA: {bid} kutusunu hurda kabına koy, pakete koyma"
-        summary["kutular"].append(view)
-    summary.update(konveyor=durum, erp_iptal=iptal, onay=onay, hurda=hurda, bekleyen=pending,
-                   kayip_acik=bool(pending and _teslim_hazir(order, rows, boxes)),
-                   eksik_kapat_acik=bool(not iptal and hurda and durum == bridge.BITTI))
-    return summary
+        return ozet
+    links = data.get("links") or {}
+    belirsiz = {b["box_id"]: b for b in data.get("belirsiz") or []
+                if b.get("box_id") and b.get("durum") in ("bekliyor", "rework")}
+    for bid, box in bridge.emrin_kutulari(state, oid).items():
+        if box.get("durum") != "teslim":
+            continue
+        item = _kutu_ogesi(state, bid)
+        link = links.get(bid) or {}
+        uyusmazlik = "" if box.get("karar") else _uyusmazlik(state, order, bid)
+        if box.get("karar"):
+            durum = "hurda" if box["karar"] == "hurda" else "rework" if box.get("rework") else "saglam"
+        elif bid in belirsiz:
+            durum = "belirsiz" if belirsiz[bid]["durum"] == "bekliyor" else "rework_bekleniyor"
+        elif uyusmazlik:
+            durum = "uyusmazlik"
+        elif link.get("kopuk"):
+            durum = "bag_koptu"
+        else:
+            durum = "bantta" if item else "bekliyor"
+        ozet["kutular"].append({"box_id": bid, "durum": durum, "item_id": link.get("item_id") or "",
+                                "okunan": normalize_color(item.get("final_color") or item.get("sensor_color")) if item else "",
+                                "karar_gerekli": durum in ("belirsiz", "uyusmazlik", "bag_koptu")})
+        ozet[durum if durum in ("saglam", "rework", "hurda") else "bekleyen"] += 1
+    ozet.update(renk=bridge.renk(order), hedef=bridge.kutu_adedi(order), fazla=len(_bagsiz_ogeler(state, oid)),
+                erp_iptal=bool(bridge.emir_satirlari(state, oid).get("erp_iptal")), bitir_acik=ozet["bekleyen"] == 0)
+    return ozet
+
+
+GELMEYEN = ("bekliyor", "bantta", "rework_bekleniyor")
 
 
 class _KararHazir(ValueError):
-    pass
+    """Kutuya bu arada karar verilmis; otomatik yazim atlanir."""
 
 
 class Kalite:
     def __init__(self, ortam: RayOrtami) -> None:
         self._ortam = ortam
-        self._iptal_log_anahtari: tuple[str, int, int] | None = None
+
+    @property
+    def _kayit(self) -> Kayit:
+        return self._ortam.kayit
 
     def tur(self) -> None:
-        with _KALITE_KILIDI:
-            manager = self._ortam.get_manager()
-            self._kararlar(manager)
-            self._istasyonlari_bitir(manager)
-            self._iptal_kapat(manager)
-
-    def _kararlar(self, manager) -> None:
-        manager.edit_stations(kutulari_bagla)
+        """Yeni ogeleri baglar, rengi dogru tamamlanan kutulari saglam sayar."""
+        manager = self._ortam.get_manager()
+        manager.edit_stations(self._esitle)
         state = manager.read_state()
-        data = state.get("stations") or {}
-        items = _item_index(state)
-        for bid, box in (data.get("kutular") or {}).items():
-            if box.get("durum") != "teslim" or box.get("karar"):
-                continue
-            oid = box["order_id"]
-            order = bridge.order_by_id(state, oid)
-            link = (data.get("links") or {}).get(bid)
-            if order is None or not link:
-                continue
-            expected = normalize_color(order.get("productColor"))
-            item = items.get(_cevrim(link))
-            if item and item.get("completed_at"):
-                observed = normalize_color(item.get("final_color"))
-                choice = "onay" if observed == expected and expected != "unknown" else "hurda"
-                if choice == "hurda":
-                    manager.hurda_tampondan_dus(observed, anahtar=bid, adet=1)
-                self._karar_yaz(bid, oid, choice, observed, expected, item_id=link.get("item_id", ""))
-            elif link.get("kopuk") and not item:
-                self._karar_yaz(bid, oid, "hurda", "yok", expected,
-                                item_id=link.get("item_id", ""), neden="bag_koptu")
-
-    def _karar_yaz(self, bid: str, oid: str, karar: str, okunan: str, beklenen: str,
-                   *, item_id: str = "", neden: str = "", kayip_istegi: str = "") -> bool:
-        def uygula(state, event):
-            data = section(state)
-            box = (data.get("kutular") or {}).get(bid)
-            if not box or box.get("order_id") != oid or box.get("durum") != "teslim" or box.get("karar"):
-                raise _KararHazir()
-            if kayip_istegi:
-                kutulari_bagla(state)
-                link = (data.get("links") or {}).get(bid, {})
-                item = _item_index(state).get(_cevrim(link), {})
-                if bridge.active_order_id(state) != oid:
-                    raise ValueError("ACTIVE_ORDER_MISMATCH")
-                if link.get("kopuk") or item.get("completed_at"):
-                    raise _KararHazir()
-                box["kayip_istegi"] = kayip_istegi
-            box.update(karar=karar, okunan=okunan, beklenen=beklenen, karar_nedeni=neden)
-            if self._bitise_hazir(state, oid):
-                # Kiosk onayı aktif emri temizleyebilir. Son kararla bitiş adayını birlikte sakla.
-                data.setdefault(_BITIS_BEKLEYEN, {})[oid] = True
-
-        result = self._ortam.kayit.kaydet({
-            "kod": "konveyor_onay" if karar == "onay" else "konveyor_hurda",
-            "request_id": f"kalite-{bid}", "istasyon": "konveyor", "order_id": oid, "box_id": bid,
-            "item_id": item_id, "renk": okunan, "okunan": okunan, "beklenen": beklenen, "neden": neden,
-        }, uygula)
-        return not result["yinelenen"]
-
-    def _istasyonlari_bitir(self, manager) -> None:
-        state = manager.read_state()
-        data = state.get("stations") or {}
-        candidates = set(data.get(_BITIS_BEKLEYEN) or {})
-        active = bridge.active_order_id(state)
-        if active:
-            candidates.add(active)
-        for oid in sorted(candidates):
-            if self._bitise_hazir(state, oid):
-                self._bitisi_yaz(oid)
-
-    def _bitisi_yaz(self, oid: str) -> None:
-        def uygula(current, event):
-            pending = section(current).get(_BITIS_BEKLEYEN, {})
-            if bridge.active_order_id(current) != oid and oid not in pending:
-                raise _KararHazir()
-            if not self._bitise_hazir(current, oid):
-                raise _KararHazir()
-            count, _ = _sayim(_kutular(current, oid))
-            row = bridge.station_row(current, oid, "konveyor")
-            row.update(durum=bridge.BITTI, adet=count, bitti_at=event["ts"])
-            event["adet"] = count
-            pending.pop(oid, None)
-
-        try:
-            self._ortam.kayit.kaydet({
-                "kod": "operasyon_tamamlandi", "request_id": f"konveyor-bitti-{oid}",
-                "istasyon": "konveyor", "order_id": oid, "erp_op": "Renk Ayirma", "fazla": 0,
-            }, uygula)
-        except _KararHazir:
+        oid = bridge.aktif(state, "konveyor")
+        order = bridge.order_by_id(state, oid) if oid else None
+        if order is None:
             return
+        for bid, box in bridge.emrin_kutulari(state, oid).items():
+            item = _kutu_ogesi(state, bid)
+            if not box.get("karar") and item and item.get("completed_at") and not _uyusmazlik(state, order, bid):
+                try:
+                    self._yaz(oid, bid, "rework" if box.get("rework") else "saglam", f"kalite-{bid}", otomatik=True)
+                except _KararHazir:
+                    continue
 
-    @staticmethod
-    def _bitise_hazir(state: dict, oid: str) -> bool:
-        order = bridge.order_by_id(state, oid)
-        rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
-        if order is None or rows.get("konveyor", {}).get("durum") == bridge.BITTI:
-            return False
-        boxes = _kutular(state, oid)
-        decided = sum(_sayim(boxes))
-        return bool(decided and _teslim_hazir(order, rows, boxes)
-                    and decided == sum(box.get("durum") == "teslim" for box in boxes.values()))
+    def _esitle(self, state: dict) -> tuple[int, bool]:
+        sayi, degisti = kutulari_bagla(state)
+        oid = bridge.aktif(state, "konveyor")
+        order = bridge.order_by_id(state, oid) if oid else None
+        for bid, box in (bridge.emrin_kutulari(state, oid) if order else {}).items():
+            if box.get("karar"):  # karar banttan once verildiyse oge tamamlaninca OEE'ye yansir
+                degisti |= _oee_yaz(state, bid, box, bridge.renk(order), self._ortam.now_text())
+        if order:
+            degisti |= _oee_beklet(state, oid)
+        return sayi, degisti
 
-    def _iptal_kapat(self, manager) -> None:
-        def uygunsa_kapat(state):
-            oid = bridge.active_order_id(state)
-            order = bridge.order_by_id(state, oid)
-            rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
-            if order is None or not rows.get("erp_iptal"):
-                self._iptal_log_anahtari = None
-                return None, False
-            if any(rows.get(station, {}).get("durum") == bridge.BASLADI
-                   for station in ("kesim", "bantlama", "konveyor")):
-                return None, False
-            boxes = _kutular(state, oid)
-            if any(box.get("durum") == "bantlaniyor" or (box.get("durum") == "teslim" and not box.get("karar"))
-                   for box in boxes.values()):
-                return None, False
-            onay, _ = _sayim(boxes)
-            good = build_work_order_snapshot(state, order)["goodQty"]
-            if onay != good:
-                key = (oid, onay, good)
-                if key != self._iptal_log_anahtari:
-                    _LOG.error("ERPNext iptal kapanışı bekletildi (%r). onay=%d, goodQty=%d", oid, onay, good)
-                    self._iptal_log_anahtari = key
-                return None, False
-            self._iptal_log_anahtari = None
+    def karar_ver(self, oid: str, bid: str, karar: str, request_id: str) -> dict[str, Any]:
+        if karar not in KARARLAR:
+            raise ValueError("KARAR_GECERSIZ")
+        return self._yaz(oid, bid, karar, request_id)
+
+    def _yaz(self, oid: str, bid: str, karar: str, request_id: str, *, otomatik: bool = False,
+             neden: str = "") -> dict[str, Any]:
+        def uygula(state: dict, olay: dict) -> None:
+            if bridge.aktif(state, "konveyor") != oid:
+                raise ValueError("ACTIVE_ORDER_MISMATCH")
+            kutulari_bagla(state)  # karar ile eslesme ayni yazimda: araya giren olay kutuyu iki kez saydirmaz
+            order = bridge.order_by_id(state, oid) or {}
+            box = bridge.emrin_kutulari(state, oid).get(bid)
+            if box is None or box.get("durum") != "teslim":
+                raise ValueError("KUTU_BULUNAMADI")
+            if (otomatik or neden) and box.get("karar"):
+                raise _KararHazir()
+            data = section(state)
+            acik = next((b for b in data.get("belirsiz") or []
+                         if b.get("box_id") == bid and b.get("durum") in ("bekliyor", "rework")), None)
+            if acik is not None and karar == "rework":
+                acik["durum"] = "rework"
+                olay.update(kod="belirsiz_rework", measure_id=acik.get("measure_id") or "")
+                return
+            item = _kutu_ogesi(state, bid)
+            if karar != "hurda":
+                if acik is not None:
+                    raise ValueError("BELIRSIZ_KUTU")  # okunamayan kutu yalniz rework ya da hurda olur
+                link = (data.get("links") or {}).get(bid) or {}
+                if not (item and item.get("completed_at")) and not link.get("kopuk"):
+                    raise ValueError("KUTU_BANTTA")
+            elif acik is not None:
+                acik["durum"] = "hurda"
+            beklenen = bridge.renk(order)
+            okunan = normalize_color(item.get("final_color") or item.get("sensor_color")) if item else "yok"
+            box.update(karar="hurda" if karar == "hurda" else "onay", rework=karar == "rework",
+                       okunan=okunan, beklenen=beklenen, karar_nedeni=neden or ("" if otomatik else "operator"))
+            _oee_yaz(state, bid, box, beklenen, olay["ts"])
+            olay.update(kod="konveyor_hurda" if karar == "hurda" else "konveyor_onay", renk=okunan, okunan=okunan,
+                        beklenen=beklenen, rework=int(karar == "rework"), neden=neden,
+                        item_id=(item or {}).get("item_id") or "")
+
+        return self._kayit.kaydet({"kod": "konveyor_onay", "request_id": request_id, "istasyon": "konveyor",
+                                   "order_id": oid, "box_id": bid}, uygula)
+
+    def kayip(self, oid: str, request_id: str) -> dict[str, Any]:
+        """Henuz gelmeyen kutulari kayip hurda sayar; operator karari bekleyen kutuya dokunmaz."""
+        manager = self._ortam.get_manager()
+        if bridge.aktif(manager.read_state(), "konveyor") != oid:
+            raise ValueError("ACTIVE_ORDER_MISMATCH")
+        self.tur()
+        kayip = []
+        for bid in [k["box_id"] for k in kalite_ozeti(manager.read_state())["kutular"] if k["durum"] in GELMEYEN]:
             try:
-                self._kapat(manager, oid, "erp_iptal")
-            except ValueError as exc:
-                if str(exc) not in {"ACTIVE_ORDER_MISMATCH", "ACTIVE_WORK_ORDER_NOT_FOUND"}:
-                    raise
-            # Kapanış kapısı durumu yazar. Bu anlık kopyayı tekrar kaydetme.
-            return None, False
-
-        manager.edit_stations(uygunsa_kapat)
-
-    def kayip(self, oid: str, request_id: str) -> dict:
-        with _KALITE_KILIDI:
-            manager = self._ortam.get_manager()
-            state = manager.read_state()
-            previous = (state.get("stations") or {}).get("kalite_kayip_istekleri", {}).get(request_id)
-            if previous is not None:
-                if previous["order_id"] != oid:
-                    raise ValueError("REQUEST_ID_BASKA_EMIR")
-                return {**previous, "duplicate": True}
-            if bridge.active_order_id(state) != oid:
-                raise ValueError("ACTIVE_ORDER_MISMATCH")
-            self._kararlar(manager)
-            state = manager.read_state()
-            order = bridge.order_by_id(state, oid)
-            rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
-            boxes = _kutular(state, oid)
-            if bridge.active_order_id(state) != oid or order is None:
-                raise ValueError("ACTIVE_ORDER_MISMATCH")
-            if not _teslim_hazir(order, rows, boxes):
-                raise ValueError("KUTULAR_BITMEDI")
-            expected = normalize_color(order.get("productColor"))
-            lost = []
-            for bid, box in boxes.items():
-                if box.get("kayip_istegi") == request_id:
-                    lost.append(bid)
-                elif box.get("durum") == "teslim" and not box.get("karar"):
-                    try:
-                        if self._karar_yaz(bid, oid, "hurda", "yok", expected, neden="kayip", kayip_istegi=request_id):
-                            lost.append(bid)
-                    except _KararHazir:
-                        self._kararlar(manager)
-            self._istasyonlari_bitir(manager)
-            receipt = {"order_id": oid, "kayip": lost}
-
-            def remember(current):
-                requests = section(current).setdefault("kalite_kayip_istekleri", {})
-                requests[request_id] = receipt
-                while len(requests) > MAX_RECEIPTS:
-                    requests.pop(next(iter(requests)))
-                return None, True
-
-            manager.edit_stations(remember)
-            return {**receipt, "duplicate": False}
-
-    def eksik_kapat(self, oid: str) -> dict:
-        with _KALITE_KILIDI:
-            manager = self._ortam.get_manager()
-            state = manager.read_state()
-            active = bridge.active_order_id(state)
-            if active and active != oid:
-                raise ValueError("ACTIVE_ORDER_MISMATCH")
-            if active:
-                summary = kalite_ozeti(state)
-                if summary["erp_iptal"]:
-                    raise ValueError("ERP_IPTAL")
-                if not summary["eksik_kapat_acik"]:
-                    raise ValueError("EKSIK_KAPAMA_HAZIR_DEGIL")
-            return self._kapat(manager, oid, "konveyor_hurda")
-
-    def _kapat(self, manager, oid: str, reason: str) -> dict:
-        return kapi.kapat_kisa(manager, reason, expected_order_id=oid,
-                              config=AppConfig.from_env(), sink=self._ortam.get_sink())
+                self._yaz(oid, bid, "hurda", f"{request_id}-{bid}", neden="kayip")
+                kayip.append(bid)
+            except _KararHazir:
+                continue
+        return {"order_id": oid, "kayip": kayip, "duplicate": not kayip}
 
 
 class KutuIzleyici:

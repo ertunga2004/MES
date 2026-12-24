@@ -1,0 +1,15 @@
+[
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 1, "simTime": 0, "events": []},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 2, "simTime": 4, "events": [{"seq": 1, "at": 4, "message": "KESIM_BASLADI;KRM-1;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 3, "simTime": 6, "events": [{"seq": 1, "at": 4, "message": "KESIM_BASLADI;KRM-1;;"}, {"seq": 2, "at": 6, "message": "KESIM_BITTI;KRM-1;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 4, "simTime": 8, "events": [{"seq": 2, "at": 6, "message": "KESIM_BITTI;KRM-1;;"}, {"seq": 3, "at": 8, "message": "KAMERA_BITIS;KRM-1;kirmizi;1.0"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 5, "simTime": 10, "events": [{"seq": 3, "at": 8, "message": "KAMERA_BITIS;KRM-1;kirmizi;1.0"}, {"seq": 4, "at": 10, "message": "ROBOT_BIRAKTI;KRM-1;kirmizi;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 6, "simTime": 24, "events": [{"seq": 4, "at": 10, "message": "ROBOT_BIRAKTI;KRM-1;kirmizi;"}, {"seq": 5, "at": 24, "message": "KESIM_BASLADI;KRM-2;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 7, "simTime": 26, "events": [{"seq": 5, "at": 24, "message": "KESIM_BASLADI;KRM-2;;"}, {"seq": 6, "at": 26, "message": "KESIM_BITTI;KRM-2;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 8, "simTime": 28, "events": [{"seq": 6, "at": 26, "message": "KESIM_BITTI;KRM-2;;"}, {"seq": 7, "at": 28, "message": "KAMERA_BITIS;KRM-2;kirmizi;1.0"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 9, "simTime": 30, "events": [{"seq": 7, "at": 28, "message": "KAMERA_BITIS;KRM-2;kirmizi;1.0"}, {"seq": 8, "at": 30, "message": "ROBOT_BIRAKTI;KRM-2;kirmizi;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 10, "simTime": 44, "events": [{"seq": 8, "at": 30, "message": "ROBOT_BIRAKTI;KRM-2;kirmizi;"}, {"seq": 9, "at": 44, "message": "KESIM_BASLADI;KRM-3;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 11, "simTime": 46, "events": [{"seq": 9, "at": 44, "message": "KESIM_BASLADI;KRM-3;;"}, {"seq": 10, "at": 46, "message": "KESIM_BITTI;KRM-3;;"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 12, "simTime": 48, "events": [{"seq": 10, "at": 46, "message": "KESIM_BITTI;KRM-3;;"}, {"seq": 11, "at": 48, "message": "KAMERA_BITIS;KRM-3;kirmizi;1.0"}]},
+{"schemaVersion": 1, "type": "anylogic-state", "runId": "ornek-3-kutu", "seq": 13, "simTime": 50, "events": [{"seq": 11, "at": 48, "message": "KAMERA_BITIS;KRM-3;kirmizi;1.0"}, {"seq": 12, "at": 50, "message": "ROBOT_BIRAKTI;KRM-3;kirmizi;"}]}
+]

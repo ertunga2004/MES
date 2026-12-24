@@ -315,7 +315,6 @@ Mevcut kaynaklar:
 - `docs\FERP_XLS\ferp_labels.xlsx`
 - FERP is emri JSON alanlari
 - `mes_web/ferp_import/ferp_work_orders.json`
-- `docs/FERP_INTEGRATION.md`
 
 `MAP_FERPLabels` hedef sheet/tablo onerisi:
 

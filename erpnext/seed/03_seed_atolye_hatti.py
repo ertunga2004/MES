@@ -1,6 +1,7 @@
 """Atölye hattının örnek üretim verilerini oluşturur ve yeniden kullanımda doğrular."""
 
 from datetime import datetime
+from urllib.parse import quote
 
 from _atolye import COMPANY, COMPANY_ABBR, CURRENCY, SeedError, connect, require
 
@@ -10,17 +11,20 @@ COLORS = ("red", "yellow", "blue")
 STORES = f"Stores - {COMPANY_ABBR}"
 WIP = f"Work In Progress - {COMPANY_ABBR}"
 FINISHED = f"Finished Goods - {COMPANY_ABBR}"
+# Rota sabittir: sıra, BOM operasyon sırası ve MES istasyon sırasıdır. Süreler kutu başına dakikadır.
 OPERATIONS = (
-    ("Kesim", "Kesim Istasyonu"),
-    ("Bantlama", "Bantlama Masasi"),
-    ("Renk Ayirma", "Renk Ayirma Konveyoru"),
-    ("Paketleme", "Paketleme Masasi"),
+    ("Kesim", "Kesim Istasyonu", 1, "Kutu başına iki bant kes"),
+    ("Bantlama", "Bantlama Masasi", 2, "Kutuyu iki bantla kapla"),
+    ("Renk Ayirma", "Renk Ayirma Konveyoru", 1, "Rengi ölç, kutuyu ayır, kalite kararı ver"),
+    # Satırlar MES paketleme ekranının adımlarıdır; "Kutuyu koy" pakete giren her kutu için tekrarlanır.
+    ("Paketleme", "Paketleme Masasi", 2, "Paketi getir\nKutuyu koy\nKılavuz koy\nKapağı kapat\nBantla"),
 )
 
 
 def ensure_fields(erp):
     fields = (
         ("Stock Entry", "mes_notification_id", "MES Notification ID", 1, "remarks"),
+        ("Job Card", "mes_notification_id", "MES Notification ID", 1, "remarks"),
         ("Work Order", "mes_notification_id", "MES Notification ID", 1, "description"),
         ("Work Order", "mes_color", "MES Color", 0, "description"),
     )
@@ -43,17 +47,44 @@ def ensure_item(erp, code, group):
             f"Kalem stoklu ve etkin bir Nos kalemi olmalı: {code}.")
 
 
+def ensure_settings(erp):
+    """Üretim emri onaylanınca her operasyona bir Job Card açılmasını sağlar."""
+    wanted = {"enable_operations_and_job_cards": 1, "disable_capacity_planning": 1}
+    path = "/api/resource/Manufacturing%20Settings/Manufacturing%20Settings"
+    current = erp.request("GET", path)["data"]
+    if any(current.get(field) != value for field, value in wanted.items()):
+        current = erp.request("PUT", path, json=wanted)["data"]
+        print("güncellendi: Manufacturing Settings")
+    require(all(current.get(field) == value for field, value in wanted.items()),
+            "Operasyon ve Job Card ayarı açılamadı.")
+
+
+def ensure_operation(erp, name, workstation, description):
+    erp.ensure("Workstation", [["name", "=", workstation]], {"workstation_name": workstation})
+    doc = erp.ensure("Operation", [["name", "=", name]],
+                     {"name": name, "workstation": workstation, "description": description})
+    if doc.get("workstation") != workstation or not doc.get("description"):
+        erp.request("PUT", f"/api/resource/Operation/{quote(name, safe='')}",
+                    json={"workstation": workstation, "description": doc.get("description") or description})
+        print(f"güncellendi: Operation {name}")
+
+
 def ensure_bom(erp, product, tape):
     materials = {BOX: 1, tape: 2}
-    doc = erp.ensure("BOM", [["item", "=", product], ["company", "=", COMPANY], ["docstatus", "<", 2]], {
+    route = [(operation, workstation) for operation, workstation, _, _ in OPERATIONS]
+    doc = erp.ensure("BOM", [["item", "=", product], ["company", "=", COMPANY],
+                             ["with_operations", "=", 1], ["docstatus", "<", 2]], {
         "item": product, "company": COMPANY, "currency": CURRENCY, "quantity": 1,
-        "with_operations": 0, "is_active": 1, "is_default": 1,
+        "with_operations": 1, "is_active": 1, "is_default": 1,
         "items": [{"item_code": item, "qty": amount} for item, amount in materials.items()],
+        "operations": [{"operation": operation, "workstation": workstation, "time_in_mins": minutes,
+                        "sequence_id": index, "description": description}
+                       for index, (operation, workstation, minutes, description) in enumerate(OPERATIONS, 1)],
     })
     recorded = [(row["item_code"], row["qty"]) for row in doc["items"]]
-    require(not doc["with_operations"] and not doc.get("operations") and doc["quantity"] == 1
-            and len(recorded) == len(materials) and dict(recorded) == materials,
-            f"BOM operasyonsuz ve bir kutuya iki bantlı olmalı: {doc['name']}.")
+    require(doc["quantity"] == 1 and len(recorded) == len(materials) and dict(recorded) == materials
+            and [(row["operation"], row["workstation"]) for row in doc["operations"]] == route,
+            f"BOM bir kutu, iki bant ve dört sıralı operasyon içermeli: {doc['name']}.")
     return erp.submit(doc)["name"]
 
 
@@ -77,7 +108,7 @@ def ensure_stock(erp):
 
 def ensure_order(erp, color, bom, description):
     product = f"ATL-KUTU-{color.upper()}"
-    # B3.6, onaylı emir kapanırken mes_notification_id alanına yeni bir kimlik yazabilir.
+    # Kapanan emrin mes_notification_id alanı değişebilir, bu yüzden kimlik açıklamadır.
     seed_identity = {
         "company": COMPANY, "description": description, "production_item": product, "qty": 3,
     }
@@ -85,12 +116,18 @@ def ensure_order(erp, color, bom, description):
         **seed_identity, "bom_no": bom, "mes_color": color,
         "skip_transfer": 1, "source_warehouse": STORES, "wip_warehouse": WIP, "fg_warehouse": FINISHED,
         "planned_start_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        # REST ile açılan emir, BOM operasyonlarını kendisi almaz.
+        "operations": [{field: row.get(field) for field in
+                        ("operation", "workstation", "time_in_mins", "sequence_id", "description")} | {"bom": bom}
+                       for row in erp.get("BOM", bom)["operations"]],
     })
     require(doc["company"] == COMPANY and doc["production_item"] == product and doc["bom_no"] == bom
             and doc["qty"] == 3 and doc["skip_transfer"] == 1 and doc["description"] == description
-            and doc["mes_color"] == color and doc["docstatus"] != 2,
+            and doc["mes_color"] == color and doc["docstatus"] != 2
+            and len(doc["operations"]) == len(OPERATIONS),
             f"Mevcut örnek iş emri beklenen değerlerle uyuşmuyor: {doc['name']}.")
     erp.submit(doc)
+    return doc["name"]
 
 
 def main():
@@ -100,9 +137,9 @@ def main():
             require(erp.find("Warehouse", [["name", "=", warehouse], ["company", "=", COMPANY]]),
                     f"Atölye deposu bulunamadı: {warehouse}.")
         ensure_fields(erp)
-        for operation, workstation in OPERATIONS:
-            erp.ensure("Workstation", [["name", "=", workstation]], {"workstation_name": workstation})
-            erp.ensure("Operation", [["name", "=", operation]], {"name": operation})
+        ensure_settings(erp)
+        for operation, workstation, _, description in OPERATIONS:
+            ensure_operation(erp, operation, workstation, description)
         ensure_item(erp, BOX, "Raw Material")
         boms = {}
         for color in COLORS:
@@ -112,8 +149,7 @@ def main():
             boms[color] = ensure_bom(erp, product, tape)
         ensure_stock(erp)
         for color, bom in boms.items():
-            ensure_order(erp, color, bom, f"MES-ATL {color}")
-        ensure_order(erp, "red", boms["red"], "MES-TEST")
+            ensure_order(erp, color, bom, f"MES-ATL rota {color}")
 
 
 if __name__ == "__main__":

@@ -20,25 +20,25 @@ MES’te simülasyonu izlemek ve yönetmek için [AnyLogic MQTT kurulum adımlar
 
 ## B4.6 SİM MES
 
-AnyLogic gerektirmeyen tek emirli örnek koşu için temiz bir deneme kopyasında `ornek/is-emri.json` dosyasını
-`mes_web/ferp_import/B46-ORNEK.json` olarak kopyalayın. SİM'i
-`"Baslaticilar/MES Web.command" sim` (macOS) veya `Baslaticilar\MES Web.cmd sim` (Windows)
-ile başlatın. Panelden iş emirlerini yeniden yükleyin, ardından depo kökünden çalıştırın.
+AnyLogic gerektirmeyen örnek koşu: SİM'i `"Baslaticilar/MES Web.command" sim` (macOS) veya
+`"Baslaticilar\MES Web.cmd" sim` (Windows) ile açın. `http://127.0.0.1:8090/` panelindeki **Is Emirleri**
+sekmesinde örnek emirler yoksa yeniden yükleyin. Sonra depo kökünden çalıştırın:
 
 ```sh
-python tools/sim_hat.py simulation/anylogic/ornek/kareler.json --hazirla B46-ORNEK
+python tools/sim_hat.py simulation/anylogic/ornek/kareler-3-kutu.json --hazirla ORNEK-KRM-001 --hiz 5
 ```
 
-`http://127.0.0.1:8090/kiosk/kiosk-test-1` adresinde bir kırmızı kutu tamamlandıktan sonra
-`B46-ORNEK` emrini onaylayın. Giyotin çevrimini de görmek için kesim istasyonunda aynı emri
-kareler oynatılmadan önce başlatın. Vardiya ve istasyon açıkken SİM MES giyotine izin verir.
+`--hazirla` emri giyotin ve bantlamadan geçirir, konveyörde başlatır ve kutuları o anda gönderir.
+AnyLogic kutu başına bir kesim yolladığı için araç her kesimi iki bant sayar. Kalan adımlar sizindir:
+`http://127.0.0.1:8090/kiosk/konveyor` ekranında **İşi bitir**, ardından
+`http://127.0.0.1:8090/istasyon/paketleme` ekranında paketleme. İkiz: `http://127.0.0.1:8090/ikiz`.
 Yalnız dönüşümü incelemek için `--kuru` kullanın. Bu önizleme izni açık varsayar.
 
 AnyLogic koşusunu canlı takip etmek için simülasyon başlamadan önce koşuya ait
 `live/live-state.json` yolunu araca verin.
 
 ```sh
-python tools/sim_hat.py DOSYA_YOLU/live/live-state.json --izle
+python tools/sim_hat.py DOSYA_YOLU/live/live-state.json --izle --hazirla EMIR_ID
 ```
 
 Araç, aynı koşunun tekrarlanan karelerini atlar. AnyLogic yalnız son 512 olayı tuttuğu için

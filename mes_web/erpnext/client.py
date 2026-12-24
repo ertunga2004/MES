@@ -63,8 +63,8 @@ class ErpNextClient:
             params["limit_start"] = offset
             payload = self._get("/api/resource/Work%20Order", params=params)
             page = self._rows(payload.get("data"), "İş emri listesi")
-            # Tam eşitlik, veritabanının büyük/küçük harf karşılaştırmasından bağımsızdır.
-            orders.extend(order for order in page if order.get("description") != "MES-TEST")
+            # Deneme emirleri (tools/erpnext_smoke.py) MES kuyruğuna girmez.
+            orders.extend(order for order in page if not str(order.get("description") or "").startswith("MES-TEST"))
             if len(page) < _PAGE_SIZE:
                 return orders
             offset += len(page)

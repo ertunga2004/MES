@@ -15,42 +15,38 @@ Buyuk resim icin once [architecture.md](architecture.md) okuyun.
 | `Baslaticilar/` | Tikla-calistir dosyalari | Kullanici |
 | `tests/` | `unittest` testleri (B0.7: 15 dosya, 200 test; atolye-v2 2026-12-11: 28 dosya, 305 test; guncel sayi icin testi calistirin, N hic azalmaz) | `python -m unittest discover -s tests` |
 | `tools/check_launchers.py` | Baslatici zincirini calistirmadan kontrol eder | `python tools/check_launchers.py` -> `MISSING = 0` |
-| `docs/` | Belgeler; `docs/FERP_XLS/` kodun okudugu sablonlar | Insan + kod |
+| `docs/` | Belgeler | Insan |
 | `MES_Konveyor_Veritabani_Sablonu.xlsx` | Gunluk Excel'in sablonu; `0_Tanimlamalar` ana veri sayfasini tasir | `mes_web/config.py:101-106`, `mes_web/masterdata.py:341-348` |
-| `logs/` | Git disi. Gercek uretim verisi: gunluk Excel'ler, `oee_runtime_state.json`, `ferp_exports/` | mes_web yazar. Silmeyin, tasimayin |
+| `logs/` | Git disi. Gercek uretim verisi: gunluk Excel'ler, `oee_runtime_state.json` | mes_web yazar. Silmeyin, tasimayin |
 
 ## 2. `mes_web/` dosya dosya
 
-Cagri zinciri: `__main__` -> `app` -> (`config`, `store`, `runtime`, `oee_state`, `masterdata`, `ferp_xls_export`, `command_policy`, `windows_asyncio`); `runtime` -> (`excel_runtime`, `mqtt_runtime`, `oee_state`, `store`); `excel_runtime` -> `workbook_schema_validator` (bayrakla); `masterdata` -> `masterdata_validator` (bayrakla); `oee_state` -> (`parsers`, `ferp_labels`); `ferp_xls_export` -> `ferp_export`.
+Cagri zinciri: `__main__` -> `app` -> (`config`, `store`, `runtime`, `oee_state`, `masterdata`, `command_policy`, `windows_asyncio`); `runtime` -> (`excel_runtime`, `mqtt_runtime`, `oee_state`, `store`); `excel_runtime` -> `workbook_schema_validator` (bayrakla); `masterdata` -> `masterdata_validator` (bayrakla); `oee_state` -> `parsers`.
 
 | Dosya | Satir | Ne yapar | Ana ogeler (dosya:satir) | Kim cagirir | Neye dokunur |
 |---|---|---|---|---|---|
 | `__main__.py` | 30 | Uvicorn'u baslatir | `main` `:18-26`; Windows olay dongusu ayari `:7-15` | Baslatici (`python -m mes_web`) | - |
 | `__init__.py` | 5 | Surum `0.1.0` | - | - | - |
 | `config.py` | 230 | Tum ayarlar; ortam degiskenleri | `ALLOWED_PRESET_COMMANDS` `:11-23`; `AppConfig` `:45-82`; dosya yollari `:84-173`; MQTT konulari `topics` `:175-189`; `from_env` `:191-230` | Her modul | Ortam degiskenleri (okur) |
-| `app.py` | 2388 | Web sunucusu: sayfalar, REST uclari, WebSocket; kiosk/teknisyen ekran verisini kurar | Modul duzeyi tekiller `:22-26`; `_build_kiosk_snapshot` `:566-730`; `_build_technician_snapshot` `:863-943`; `create_app` `:944-2386`; `app` `:2388` | `__main__` | `oee_state`, `store`, MQTT yayini, Excel kuyrugu, FERP ciktisi |
+| `app.py` | 2388 | Web sunucusu: sayfalar, REST uclari, WebSocket; kiosk/teknisyen ekran verisini kurar | Modul duzeyi tekiller `:22-26`; `_build_kiosk_snapshot` `:566-730`; `_build_technician_snapshot` `:863-943`; `create_app` `:944-2386`; `app` `:2388` | `__main__` | `oee_state`, `store`, MQTT yayini, Excel kuyrugu |
 | `runtime.py` | 145 | Baslangic/bitis ve 1 sn'lik bekci dongusu; WebSocket yayin merkezi | `SnapshotHub` `:17-71` (250 ms birlestirme); `RuntimeService.start` `:100-121`; `_watchdog_loop` `:131-145` | `app.py` (`on_startup`) | Durum dosyasi, Excel, MQTT |
 | `mqtt_runtime.py` | 191 | MQTT istemcisi: abone olur, gelen mesaji dagitir, komut yayinlar | `start` `:35-58`; `_on_connect` (abonelik) `:70-80`; `_on_message` `:99-182`; `publish_command` `:184-191` | `runtime.py` | `store`, `oee_state`, Excel kuyrugu |
 | `parsers.py` | 371 | Ham metni sozluge cevirir | `normalize_identifier` (`0`/`-` bos) `:41-45`; `parse_status_line` `:124`; `parse_bridge_status_line` `:149`; `parse_mega_event_from_log` `:172-233`; vision `:236-301`; tablet `:311-371` | `store`, `oee_state`, `excel_runtime` | - |
-| `oee_state.py` | 5759 | Canli durumun beyni: urun, vardiya, ariza, bakim, yardim cagrisi, is emri, depo, paketleme, OEE | Bolum haritasi asagida (bolum 3) | `runtime`, `app`, `mqtt_runtime` | `logs/oee_runtime_state.json` |
+| `oee_state.py` | 5759 | Canli durumun beyni: urun, vardiya, ariza, bakim, yardim cagrisi, is emri, depo, OEE | Bolum haritasi asagida (bolum 3) | `runtime`, `app`, `mqtt_runtime` | `logs/oee_runtime_state.json` |
 | `store.py` | 1388 | Panel icin bellekteki goruntu; baglanti sagligi; komut izinleri | `DashboardStore` `:178`; `refresh_oee_runtime_state` `:564-974`; `apply_status_line` `:1007`; `apply_log_line` `:1092`; `apply_heartbeat` `:1123-1128`; `command_permissions` `:1249-1268`; `get_dashboard_snapshot` `:1284` | `app`, `runtime`, `mqtt_runtime` | Yalniz bellek (durum dosyasini okur) |
 | `excel_runtime.py` | 1857 | Gunluk Excel'e yazan arka plan is parcacigi | Sutun listeleri `:28-90`; `SHEET_COLUMNS` `:100-111`; `EVENT_TYPE_IDS` `:115-149`; `WorkbookProjector` `:335-1188`; `ExcelRuntimeSink` `:1190-1857`; `_worker` `:1302-1398` | `runtime`, `mqtt_runtime`, `app` | `logs/MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx` |
 | `masterdata.py` | 405 | Operator, istasyon, ariza nedeni, bakim adimi listelerini `0_Tanimlamalar` sayfasindan okur | Varsayilanlar `:20-52`; kaynak dosya secimi `:341-348`; `load_kiosk_masterdata` `:387-405` | `app` | Excel (okur) |
 | `masterdata_validator.py` | 295 | `0_Tanimlamalar` icin salt okunur kontrol raporu | `validate_masterdata_source` `:62` | `masterdata` (bayrak `MES_MASTERDATA_VALIDATION_ENABLED`, varsayilan kapali) | - |
 | `workbook_schema_validator.py` | 197 | Gunluk Excel sayfa/sutun kontrolu, salt okunur | `EXPECTED_SHEETS` `:17`; `validate_workbook_schema` `:32` | `excel_runtime` (bayrak `MES_WORKBOOK_SCHEMA_VALIDATION_ENABLED`, varsayilan kapali) | - |
-| `ferp_labels.py` | 256 | FERP etiket sozlugunu `docs/FERP_XLS/ferp_labels.xlsx`'ten okur | `validate_label_payload` `:193` | `oee_state` (is emri iceri aktarma), `ferp_export` | Excel (okur) |
-| `ferp_export.py` | 495 | FERP JSON paketi kurar | `build_ferp_export_package` `:429`; `write_ferp_export_package` `:481` | Yalniz testler ve `ferp_xls_export` (yardimci fonksiyonlar). Calisan uygulama JSON paketini cagirmaz | - |
-| `ferp_xls_export.py` | 367 | Is emri kapaninca FERP XLS dosyalari yazar | `write_work_order_xls_export` `:335`; `write_seeded_ferp_examples` `:314` | `app.py:953-974` | `logs/ferp_exports/` |
 | `command_policy.py` | 5 | `__reset_counts__` yerel komut mu? | `is_local_only_command` `:4-5` | `app.py` | - |
 | `windows_asyncio.py` | 63 | Windows'ta kopan WebSocket gurultusunu susturur | `install_windows_connection_reset_filter` `:9` | `app.py:1078` | - |
 | `requirements.txt` | 6 | fastapi, httpx, uvicorn, websockets, paho-mqtt, openpyxl (ust sinir `<1.0` vb.) | - | Kurulum | - |
-| `ferp_import/ferp_work_orders.json` | - | Saha testi is emirleri (FERP etiketli). Varsayilan is emri klasoru budur | - | `config.py:115-123`, `runtime.py:107` | - |
-| `work_orders/sample_work_orders.json` | - | Ornek is emri havuzu; `ferp_import/` yoksa kullanilir | - | Test `tests/test_mes_web_oee_state.py` | - |
+| `ornek_emirler.json` | - | Ornek kutu emirleri (kirmizi/sari/mavi, 3'er kutu). `MES_WEB_ORNEK_EMIRLER` ile baska dosya verilir | - | `config.py` `ornek_emirler_path`, `runtime.py` | - |
 | `stations/table.py` | 104 | atolye-v2: istasyon tablosu (`kesim`, `bantlama` + builtin `konveyor`, `paketleme`) ve olay tablosu 40-51 (`OLAYLAR`) | `STATIONS`, `OLAYLAR`, `station_event_type_ids`, `validate_table` | `excel_runtime` (`EVENT_TYPE_IDS`'e ekler), `stations/*` | - |
 | `stations/kayit.py` | 103 | atolye-v2 kayit kapisi (kilitli): Excel'e yazan TEK yer | `Kayit.kaydet(olay, uygula=None)`: kilit altinda `stations.events` (son 200) + Excel `1_Olay_Logu` tek satir; `request_id` tekligi | `stations/bridge.py` | `state["stations"]`, Excel kuyrugu |
 | `stations/bridge.py` | 255 | atolye-v2 istasyon is emri yasam dongusu | `basla`, `kesim_say`, `kutu_say`, `bitir`, `progress`; eylemler `basla_kaydi`, `bitir_kaydi`, `kesim_kaydi` (izinsiz UP kaydedilir, sayilmaz), `kutu_bitti_kaydi`; `MAX_ORDERS=50` | `stations/routes.py`; B5.4 `stations/giyotin.py` (`kesim_kaydi`) | Kesim "Basla" main `start_work_order` cagirir |
 | `stations/routes.py` | 83 | atolye-v2 tablet sayfasi ve uclari | `build_station_router` | `app.py` (`include_router`, tek satir) | - |
-| `erpnext/kapi.py` | 44 | atolye-v2 Atolye prizi (kilitli): SIM kapisi + eksik uretimle kapama | `rapor_ver(result, config)`, `kapat_kisa(manager, reason, expected_order_id=, config=, sink=)` (yaris korumali, idempotent) | `app._erpnext_report`; B2.8 ve ogrenci kodu (`kapat_kisa`) | `close_active_work_order_short`, `hooks.report` |
+| `erpnext/reporter.py`, `erpnext/outbox.py` | | ERPNext bildirimi: biten istasyon satirlarindan Job Card, mamul girisi ya da kapanis turetir, kalici sirada tutar | `isler(state)`, `sirala`, `flush`; `outbox.ozet`, `yeniden_dene` |
 | `erpnext/hooks.py` | 35 | atolye-v2 ERPNext kancalari; bos uygulama (ogrenci B3.x doldurur) | `poll(manager, config)`, `report(result, config)` | `runtime._erpnext_loop` (`asyncio.to_thread`; kip `sim` iken baslamaz), yalniz `kapi.rapor_ver` (`asyncio.to_thread` icinde; kip `sim` iken cagrilmaz) | - |
 
 Not: `mes_web/db/` ve `mes_web/integration/` klasorleri Ertunga'nin diskinde yalniz `.pyc` dosyalari olarak durabilir (SQL denemesinden kalan). Git'te yoktur, kod bunlari kullanmaz.
@@ -85,8 +81,7 @@ Hepsi `mes_web/app.py` icinde. `{module_id}` her zaman `konveyor_main` (`mes_web
 | POST | `.../technician/requests/{id}/acknowledge`, `.../resolve` | `:1515`, `:1559` | Cevapla / Tamamla | teknisyen |
 | POST | `.../kiosk/system/start` | `:1620` | `start` yayinlar | kiosk |
 | POST | `.../kiosk/work-orders/start` | `:1647` | Is emri baslat (vardiya acik olmali `:1652-1653`) | kiosk |
-| POST | `.../kiosk/work-orders/accept-active` | `:1724` | Aktif emri kabul; FERP XLS yazar | kiosk |
-| POST | `.../kiosk/packages/start`, `/finish`, `/quality` | `:1756`, `:1790`, `:1821` | Paketleme cevrimi (station2) | kiosk |
+| POST | `.../kiosk/work-orders/accept-active` | `:1724` | Aktif emri kabul | kiosk |
 | POST | `.../kiosk/quality/override` | `:1864` | Son 5 urunde kalite duzeltme | kiosk |
 | POST | `.../commands` | `:1904` | Preset veya elle komut yayinlar; `__reset_counts__` yerel | panel |
 | POST | `.../oee/control` | `:1945` | Vardiya secimi, hedef, cevrim, planli durus, vardiya baslat/bitir | panel |
@@ -112,7 +107,9 @@ atolye-v2 uclari (`mes_web/stations/routes.py`, `app.py`'ye `include_router` ile
 
 Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_kaydi`). Is emri onay uclarinin (`.../accept-active`, iki yer) cevabina `erpnext_report` anahtari eklendi (B1.5).
 
-## 3. `oee_state.py` bolum haritasi (5759 satir)
+## 3. `oee_state.py` bolum haritasi
+
+Bu bolum ile bolum 4'teki satir numaralari 2026-12-10 kodundandir; FERP ve paket emri kaldirilinca (K26) kaydi. Yeri fonksiyon adiyla arayin.
 
 | Satir | Bolum | Icinde ne var |
 |---|---|---|
@@ -121,13 +118,11 @@ Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_k
 | 238-384 | Yardimcilar | Sayi, sure (ms), saat, vardiya penceresi |
 | 385-737 | Bakim, yardim, cihaz, ariza | Kontrol listesi ve oturum normallestirme; `_active_fault_duration_ms` `:673`; `_refresh_operational_state` `:687-698` |
 | 738-1152 | Is emri kalemleri ve depo | Renk eslestirme, kalem (requirement), malzeme, operasyon normallestirme |
-| 1153-1282 | Paket emri ve FERP iceri aktarma | `_validate_package_work_order` `:1169`; `_is_package_work_order` `:1200-1209`; `_prepare_work_order_import_row` `:1236` |
-| 1283-1463 | Is emri satiri | `_normalize_work_order_row`: kabul edilen tum alan adlari (FERP `lbl...` dahil) |
+| 1283-1463 | Is emri satiri | `_normalize_work_order_row`: kabul edilen tum alan adlari; `_mark_work_order_pending_approval_if_ready` |
 | 1466-1599 | Depo geri doldurma | Hurda haric tamamlanan urunu depoya alma `:1490`; yeniden kullanilan kimlik temizligi `:1569` |
 | 1600-1793 | **Durum sekli** | `ensure_runtime_state_shape`: dosya her okunup yazildiginda calisir, tanimadigi anahtari siler ([data-model.md](data-model.md) bolum 2) |
 | 1796-2054 | Ariza kapatma, istasyonlar | `_close_active_fault` `:1801-1842`; `_record_station1_transfer` `:1974-2007`; v5 goc `:2010` |
 | 2055-2365 | Is emri ve depo islemleri | Satir esitleme `:2110`; `_persist_work_order_metrics` `:2135`; depoya alma/cikarma |
-| 2366-2528 | Paketleme sayimi | `_recompute_station2_package_counts` (OEE sayaclari) `:2407-2432`; `_mark_work_order_pending_approval_if_ready` `:2494-2526` |
 | 2529-2722 | Urunu is emrine yonlendirme | `_consume_inventory_for_order` `:2543`; `_route_station1_transfer_to_active_component_work_order` `:2654-2692`; `_recompute_item_counts` `:2695` |
 | 2723-2968 | Kuyruk ve vision yardimcilari | Kuyruk basi, vision sagligi |
 | 2969-3107 | **OEE hesabi** | `build_live_snapshot` ([OEE.md](OEE.md)) |
@@ -151,7 +146,6 @@ Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_k
 | `import_work_orders`, `import_work_orders_from_file` | 4305, 4415 | Is emri yukleme |
 | `reorder_work_orders`, `set_work_order_tolerance` | 4442, 4470 | Sira, tolerans |
 | `start_work_order` | 4486 | Is emri baslat (tek aktif kural `:4506-4507`) |
-| `start_package_cycle`, `finish_package_cycle`, `finalize_package_cycle_quality`, `cancel_package_cycle` | 4579, 4657, 4683, 4750 | Paketleme |
 | `accept_active_work_order`, `rollback_active_work_order`, `reset_work_orders` | 4776, 4825, 4969 | Is emri kapatma / geri alma / sifirlama |
 | `reset_runtime_counts`, `remove_inventory_stock` | 5018, 5060 | Sayac sifirlama, depodan dusme |
 | `apply_mega_log` | 5130 | Mega olaylari (bkz. [architecture.md](architecture.md) bolum 4) |
@@ -165,10 +159,10 @@ Kesim sayisi icin HTTP ucu yoktur: kesimi giyotin sayar (B5.4 -> `bridge.kesim_k
 | Satir | Bolum |
 |---|---|
 | 1-27 | Iceri aktarma ve **modul duzeyi tekiller**: `config`, `store`, `hub`, `runtime_service`, `oee_state_manager` (`:22-26`). Modul iceri aktarilinca olusur |
-| 29-472 | Kiosk icin yardimcilar: katalog, renk etiketi, is emri / malzeme / paket paneli projeksiyonu |
+| 29-472 | Kiosk icin yardimcilar: katalog, renk etiketi, is emri / malzeme projeksiyonu |
 | 473-730 | Kiosk buyuk dugmesi (`_kiosk_big_action` `:501`) ve `_build_kiosk_snapshot` `:566-730` |
 | 731-943 | Teknisyen ekrani projeksiyonu, `_build_technician_snapshot` `:863-943` |
-| 944-1075 | `create_app` ic yardimcilari: FERP cikti `:953-974`, kiosk aktoru `:991-1022`, paket hata kodlari `:1049-1074` |
+| 944-1075 | `create_app` ic yardimcilari: kiosk aktoru |
 | 1076-1084 | `@app.on_event("startup")`, `("shutdown")` (eski API) |
 | 1085-1151 | Sayfalar ve okuma uclari |
 | 1153-1903 | Kiosk ve teknisyen yazma uclari |
@@ -197,11 +191,10 @@ B0.7 tabaninda 200 test (`def test_` sayimi); asagidaki tablo o tabandir, atolye
 
 | Dosya | Test | Kapsar |
 |---|---|---|
-| `test_mes_web_oee_state.py` | 57 | Varsayilan durum, v5 gocu, vardiya, OEE formulu (planli durus, hedef kipi, %100 tavan), istasyon 1 transferi OEE disi, paketleme cevrimi, kalite duzeltme, is emri (iceri aktarma, tolerans, karisik renk, geri alma, depo), kontrol listesi sureleri, ariza, yardim cagrisi |
+| `test_mes_web_oee_state.py` | 57 | Varsayilan durum, v5 gocu, vardiya, OEE formulu (planli durus, hedef kipi, %100 tavan), konveyor urununun OEE sayimi, kalite duzeltme, is emri (iceri aktarma, tolerans, karisik renk, geri alma, depo), kontrol listesi sureleri, ariza, yardim cagrisi |
 | `test_mes_web_excel_runtime.py` | 30 | Olay -> sayfa satirlari, kalite duzeltmenin satira yansimasi, is emri/OEE/ariza/bakim sayfalari, bozuk dosyadan kurtulma, sema dogrulayici bayragi |
 | `test_mes_web_store.py` | 25 | Panel sayaclari, kalp atisi zaman asimi, komut izinleri (`full_live`, `preset_live`, `read_only`), durum dosyasindan OEE, kalite duzeltme listesi, is emri projeksiyonu |
-| `test_mes_web_kiosk_app.py` | 15 | Kiosk uclari: kayit, vardiya, ariza (`stop` yayini), teknisyen, sistem baslat, paket uclari, sira disi baslatmada sebep |
-| `test_mes_web_ferp_labels.py` | 15 | FERP etiket sozlugu, etiketli is emri iceri aktarma, FERP JSON/XLS ciktisi, kabulde FERP ciktisi |
+| `test_mes_web_kiosk_app.py` | 15 | Kiosk uclari: kayit, vardiya, ariza (`stop` yayini), teknisyen, sistem baslat, sira disi baslatmada sebep |
 | `test_mes_web_parsers.py` | 12 | Durum, kopru, Mega olaylari, vision, tablet satirlari, renk |
 | `test_masterdata_validator.py` | 11 | `0_Tanimlamalar` dogrulayici |
 | `test_workbook_schema_validator.py` | 8 | Excel sema dogrulayici |

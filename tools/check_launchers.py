@@ -25,9 +25,8 @@ REQUIRED_PATHS = [
     "raspberry/tools/publish_time_sync.ps1",
     "mes_web/__main__.py",
     "mes_web/requirements.txt",
-    "mes_web/ferp_import",
+    "mes_web/ornek_emirler.json",
     "MES_Konveyor_Veritabani_Sablonu.xlsx",
-    "docs/FERP_XLS/ferp_labels.xlsx",
     "docs/KURULUM.md",
 ]
 

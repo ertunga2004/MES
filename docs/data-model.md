@@ -8,7 +8,6 @@ MES verisini uc yerde tutar:
 |---|---|---|---|
 | Canli durum | `logs/oee_runtime_state.json` | Su anki vardiya, urunler, is emirleri, ariza, OEE girdileri | `mes_web/oee_state.py` (`write_runtime_state_file` `:3547-3564`) |
 | Gunluk kayit | `logs/MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx` | Olay gunlugu, rapor, denetim | `mes_web/excel_runtime.py` (arka plan is parcacigi `:1302-1398`) |
-| ERP ciktisi | `logs/ferp_exports/pending/<export_id>/` | Kapanan is emri icin FERP XLS dosyalari | `mes_web/ferp_xls_export.py:335` |
 
 Klasik SQL veritabani yok. Excel bugun "gecici veritabani"dir ([KARARLAR.md](KARARLAR.md) K11).
 
@@ -41,7 +40,7 @@ Kaynak: `default_runtime_state` (`mes_web/oee_state.py:154-235`), surum `6`.
 | `queueOrder` | Konveyor kuyrugundaki urun anahtarlari |
 | `recentItemIds` | Son urunler (kalite duzeltme listesi) |
 | `station1` | Konveyor istasyonu sayaclari: `transferCount`, `byColor`, `componentBuffer`, `transferHistory` (son 50) |
-| `station2` | Paketleme: `activeCycleId`, `pendingQualityCycleId`, `cyclesById`, `cycleHistory` (son 50), `qualityCounts` |
+| `station2` | Eski paketleme cevrimleri. Yalniz sema uyumu icin durur; hicbir hesap okumaz |
 | `workOrders` | Is emirleri (2.3) |
 | `maintenance` | Acilis/kapanis kontrol listesi oturumlari, `openingChecklistDurationMs`, `closingChecklistDurationMs`, gecmis (50) |
 | `helpRequest` | Teknisyen cagrilari: `requestsByKey`, `history` |
@@ -81,53 +80,43 @@ Blok alanlari (`default_work_order_state` `:60-77`): `toleranceMs` (varsayilan 1
 
 Is emri durumlari: `queued` -> `active` -> `pending_approval` -> `completed` (`:32`). `active` ve `pending_approval` "bloklayan" durumlardir: biri varken baska emir baslatilamaz (`:33`, `:4506-4507`).
 
-Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik ve FERP bilgisi (`orderId`, `erpType`, `ferpObject`, `ferpLabels`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials`, `operations`, `routeId`, `stationPlan`, `erpnext` (atolye-v2 B1.5: ERPNext meta verisi icin serbest sozluk, aynen saklanir).
+Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik (`orderId`, `erpType`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials` (tasinir, davranisi etkilemez), `operations`, `routeId`, `stationPlan`, `erpnext` (atolye-v2 B1.5: ERPNext meta verisi icin serbest sozluk, aynen saklanir).
 
-Eksik uretimle kapama (atolye-v2 B1.5): `close_active_work_order_short(reason, expected_order_id=)` yalniz aktif emir `expected_order_id` ise (degilse `ACTIVE_ORDER_MISMATCH`, durum degismez) `active` ya da `pending_approval` emri `completed` yapar, `completionLog`'a `eventType=completed_short` yazar. Ayni emre ikinci cagri no-op'tur (`already_closed: True`). Ogrenci kodu bunu `erpnext.kapi.kapat_kisa` uzerinden cagirir. `goodQty` dosyaya yazilmaz (2.2); kalici olan `completedQty` ve ondan yeniden hesaplanan anlik goruntudur. `drop_queued_orders(order_ids)` yalniz `queued` emirleri siradan cikarir (ERPNext'te iptal edilenler icin).
+Konveyor isi bitince cekirdek emri `close_active_work_order_short(reason, expected_order_id=)` ile kapanir (`stations/bridge.py`). Aktif emir farkliysa `ACTIVE_ORDER_MISMATCH` doner, durum degismez.
 
-Iki tur is emri vardir:
-
-| Tur | Nasil taninir | Nasil ilerler |
-|---|---|---|
-| Bilesen (kutu) emri | Paket emri degilse | Konveyorden gelen ve rengi kaleme uyan urunlerle (`:2654-2692`) |
-| Paket emri | `materials` dolu, ya da `stationId=station2` operasyonu var, ya da urun kodu `PKT-` ile basliyor (`:1200-1209`) | Kioskta paketleme cevrimi kalitesiyle (`:2435-2476`) |
+Tek tur is emri vardir: kutu emri. Konveyorden gelen ve rengi kaleme uyan urunlerle ilerler. Eski durum dosyasindaki `ferp*` alanlari okunurken atilir.
 
 ### 2.4 Is emri JSON'u (iceri aktarma bicimi)
 
-Kaynak klasor: `MES_WEB_WORK_ORDERS_DIR`, yoksa `mes_web/ferp_import/`, o da yoksa `mes_web/work_orders/` (`mes_web/config.py:115-123`). Acilista durumda hic is emri yoksa klasordeki en yeni `.json` yuklenir (`mes_web/runtime.py:104-116`). Dosya ya bir liste ya da `{"orders": [...]}` olabilir (`mes_web/oee_state.py:4429`).
-
-Kisa ornek (FERP etiketli, `mes_web/ferp_import/ferp_work_orders.json`'dan sadelestirildi):
+Kaynak dosya: `MES_WEB_ORNEK_EMIRLER`, yoksa `mes_web/ornek_emirler.json`. `MES_WEB_WORK_ORDER_SOURCE=file` (varsayilan) iken acilista durumda hic is emri yoksa yuklenir; `erpnext` iken emirler ERPNext'ten gelir. Dosya ya bir liste ya da `{"orders": [...]}` olabilir.
 
 ```json
 {
   "orders": [
     {
-      "ferp_object": "mym4004",
-      "ferp_screen": "Is Emirleri",
-      "cycle_time_sec": 15,
-      "ferp_labels": {
-        "lblMMFB0_NUMBER": "TEST-FERP-001",
-        "lblMMFB0_QTY": 1,
-        "lblMTM00_CODE": "BOX-RED",
-        "lblMTM00_NAME": "Kirmizi Test Kutusu"
-      },
-      "requirements": [
-        {"line_id": "RED-BOX", "lblMTM00_CODE": "BOX-RED", "lblMMFB0_QTY": 1}
-      ]
+      "order_id": "ORNEK-KRM-001",
+      "stock_code": "KUTU-KRM",
+      "stock_name": "Kirmizi Kutu",
+      "product_color": "red",
+      "quantity": 3,
+      "cycle_time_sec": 15
     }
   ]
 }
 ```
 
-Paket emri ayrica `materials` (`itemType`: `box`, `bead`, `package`, `label`, `consumable`; `:1097`) ve `operations` (`stationId: "station2"`, `standardTimeSec`) tasir. Renk `product_color`, `color`, `renk` veya stok kodu/adindan cikarilir (`:1301-1309`).
+Renk `product_color`, `color`, `renk` veya stok kodu/adindan cikarilir.
 
 ### 2.5 Istasyonlar (`stations`, atolye-v2)
 
-Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Yeni kod (`stations/`, `erpnext/`, `tools/`) Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` ile yazar; tek istisna kilitli `erpnext/kapi.py`'nin kisa kapama sonrasi `record_work_order_state` cagrisi. Excel gonderimi en-fazla-bir-kez'dir: durum yazilir, sonra Excel kuyruguna konur; bu arada surec cokerse satir kaybolabilir, ayni `request_id` ile tekrar `yinelenen` doner ve Excel'e yeniden gitmez.
+Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Yeni kod (`stations/`, `erpnext/`, `tools/`) Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` ile yazar. Excel gonderimi en-fazla-bir-kez'dir: durum yazilir, sonra Excel kuyruguna konur; bu arada surec cokerse satir kaybolabilir, ayni `request_id` ile tekrar `yinelenen` doner ve Excel'e yeniden gitmez.
 
 | Alt anahtar | Ne tutar |
 |---|---|
-| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`; bantlamada `kutular` (sayilan `box_id`'ler). Kesim `adet`'i olay 40 (`kesim_kaydi`), bantlama `adet`'i olay 41 (`kutu_bitti_kaydi`) ile artar. Istasyon kimlikleri `kesim`, `bantlama` (`station1`/`station2` kullanilmaz) |
+| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`; bantlamada `kutular` (sayilan `box_id`'ler). Kesim `adet`'i olay 40 (`kesim_kaydi`), bantlama `adet`'i olay 41 (`kutu_bitti_kaydi`) ile artar. Konveyor `adet`'i saglam + rework kutu, paketleme `adet`'i paketlenen kutudur. `akis: 2` emrin yeni akista oldugunu gosterir |
+| `aktif[<istasyon>]` | Istasyonun kendi aktif emri. Cekirdekteki `activeOrderId` yalniz konveyorun emridir |
+| `oturum[<istasyon>]` | Vardiyadaki ise baslama ve kontrol listesi (`vardiya`, `operator_id`, `tamam_at`) |
+| `belirsiz` | Rengi okunamayan ya da Mega kuyruguna giremeyen kutular (`measure_id`, `durum`, `box_id`, `neden`) |
 | `ara_stok[<renk>]` | Fazla kesilmis bant. Kesim bitince `adet - minimum` eklenir. Minimum = kutu adedi x 2, ara stok minimumdan dusulmez |
 | `events` | Son 200 istasyon olayi (`seq`, `ts`, `kod`, `event_type_id`, `istasyon`, `order_id`, `request_id`, ek alanlar) |
 | `receipts` | `request_id` -> olay (son 500); ayni istek ikinci kez sayilmaz |
@@ -179,7 +168,7 @@ Kaynak: `mes_web/excel_runtime.py:115-149`. Numara 1 kullanilmiyor.
 | 21-24 | `maintenance_opening_started`, `maintenance_step_completed`, `maintenance_completed`, `maintenance_closing_started` | Kiosk bakim |
 | 25-26 | `kiosk_fault_started`, `kiosk_fault_cleared` | Kiosk ariza |
 | 27-29 | `help_requested`, `help_acknowledged`, `help_resolved` | Teknisyen |
-| 30-34 | `station2_package_started`, `station2_package_finished`, `station2_quality_good/rework/scrap` | Paketleme |
+| 30-34 | `station2_package_started`, `station2_package_finished`, `station2_quality_good/rework/scrap` | Eski paketleme cevrimi. Artik yazilmaz; numaralar eski dosyalar icin ayrilmistir |
 
 Kural: 2-34 numaralari kaymaz. atolye-v2 istasyon olaylari **40'tan** baslar ([KARARLAR.md](KARARLAR.md) K19). Tek kaynak `mes_web/stations/table.py` `OLAYLAR`; `excel_runtime.py` bunlari `EVENT_TYPE_IDS`'e ekler (B1.4). `notes` sutunu `order=...;<alanlar>;seq=...` tasir.
 

@@ -26,7 +26,7 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 | K7 | 2026-04-17 | Hurda urun depoya dusmez | Gecerli |
 | K8 | 2026-04-20 | Sureler ms-first; acilis OEE disi, kapanis planli, ariza plansiz | Gecerli |
 | K9 | 2026-04-20 | Kamera (vision) pasif gozlemci | Gecerli; K15 ile kamera kullanilmiyor |
-| K10 | 2026-05/06 | OEE sayaci paketleme kalitesinden; konveyor urunu "bilesen transferi" | Gecerli |
+| K10 | 2026-05/06 | OEE sayaci paketleme kalitesinden; konveyor urunu "bilesen transferi" | K26 ile degisti |
 | K11 | 2026-11-24 / 12-10 | SQL denemesi geri alindi; Excel gecici veritabani, ileride SQLite | Gecerli |
 | K12 | 2026-12-10 | Tek baslatici ve kipler (`demo`, `izle`, `fiziksel`) | Gecerli |
 | K13 | 2026-12-10 | MES portu her kipte 8080; ERPNext 8081 | Gecerli |
@@ -42,6 +42,7 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 | K23 | 2026-12-10 | Windows ve macOS ikisi de desteklenir | Gecerli |
 | K24 | 2026-12-10 | AGENTS.md projeye ozel; yapay zeka cercevesi | Gecerli |
 | K25 | 2026-12-10 | Yeni kod Excel'e tek "kayit kapisi" uzerinden yazar | Plan |
+| K26 | 2026-12-24 | FERP ve paket emri kaldirildi; OEE sayaci konveyorde tamamlanan urunden | Gecerli (`atolye-mes-v2`) |
 
 ## Ayrinti
 
@@ -180,3 +181,24 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 - Tarih: 2026-12-10.
 - Karar (E: "kayit gecis icin uygun mimari"; uygulama onerisi plan): Yeni kod Excel'e dogrudan yazmaz; tek bir kaydet katmani (`mes_web/stations/kayit.py`) uzerinden yazar. Katman otomatik calisir. SQLite'a gecis bu katmanin arkasinda kalir.
 - Kaynak: `son-urun-atolye-v2.md` bolum 5; `ray-revizyon.md` kural 11. Kodda henuz yok.
+
+### K26. FERP ve paket emri kaldirildi; OEE konveyorden sayar
+- Tarih: 2026-12-24. Yalniz `atolye-mes-v2` hatti; `main` degismedi.
+- Karar (E): FERP etiketleri, JSON/XLS ciktisi ve ornekleri tamamen silindi; ERP yalniz ERPNext'tir. Ayri paket emri ve kiosktaki station2 cevrimi kalkti. OEE adetleri konveyorde vardiya icinde tamamlanan urunlerden gelir (K10'un yerine).
+- Neden: ayni numarayla yeniden yuklenen paket emri eski cevrimleri sayiyordu ve paketleme acilmiyordu (24 Aralik hat denemesi).
+- Sema: `state["station2"]`, Excel sutunlari ve olay numaralari 30-34 eski dosyalar icin durur, davranis uretmez.
+- Dosyadan is emri: `mes_web/ornek_emirler.json` (`MES_WEB_ORNEK_EMIRLER`).
+- Kaynak: [atolye-v2/goal.md](atolye-v2/goal.md), [OEE.md](OEE.md) bolum 2.
+
+### K27. Istasyon basina emir, Job Card bildirimi
+- Tarih: 2026-12-24. Yalniz `atolye-mes-v2` hatti.
+- Karar (E): Dort istasyon ayri kiosktur ve ayni anda farkli emirlerde calisabilir. Her istasyon ERPNext'teki kendi Job Card'ini tamamlar, paketleme bitince mamul girisi yapilir. Hurda emri buyutmez: ERPNext'te proses kaybi olur. Ekranlar ortak aga PIN'siz acilir.
+- Kilit: ogrenci kilit listesi kalkti; yalniz firmware ve konveyor sozlesmesi kilitli.
+- Kaynak: [atolye-v2/goal.md](atolye-v2/goal.md).
+
+### K28. Acik karar: OEE performans ve kullanilabilirlik ERPNext verisinden
+- Tarih: 2026-12-24 (E: vardiya bazli hedef adet kalkacak; hesap ERPNext ile iletisimden gelecek). Yontem henuz secilmedi, kod degismedi.
+- Bugunku durum: performans = uretilen / beklenen; beklenen, panelden girilen vardiya hedefinin (14) gecen sureye dusen payidir. 24 Aralik hat denemesinde yaklasik 39 dakikada beklenen 6, uretilen 9 oldu; oran %100'e kirpildigi icin performans hic dusmedi.
+- Oneri: performans = (islenen kutu x ERPNext operasyon standart suresi) / fiili calisma suresi. Standart sure is emrinin `operations.time_in_mins` alanindan gelir; elle hedef girilmez.
+- Oneri: kullanilabilirlik = (planli sure - plansiz durus) / planli sure. Planli sure ERPNext is istasyonu calisma saatlerinden ya da emrin planli baslangic ve bitisinden gelir.
+- Karar bekleyen: emirler arasi bekleme durus mu sayilir; standart sureler hatta olculecek mi; OEE yalniz konveyor icin mi, istasyon basina mi.

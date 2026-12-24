@@ -1,7 +1,7 @@
 """Istasyon tableti ve olay uclari. app.py'ye tek satirla baglanir (include_router).
 
 Kesim sayisi icin HTTP ucu YOKTUR: kesimi giyotin sayar (B5.4 `stations/giyotin.py`
--> `bridge.kesim_kaydi`). Tablet yalniz Basla / Isi bitir gonderir.
+-> `bridge.kesim_kaydi`). Kiosk akisi: ise-basla -> kontrol -> basla -> bitir.
 """
 
 from __future__ import annotations
@@ -33,6 +33,12 @@ def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], 
             raise HTTPException(status_code=404, detail="ISTASYON_YOK")
         return st
 
+    def _istasyon_or_404(station_id: str) -> Station:
+        st = station_by_id(station_id, stations)
+        if st is None:
+            raise HTTPException(status_code=404, detail="ISTASYON_YOK")
+        return st
+
     def _istek(payload: dict[str, Any]) -> dict[str, Any]:
         if not str(payload.get("request_id") or ""):
             raise HTTPException(status_code=400, detail="REQUEST_ID_GEREKLI")
@@ -54,7 +60,7 @@ def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], 
         return FileResponse(static_dir / "istasyon.html", headers={"Cache-Control": "no-cache"})
 
     @router.get("/api/v2/istasyonlar")
-    async def station_list() -> dict[str, Any]:
+    async def station_list(istasyon: str = "") -> dict[str, Any]:
         state = get_manager().read_state()
         shift = state.get("shift") if isinstance(state.get("shift"), dict) else {}
         return {
@@ -62,20 +68,39 @@ def build_station_router(get_manager: Callable[[], Any], get_sink: Callable[[], 
                           "erpnext_operation": s.erpnext_operation}
                          for s in sorted(stations, key=lambda s: s.order)],
             "vardiya_acik": bool(shift.get("active")),
-            "progress": bridge.progress(state, "", stations),
+            "progress": bridge.progress(state, istasyon, stations),
         }
+
+    @router.post("/api/v2/istasyonlar/{station_id}/ise-basla")
+    def station_login(station_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        st = _istasyon_or_404(station_id)
+        istek = _istek(payload)
+        return _calistir(lambda: bridge.ise_basla_kaydi(kayit, get_manager(), st.id, istek, stations))
+
+    @router.post("/api/v2/istasyonlar/{station_id}/kontrol")
+    def station_checklist(station_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        st = _istasyon_or_404(station_id)
+        istek = _istek(payload)
+        return _calistir(lambda: bridge.kontrol_kaydi(kayit, st.id, istek, stations))
 
     @router.post("/api/v2/istasyonlar/{station_id}/basla")
     def station_start(station_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        st = _manual_or_404(station_id)
+        st = _istasyon_or_404(station_id)
         istek = _istek(payload)
-        return _calistir(lambda: bridge.basla_kaydi(kayit, get_manager(), st.id, istek, stations))
+
+        def eylem() -> dict[str, Any]:
+            state = get_manager().read_state()
+            if (state.get("shift") or {}).get("active") and not bridge.oturum(state, st)["tamam"]:
+                raise ValueError("KONTROL_GEREKLI")
+            return bridge.basla_kaydi(kayit, get_manager(), st.id, istek, stations)
+
+        return _calistir(eylem)
 
     @router.post("/api/v2/istasyonlar/{station_id}/bitir")
     def station_finish(station_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        st = _manual_or_404(station_id)
+        st = _istasyon_or_404(station_id)
         istek = _istek(payload)
-        return _calistir(lambda: bridge.bitir_kaydi(kayit, st.id, istek, stations))
+        return _calistir(lambda: bridge.bitir_kaydi(kayit, get_manager(), st.id, istek, stations))
 
     @router.get("/api/v2/olaylar")
     async def events(after: int = 0) -> dict[str, Any]:

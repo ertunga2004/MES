@@ -28,7 +28,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Callable
 
-from ..oee_state import _is_package_work_order
 from .kayit import Kayit, section
 from .table import STATIONS, Station, manual_stations, station_by_id
 
@@ -100,8 +99,6 @@ def basla(state: dict[str, Any], station_id: str, *, order_id: str = "", at: str
     order = order_by_id(state, oid)
     if order is None:
         raise ValueError("WORK_ORDER_NOT_FOUND")
-    if _is_package_work_order(order):
-        raise ValueError("PAKET_EMRI_ISTASYONDA_BASLATILAMAZ")
     order_rows = ((state.get("stations") or {}).get("orders") or {}).get(oid, {})
     if order_rows.get("erp_iptal"):
         raise ValueError("ERP_IPTAL")
@@ -228,7 +225,7 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
         if queued is None or queued.get("status") != "queued":
             continue
         sirada.append(queued_id)
-        if len(kesim_sirasi) < 10 and not _is_package_work_order(queued):
+        if len(kesim_sirasi) < 10:
             kesim_sirasi.append({
                 "order_id": queued_id, "renk": renk(queued), "kutu": max(0, int(queued.get("quantity") or 0)),
             })
@@ -250,8 +247,7 @@ def progress(state: dict[str, Any], order_id: str = "", stations: tuple[Station,
             "bitir_acik": row.get("durum") == BASLADI and (iptal or adet >= alt_sinir),
         }
     out["order"] = {"order_id": oid, "status": str(order.get("status") or ""), "renk": renk(order),
-                    "kutu": max(0, int(order.get("quantity") or 0)), "istasyonlar": rows,
-                    "paket_emri": _is_package_work_order(order)}
+                    "kutu": max(0, int(order.get("quantity") or 0)), "istasyonlar": rows}
     if iptal:
         out["order"].update(erp_iptal=True, uyari=ERP_IPTAL_UYARISI)
     return out

@@ -1,0 +1,34 @@
+{
+  "orders": [
+    {
+      "order_id": "ORNEK-KRM-001",
+      "stock_code": "KUTU-KRM",
+      "stock_name": "Kirmizi Kutu",
+      "product_color": "red",
+      "quantity": 3,
+      "unit": "ADET",
+      "cycle_time_sec": 15,
+      "description": "Ornek is emri - 3 kirmizi kutu"
+    },
+    {
+      "order_id": "ORNEK-SAR-001",
+      "stock_code": "KUTU-SAR",
+      "stock_name": "Sari Kutu",
+      "product_color": "yellow",
+      "quantity": 3,
+      "unit": "ADET",
+      "cycle_time_sec": 15,
+      "description": "Ornek is emri - 3 sari kutu"
+    },
+    {
+      "order_id": "ORNEK-MAV-001",
+      "stock_code": "KUTU-MAV",
+      "stock_name": "Mavi Kutu",
+      "product_color": "blue",
+      "quantity": 3,
+      "unit": "ADET",
+      "cycle_time_sec": 15,
+      "description": "Ornek is emri - 3 mavi kutu"
+    }
+  ]
+}

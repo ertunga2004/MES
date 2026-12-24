@@ -13,29 +13,6 @@ from mes_web.oee_state import OeeRuntimeStateManager, WorkOrderTransitionReasonR
 
 
 class OeeRuntimeStateManagerTests(unittest.TestCase):
-    def _sample_package_work_order(self) -> dict:
-        return {
-            "workOrderId": "WO-PKT-A-001",
-            "productId": "PKT-A",
-            "productName": "PKT-A Paket",
-            "targetQty": 3,
-            "materials": [
-                {"itemCode": "KUTU-KRM", "itemName": "Kirmizi Kutu", "itemType": "box", "color": "red", "qtyPerUnit": 1},
-                {"itemCode": "KUTU-SRI", "itemName": "Sari Kutu", "itemType": "box", "color": "yellow", "qtyPerUnit": 1},
-                {"itemCode": "BON-BYZ", "itemName": "Beyaz Boncuk", "itemType": "bead", "color": "white", "qtyPerUnit": 2},
-                {"itemCode": "KAGIT-PKT-01", "itemName": "Kagit Paket", "itemType": "package", "qtyPerUnit": 1},
-                {"itemCode": "ETK-PKT-A", "itemName": "Paket Etiketi", "itemType": "label", "qtyPerUnit": 1},
-                {"itemCode": "KLVZ-PKT-01", "itemName": "Kullanim Kilavuzu", "itemType": "consumable", "qtyPerUnit": 1},
-                {"itemCode": "BANT-PKT-01", "itemName": "Paket Bandi", "itemType": "consumable", "qtyPerUnit": 1},
-            ],
-            "operations": [
-                {"opNo": 10, "stationId": "station2", "operationName": "Kutu Koy", "standardTimeSec": 12},
-                {"opNo": 20, "stationId": "station2", "operationName": "Kullanim Kilavuzu Koy", "standardTimeSec": 8},
-                {"opNo": 30, "stationId": "station2", "operationName": "Paketi Kapat", "standardTimeSec": 15},
-                {"opNo": 40, "stationId": "station2", "operationName": "Bantla", "standardTimeSec": 10},
-            ],
-        }
-
     def test_default_runtime_state_starts_with_target_14_and_ideal_cycle_10(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
@@ -197,7 +174,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
         self.assertEqual(snapshot["plannedStopMs"], 0)
         self.assertEqual(snapshot["plannedStopBudgetMs"], 0)
 
-    def test_pickplace_done_records_station1_transfer_not_final_product(self) -> None:
+    def test_pickplace_done_counts_conveyor_item_in_oee(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0))
@@ -213,14 +190,15 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
             state = manager.read_state()
             self.assertTrue(changed)
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(state["counts"]["good"], 0)
-            self.assertEqual(state["counts"]["byColor"]["blue"]["total"], 0)
-            self.assertEqual(state["counts"]["byColor"]["blue"]["good"], 0)
+            self.assertEqual(state["counts"]["total"], 1)
+            self.assertEqual(state["counts"]["good"], 1)
+            self.assertEqual(state["counts"]["byColor"]["blue"]["total"], 1)
+            self.assertEqual(state["counts"]["byColor"]["blue"]["good"], 1)
             self.assertEqual(state["station1"]["transferCount"], 1)
             self.assertEqual(state["station1"]["byColor"]["blue"], 1)
             self.assertEqual(state["itemsById"]["42"]["classification"], "GOOD")
-            self.assertFalse(state["itemsById"]["42"]["count_in_oee"])
+            self.assertTrue(state["itemsById"]["42"]["count_in_oee"])
+            self.assertEqual(state["itemsById"]["42"]["oee_scope"], "konveyor")
             self.assertEqual(state["itemsById"]["42"]["station_id"], "station1")
 
     def test_pick_released_records_station1_transfer_once(self) -> None:
@@ -244,8 +222,8 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
             state = manager.read_state()
             self.assertTrue(changed)
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(state["counts"]["good"], 0)
+            self.assertEqual(state["counts"]["total"], 1)
+            self.assertEqual(state["counts"]["good"], 1)
             self.assertEqual(state["station1"]["transferCount"], 1)
             self.assertEqual(state["itemsById"]["42"]["released_at"], "2026-04-02T08:01:05Z")
             self.assertEqual(state["itemsById"]["42"]["completed_at"], "2026-04-02T08:01:05Z")
@@ -257,8 +235,8 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
             state = manager.read_state()
             self.assertFalse(changed)
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(state["counts"]["good"], 0)
+            self.assertEqual(state["counts"]["total"], 1)
+            self.assertEqual(state["counts"]["good"], 1)
             self.assertEqual(state["station1"]["transferCount"], 1)
 
     def test_reused_item_id_starts_new_cycle_and_records_station1_transfer(self) -> None:
@@ -320,8 +298,8 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             state = manager.read_state()
             current_item = state["itemsById"]["42"]
             archived_keys = [key for key in state["itemsById"] if key.startswith("archived:42:")]
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(state["counts"]["good"], 0)
+            self.assertEqual(state["counts"]["total"], 1)
+            self.assertEqual(state["counts"]["good"], 1)
             self.assertEqual(state["station1"]["transferCount"], 1)
             self.assertEqual(current_item["completed_at"], "2026-04-02T08:01:05+03:00")
             self.assertEqual(current_item["color"], "red")
@@ -340,106 +318,6 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(work_order["productionQty"], 1)
             self.assertEqual(work_order_snapshot["fulfilledQty"], 1)
             self.assertGreater(work_order_snapshot["performance"], 0.0)
-
-    def test_package_cycle_happy_path_counts_station2_final_product(self) -> None:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
-            manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
-            manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
-            manager.start_work_order("WO-PKT-A-001", operator_code="OP-PKG", now=datetime(2026, 4, 2, 8, 0, 5, tzinfo=timezone.utc))
-
-            start_result = manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 1, 0, tzinfo=timezone.utc))
-            finish_result = manager.finish_package_cycle(now=datetime(2026, 4, 2, 8, 1, 45, tzinfo=timezone.utc))
-            quality_result = manager.finalize_package_cycle_quality("GOOD", now=datetime(2026, 4, 2, 8, 1, 50, tzinfo=timezone.utc))
-
-            state = manager.read_state()
-            order = state["workOrders"]["ordersById"]["WO-PKT-A-001"]
-            snapshot = build_work_order_snapshot(state, order, now=datetime(2026, 4, 2, 8, 2, 0, tzinfo=timezone.utc))
-            self.assertEqual(start_result["cycle"]["cycleId"], "PKG-WO-PKT-A-001-0001")
-            self.assertEqual(finish_result["cycle"]["state"], "pending_quality")
-            self.assertEqual(quality_result["cycle"]["state"], "completed_good")
-            self.assertEqual(state["counts"]["total"], 1)
-            self.assertEqual(state["counts"]["good"], 1)
-            self.assertEqual(state["station2"]["qualityCounts"]["GOOD"], 1)
-            self.assertEqual(order["completedQty"], 1)
-            self.assertEqual(order["productionQty"], 1)
-            self.assertEqual(order["remainingQty"], 2)
-            self.assertEqual(snapshot["targetQty"], 3)
-            self.assertEqual(snapshot["fulfilledQty"], 1)
-            self.assertEqual(snapshot["goodQty"], 1)
-            self.assertEqual(snapshot["quality"], 1.0)
-            self.assertEqual(snapshot["idealCycleSec"], 45.0)
-
-    def test_package_cycle_rejects_invalid_state_transitions(self) -> None:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
-            manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
-            manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
-            manager.start_work_order("WO-PKT-A-001", operator_code="OP-PKG", now=datetime(2026, 4, 2, 8, 0, 5, tzinfo=timezone.utc))
-
-            with self.assertRaisesRegex(ValueError, "PACKAGE_ACTIVE_NOT_FOUND"):
-                manager.finish_package_cycle(now=datetime(2026, 4, 2, 8, 0, 30, tzinfo=timezone.utc))
-            manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 1, 0, tzinfo=timezone.utc))
-            with self.assertRaisesRegex(ValueError, "PACKAGE_ACTIVE_EXISTS"):
-                manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 1, 1, tzinfo=timezone.utc))
-            finish_result = manager.finish_package_cycle(now=datetime(2026, 4, 2, 8, 1, 45, tzinfo=timezone.utc))
-            with self.assertRaisesRegex(ValueError, "PACKAGE_PENDING_QUALITY_EXISTS"):
-                manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 1, 50, tzinfo=timezone.utc))
-            with self.assertRaisesRegex(ValueError, "INVALID_PACKAGE_QUALITY"):
-                manager.finalize_package_cycle_quality("BAD", now=datetime(2026, 4, 2, 8, 1, 51, tzinfo=timezone.utc))
-            manager.finalize_package_cycle_quality("REWORK", now=datetime(2026, 4, 2, 8, 1, 55, tzinfo=timezone.utc))
-            with self.assertRaisesRegex(ValueError, "PACKAGE_PENDING_QUALITY_NOT_FOUND"):
-                manager.finalize_package_cycle_quality("GOOD", now=datetime(2026, 4, 2, 8, 1, 56, tzinfo=timezone.utc))
-            with self.assertRaisesRegex(ValueError, "PACKAGE_CYCLE_ALREADY_FINALIZED"):
-                manager.finalize_package_cycle_quality(
-                    "SCRAP",
-                    cycle_id=finish_result["cycle"]["cycleId"],
-                    now=datetime(2026, 4, 2, 8, 1, 57, tzinfo=timezone.utc),
-                )
-
-    def test_package_cancelled_cycle_does_not_count_in_oee(self) -> None:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
-            manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
-            manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
-            manager.start_work_order("WO-PKT-A-001", operator_code="OP-PKG", now=datetime(2026, 4, 2, 8, 0, 5, tzinfo=timezone.utc))
-
-            manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 1, 0, tzinfo=timezone.utc))
-            result = manager.cancel_package_cycle(reason="hatali baslangic", now=datetime(2026, 4, 2, 8, 1, 5, tzinfo=timezone.utc))
-
-            state = manager.read_state()
-            order = state["workOrders"]["ordersById"]["WO-PKT-A-001"]
-            self.assertEqual(result["cycle"]["state"], "void")
-            self.assertFalse(result["cycle"]["countedInOee"])
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(order["completedQty"], 0)
-
-    def test_package_start_blocks_when_target_completed(self) -> None:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
-            manager.import_work_orders([self._sample_package_work_order()], now=datetime(2026, 4, 2, 7, 55, 0, tzinfo=timezone.utc))
-            manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
-            manager.start_work_order("WO-PKT-A-001", operator_code="OP-PKG", now=datetime(2026, 4, 2, 8, 0, 5, tzinfo=timezone.utc))
-
-            for index, quality in enumerate(("GOOD", "SCRAP", "REWORK"), start=1):
-                base_minute = 1 + index
-                manager.start_package_cycle(now=datetime(2026, 4, 2, 8, base_minute, 0, tzinfo=timezone.utc))
-                manager.finish_package_cycle(now=datetime(2026, 4, 2, 8, base_minute, 45, tzinfo=timezone.utc))
-                manager.finalize_package_cycle_quality(quality, now=datetime(2026, 4, 2, 8, base_minute, 50, tzinfo=timezone.utc))
-
-            state = manager.read_state()
-            order = state["workOrders"]["ordersById"]["WO-PKT-A-001"]
-            snapshot = build_work_order_snapshot(state, order, now=datetime(2026, 4, 2, 8, 5, 0, tzinfo=timezone.utc))
-            self.assertEqual(order["status"], "pending_approval")
-            self.assertEqual(order["completedQty"], 3)
-            self.assertEqual(order["remainingQty"], 0)
-            self.assertEqual(state["counts"]["total"], 3)
-            self.assertEqual(state["counts"]["good"], 1)
-            self.assertEqual(state["counts"]["rework"], 1)
-            self.assertEqual(state["counts"]["scrap"], 1)
-            self.assertAlmostEqual(snapshot["quality"], 1 / 3)
-            with self.assertRaisesRegex(ValueError, "WORK_ORDER_TARGET_COMPLETED"):
-                manager.start_package_cycle(now=datetime(2026, 4, 2, 8, 5, 30, tzinfo=timezone.utc))
 
     def test_quality_override_finds_archived_completed_item_after_item_id_reuse(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
@@ -517,11 +395,11 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
 
             state = manager.read_state()
             self.assertEqual(state["counts"]["good"], 0)
-            self.assertEqual(state["counts"]["scrap"], 0)
+            self.assertEqual(state["counts"]["scrap"], 1)
             self.assertEqual(state["counts"]["byColor"]["blue"]["good"], 0)
-            self.assertEqual(state["counts"]["byColor"]["blue"]["scrap"], 0)
+            self.assertEqual(state["counts"]["byColor"]["blue"]["scrap"], 1)
             self.assertEqual(state["itemsById"]["42"]["classification"], "SCRAP")
-            self.assertEqual(state["itemsById"]["42"]["oee_scope"], "station1_component_transfer")
+            self.assertEqual(state["itemsById"]["42"]["oee_scope"], "konveyor")
             self.assertEqual(result["override"]["previous_classification"], "GOOD")
 
     def test_planned_stop_is_excluded_from_availability_denominator(self) -> None:
@@ -888,7 +766,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["trend"][-1]["reason"], "pick_released")
             self.assertGreaterEqual(len(state["trend"]), 3)
 
-    def test_station1_transfer_moves_component_order_to_pending_without_final_oee_count(self) -> None:
+    def test_conveyor_item_outside_shift_moves_order_to_pending_without_oee_count(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
             manager.import_work_orders(
@@ -929,7 +807,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(state["counts"]["good"], 0)
             self.assertEqual(state["station1"]["transferCount"], 2)
             self.assertEqual(state["itemsById"]["100"]["station_id"], "station1")
-            self.assertEqual(state["itemsById"]["100"]["oee_scope"], "station1_component_transfer")
+            self.assertEqual(state["itemsById"]["100"]["oee_scope"], "konveyor")
             self.assertFalse(state["itemsById"]["100"]["count_in_oee"])
             self.assertEqual(state["itemsById"]["100"]["work_order_id"], "WO-RED-001")
             self.assertEqual(state["recentItemIds"][:2], ["101", "100"])
@@ -980,10 +858,10 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(order["productionQty"], 0)
             self.assertEqual(order["remainingQty"], 1)
             self.assertEqual(state["workOrders"]["activeOrderId"], "WO-RED-OVERRIDE")
-            self.assertEqual(state["counts"]["total"], 0)
-            self.assertEqual(state["counts"]["scrap"], 0)
+            self.assertEqual(state["counts"]["total"], 1)
+            self.assertEqual(state["counts"]["scrap"], 1)
 
-    def test_import_work_orders_accepts_ferp_production_label_keys(self) -> None:
+    def test_import_work_orders_maps_production_fields(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
@@ -991,27 +869,27 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
                 [
                     {
                         "erp_type": "Is Emirleri",
-                        "lblMMFB0_DATE": "2026-04-27",
-                        "lblMMFB0_NUMBER": "41040001",
-                        "lblMMFB0_PRNT_ORDER": 10,
-                        "lblPRNT_ORDER_UPD": "e",
-                        "lblMTMT0_CODE": "Mamul",
-                        "lblMTM00_CODE": "BOX-RED",
-                        "lblMUNT0_CODE": "ADET",
-                        "lblMTM00_NAME": "Kirmizi Kutu",
-                        "lblMTMM0_CODE": "STD-RED",
-                        "lblMMFB0_QTY": 2,
-                        "lblFPJ00_ID": "PRJ-RED-01",
-                        "lblMMFB0_DESC": "FERP label test",
-                        "lblMFW00_CODE": "KNV-01",
-                        "lblMFW01_CODE": "IST-01",
-                        "lblMFWO0_CODE": "SORT",
-                        "lblMMFB4_SETUP_TIME": 30,
-                        "lblMMFB4_WORKER_COUNT": 1,
-                        "lblMMFB4_TIME": 15,
-                        "lblMMFB4_SHIFT_TYPE": "SHIFT-A",
-                        "lblFCR00_ACC_CODE_PR": "OP-ERP",
-                        "lblFCR00_NAME_PR": "Ayse",
+                        "date": "2026-04-27",
+                        "system_no": "41040001",
+                        "sequence_no": 10,
+                        "locked": "e",
+                        "stock_type": "Mamul",
+                        "stock_code": "BOX-RED",
+                        "unit": "ADET",
+                        "stock_name": "Kirmizi Kutu",
+                        "method_code": "STD-RED",
+                        "qty": 2,
+                        "project_code": "PRJ-RED-01",
+                        "description": "Alan esleme testi",
+                        "work_center_code": "KNV-01",
+                        "work_station_code": "IST-01",
+                        "operation_code": "SORT",
+                        "setup_time_sec": 30,
+                        "worker_count": 1,
+                        "cycle_time_sec": 15,
+                        "shift_code": "SHIFT-A",
+                        "startedBy": "OP-ERP",
+                        "startedByName": "Ayse",
                     }
                 ],
                 now=datetime(2026, 4, 27, 8, 0, 0),
@@ -1032,7 +910,7 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(order["methodCode"], "STD-RED")
             self.assertEqual(order["quantity"], 2)
             self.assertEqual(order["projectCode"], "PRJ-RED-01")
-            self.assertEqual(order["description"], "FERP label test")
+            self.assertEqual(order["description"], "Alan esleme testi")
             self.assertEqual(order["workCenterCode"], "KNV-01")
             self.assertEqual(order["workStationCode"], "IST-01")
             self.assertEqual(order["operationCode"], "SORT")
@@ -1043,78 +921,60 @@ class OeeRuntimeStateManagerTests(unittest.TestCase):
             self.assertEqual(order["startedBy"], "OP-ERP")
             self.assertEqual(order["startedByName"], "Ayse")
 
-    def test_sample_work_order_pool_imports_all_variants(self) -> None:
-        sample_path = Path(__file__).resolve().parents[1] / "mes_web" / "work_orders" / "sample_work_orders.json"
+    def test_sample_orders_file_imports_three_box_orders(self) -> None:
+        sample_path = Path(__file__).resolve().parents[1] / "mes_web" / "ornek_emirler.json"
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
 
-            result = manager.import_work_orders_from_file(
-                sample_path,
-                now=datetime(2026, 4, 27, 8, 0, 0),
-            )
+            result = manager.import_work_orders_from_file(sample_path, now=datetime(2026, 4, 27, 8, 0, 0))
 
+            work_orders = manager.read_state()["workOrders"]
+            orders = [work_orders["ordersById"][key] for key in work_orders["orderSequence"]]
+            self.assertEqual((result["total_count"], result["queued_count"]), (3, 3))
+            self.assertEqual(
+                [(row["orderId"], row["productColor"], row["quantity"], row["cycleTimeMs"]) for row in orders],
+                [("ORNEK-KRM-001", "red", 3, 15000), ("ORNEK-SAR-001", "yellow", 3, 15000), ("ORNEK-MAV-001", "blue", 3, 15000)],
+            )
+            for row in orders:
+                self.assertEqual([line["matchKey"] for line in row["requirements"]], [row["productColor"]])
+
+    def test_items_completed_before_shift_start_are_not_counted(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
+            manager.apply_control("shift_start", now=datetime(2026, 4, 2, 8, 0, 0, tzinfo=timezone.utc))
             state = manager.read_state()
-            orders = state["workOrders"]["ordersById"]
-            self.assertEqual(
-                state["workOrders"]["orderSequence"][:6],
-                [
-                    "41040001",
-                    "WO-PKT-RED-001",
-                    "41040003",
-                    "WO-PKT-YELLOW-001",
-                    "41040004",
-                    "WO-PKT-BLUE-001",
-                ],
+            for key, stamp in (("1", "2026-04-02T07:59:59Z"), ("2", "2026-04-02T08:00:30Z")):
+                state["itemsById"][key] = {"item_id": key, "color": "red", "final_color": "red", "classification": "GOOD",
+                                           "completed_at": stamp, "count_in_oee": True}
+            manager.write_state(state)
+
+            manager.apply_quality_override("2", "REWORK", now=datetime(2026, 4, 2, 8, 1, 0, tzinfo=timezone.utc))
+
+            counts = manager.read_state()["counts"]
+            self.assertEqual((counts["total"], counts["good"], counts["rework"]), (1, 0, 1))
+
+    def test_old_state_with_package_cycles_and_ferp_fields_is_read_but_not_counted(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+            manager = OeeRuntimeStateManager(Path(temp_dir) / "oee_runtime_state.json")
+            manager.import_work_orders([{"order_id": "WO-ESKI", "stock_code": "BOX-RED", "product_color": "red", "qty": 1}])
+            state = json.loads(manager.path.read_text(encoding="utf-8"))
+            state["workOrders"]["ordersById"]["WO-ESKI"].update(
+                {"ferpObject": "MMFB0", "ferpScreen": "IS_EMRI", "ferpLabels": {"lblMMFB0_QTY": "1"}, "ferpWarnings": ["eski"]}
             )
-            self.assertEqual(result["total_count"], 11)
-            self.assertEqual(result["queued_count"], 11)
-            sample_rows = json.loads(sample_path.read_text(encoding="utf-8"))
-            disallowed_top_level_keys = {
-                "order_id",
-                "date",
-                "system_no",
-                "stock_code",
-                "stock_name",
-                "qty",
-                "cycle_time_sec",
-                "product_code",
-                "product_color",
+            state["counts"].update({"total": 1, "good": 1})
+            state["station2"]["cyclesById"] = {
+                "PKG-WO-ESKI-0001": {"cycleId": "PKG-WO-ESKI-0001", "workOrderId": "WO-ESKI", "state": "completed_good",
+                                     "quality": "GOOD", "countedInOee": True, "finishedAt": "2026-04-02T08:01:00Z"}
             }
-            for row in sample_rows:
-                self.assertFalse(disallowed_top_level_keys.intersection(row))
-                self.assertIn("lblMMFB0_NUMBER", row)
-            self.assertIn("41040002", orders)
-            self.assertIn("41040006", orders)
-            self.assertIn("41040008", orders)
-            self.assertIn("WO-PKT-YELLOW-001", orders)
-            self.assertIn("WO-PKT-RED-001", orders)
-            self.assertIn("WO-PKT-BLUE-001", orders)
-            self.assertEqual(orders["41040002"]["quantity"], 6)
-            self.assertEqual(len(orders["41040002"]["requirements"]), 3)
-            self.assertEqual(orders["41040005"]["cycleTimeMs"], 0)
-            self.assertEqual(orders["41040006"]["cycleTimeMs"], 15000)
-            self.assertEqual(orders["41040008"]["lotCode"], "LOT-YEL-01")
-            self.assertEqual(orders["41040008"]["partyNo"], "P-20260427-A")
-            self.assertEqual(orders["41040001"]["quantity"], 1)
-            self.assertEqual(orders["41040003"]["quantity"], 1)
-            self.assertEqual(orders["41040004"]["quantity"], 6)
-            self.assertEqual(orders["WO-PKT-YELLOW-001"]["quantity"], 1)
-            self.assertEqual(orders["WO-PKT-YELLOW-001"]["productCode"], "PKT-YELLOW")
-            self.assertEqual(orders["WO-PKT-YELLOW-001"]["materials"][0]["color"], "yellow")
-            self.assertEqual(orders["WO-PKT-RED-001"]["quantity"], 1)
-            self.assertEqual(orders["WO-PKT-RED-001"]["productCode"], "PKT-RED")
-            self.assertEqual(orders["WO-PKT-RED-001"]["materials"][0]["color"], "red")
-            self.assertEqual(orders["WO-PKT-BLUE-001"]["quantity"], 3)
-            self.assertEqual(orders["WO-PKT-BLUE-001"]["productCode"], "PKT-BLUE")
-            self.assertEqual(orders["WO-PKT-BLUE-001"]["materials"][0]["color"], "blue")
-            self.assertEqual(orders["WO-PKT-BLUE-001"]["materials"][0]["qtyPerUnit"], 2.0)
-            self.assertEqual(len(orders["WO-PKT-BLUE-001"]["materials"]), 5)
-            self.assertEqual(orders["WO-PKT-BLUE-001"]["materials"][-1]["itemCode"], "BANT-PKT-01")
-            self.assertEqual(
-                [row["operationName"] for row in orders["WO-PKT-BLUE-001"]["operations"]],
-                ["Kutu Koy", "Kullanim Kilavuzu Koy", "Paketi Kapat", "Bantla"],
-            )
-            self.assertEqual(sum(row["standardTimeSec"] for row in orders["WO-PKT-BLUE-001"]["operations"]), 45.0)
+            state["station2"]["qualityCounts"] = {"GOOD": 1, "REWORK": 0, "SCRAP": 0}
+            manager.path.write_text(json.dumps(state), encoding="utf-8")
+
+            okunan = OeeRuntimeStateManager(manager.path).read_state()
+
+            order = okunan["workOrders"]["ordersById"]["WO-ESKI"]
+            self.assertEqual((okunan["counts"]["total"], okunan["counts"]["good"]), (0, 0))
+            self.assertEqual((order["status"], order["completedQty"], order["remainingQty"]), ("queued", 0, 1))
+            self.assertFalse([key for key in order if key.startswith("ferp")])
 
     def test_operator_acceptance_closes_pending_work_order_but_metrics_stop_at_auto_complete(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:

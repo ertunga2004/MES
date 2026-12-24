@@ -44,7 +44,7 @@ def _feed(manager: OeeRuntimeStateManager, renkler: list[str]) -> None:
 def _manager(d: str, orders: list[dict] | None = None) -> OeeRuntimeStateManager:
     manager = OeeRuntimeStateManager(Path(d) / "oee_runtime_state.json")
     manager.write_state(default_runtime_state())
-    manager.import_work_orders(orders or [ORDER], validate_ferp_labels=False)
+    manager.import_work_orders(orders or [ORDER])
     return manager
 
 
@@ -71,10 +71,9 @@ class RuntimeSourceTests(unittest.TestCase):
     def _run_service(self, d: str, source: str, state: dict | None = None, poll=None, kip: str = "gercek") -> tuple[RuntimeService, list[int]]:
         state_path = Path(d) / "oee_runtime_state.json"
         state_path.write_text(json.dumps(state) if state else "{}", encoding="utf-8")
-        orders_dir = Path(d) / "work_orders"
-        orders_dir.mkdir(exist_ok=True)
-        (orders_dir / "orders.json").write_text(json.dumps({"orders": [{**ORDER, "orderId": "WO-FILE"}]}), encoding="utf-8")
-        env = {"MES_WEB_OEE_RUNTIME_STATE_PATH": str(state_path), "MES_WEB_WORK_ORDERS_DIR": str(orders_dir),
+        orders_path = Path(d) / "emirler.json"
+        orders_path.write_text(json.dumps({"orders": [{**ORDER, "orderId": "WO-FILE"}]}), encoding="utf-8")
+        env = {"MES_WEB_OEE_RUNTIME_STATE_PATH": str(state_path), "MES_WEB_ORNEK_EMIRLER": str(orders_path),
                "MES_WEB_WORK_ORDER_SOURCE": source, "MES_WEB_ERPNEXT_POLL_SEC": "1", "MES_WEB_KIP": kip}
         polls: list[int] = []
 

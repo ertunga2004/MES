@@ -48,8 +48,6 @@ def _sim_verisi_ayrik(config: AppConfig) -> bool:
     yazma_yollari = (
         config.oee_runtime_state_path,
         config.excel_workbook_path,
-        config.ferp_export_pending_dir,
-        config.ferp_export_examples_dir,
     )
     try:
         if sim.resolve() != sim:

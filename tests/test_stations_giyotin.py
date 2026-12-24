@@ -126,7 +126,7 @@ class GiyotinTests(unittest.TestCase):
         self.manager.import_work_orders([{
             "order_id": "WO-2", "stock_code": "BOX-RED", "stock_name": "Kırmızı Kutu",
             "qty": 3, "color": "red", "cycle_time_sec": 15,
-        }], replace_existing=False, validate_ferp_labels=False)
+        }], replace_existing=False)
         self.basla()
 
         def ilet(konu, yuk):

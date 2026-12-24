@@ -117,21 +117,15 @@ export MES_WEB_VISION_UI_VISIBLE=false
 export MES_WEB_EXCEL_ENABLED=true
 export MES_WEB_OEE_RUNTIME_STATE_PATH="$REPO_ROOT/logs/oee_runtime_state.json"
 export MES_WEB_EXCEL_TEMPLATE_PATH="$REPO_ROOT/MES_Konveyor_Veritabani_Sablonu.xlsx"
-export MES_WEB_FERP_IMPORT_DIR="$REPO_ROOT/mes_web/ferp_import"
-export MES_WEB_WORK_ORDERS_DIR="$MES_WEB_FERP_IMPORT_DIR"
-export MES_WEB_FERP_EXPORT_PENDING_DIR="$REPO_ROOT/logs/ferp_exports/pending"
-export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$REPO_ROOT/logs/ferp_exports/examples/ferp_xls_seeded"
 export MES_WORKBOOK_SCHEMA_VALIDATION_ENABLED=false
 export MES_MASTERDATA_VALIDATION_ENABLED=false
 
-# demo gercek veriye dokunmaz: durum dosyasi, Excel ve FERP ciktisi logs/demo altinda.
+# demo gercek veriye dokunmaz: durum dosyasi ve Excel logs/demo altinda.
 if [ "$MODE" = "Demo" ]; then
   DEMO_DIR="$REPO_ROOT/logs/demo"
-  mkdir -p "$DEMO_DIR/ferp_exports/pending"
+  mkdir -p "$DEMO_DIR"
   export MES_WEB_OEE_RUNTIME_STATE_PATH="$DEMO_DIR/oee_runtime_state.json"
   export MES_WEB_EXCEL_WORKBOOK_PATH="$DEMO_DIR/MES_Konveyor_Veritabani_demo.xlsx"
-  export MES_WEB_FERP_EXPORT_PENDING_DIR="$DEMO_DIR/ferp_exports/pending"
-  export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$DEMO_DIR/ferp_exports/examples/ferp_xls_seeded"
   echo "Demo verisi: $DEMO_DIR (gercek veriye dokunulmaz)"
 fi
 
@@ -150,11 +144,9 @@ if [ "$MODE" = "Sim" ]; then
   export MES_WEB_WORK_ORDER_SOURCE=file
 
   SIM_DIR="$REPO_ROOT/logs/sim"
-  mkdir -p "$SIM_DIR/ferp_exports/pending"
+  mkdir -p "$SIM_DIR"
   export MES_WEB_OEE_RUNTIME_STATE_PATH="$SIM_DIR/oee_runtime_state.json"
   export MES_WEB_EXCEL_WORKBOOK_PATH="$SIM_DIR/MES_SIM.xlsx"
-  export MES_WEB_FERP_EXPORT_PENDING_DIR="$SIM_DIR/ferp_exports/pending"
-  export MES_WEB_FERP_EXPORT_EXAMPLES_DIR="$SIM_DIR/ferp_exports/examples/ferp_xls_seeded"
   echo "SIM verisi: $SIM_DIR"
 fi
 

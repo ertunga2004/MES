@@ -18,15 +18,15 @@ class RuntimeServiceTests(unittest.TestCase):
     def test_startup_records_work_order_state_without_name_error(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             state_path = Path(temp_dir) / "oee_runtime_state.json"
-            work_orders_dir = Path(temp_dir) / "work_orders"
+            orders_path = Path(temp_dir) / "emirler.json"
             state_path.write_text("{}", encoding="utf-8")
-            work_orders_dir.mkdir(parents=True, exist_ok=True)
+            orders_path.write_text('{"orders": []}', encoding="utf-8")
 
             with patch.dict(
                 os.environ,
                 {
                     "MES_WEB_OEE_RUNTIME_STATE_PATH": str(state_path),
-                    "MES_WEB_WORK_ORDERS_DIR": str(work_orders_dir),
+                    "MES_WEB_ORNEK_EMIRLER": str(orders_path),
                 },
                 clear=False,
             ):

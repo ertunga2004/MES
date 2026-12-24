@@ -11,7 +11,6 @@ from functools import wraps
 from pathlib import Path
 from typing import Any
 
-from .ferp_labels import FerpLabelRegistryError, validate_label_payload
 from .parsers import (
     normalize_color,
     parse_mega_event_from_log,
@@ -943,8 +942,8 @@ def _normalize_work_order_requirement(
         or entry.get("product_color")
         or entry.get("productColor")
         or entry.get("renk"),
-        entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or entry.get("lblMTM00_CODE"),
-        entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("lblMTM00_NAME"),
+        entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu"),
+        entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi"),
         current.get("color"),
         current.get("stockCode"),
         current.get("stockName"),
@@ -956,7 +955,6 @@ def _normalize_work_order_requirement(
         or entry.get("product_id")
         or entry.get("stock_code")
         or entry.get("stockCode")
-        or entry.get("lblMTM00_CODE")
         or current.get("productCode"),
         fallback_product_code or fallback_stock_code or fallback_line_id,
     )
@@ -964,7 +962,6 @@ def _normalize_work_order_requirement(
         entry.get("stock_code")
         or entry.get("stockCode")
         or entry.get("stok_kodu")
-        or entry.get("lblMTM00_CODE")
         or current.get("stockCode"),
         fallback_stock_code or product_code or fallback_line_id,
     )
@@ -975,7 +972,6 @@ def _normalize_work_order_requirement(
         or entry.get("product_name")
         or entry.get("stok_adi")
         or entry.get("stokAdÄ±")
-        or entry.get("lblMTM00_NAME")
         or current.get("stockName"),
         fallback_stock_name or stock_code or product_code or fallback_line_id,
     )
@@ -994,7 +990,7 @@ def _normalize_work_order_requirement(
             entry.get("matchKey") or entry.get("match_key") or current.get("matchKey"),
             color or product_code or stock_code or fallback_line_id,
         ),
-        "quantity": max(0, round(_numeric(entry.get("qty") or entry.get("quantity") or entry.get("miktar") or entry.get("lblMMFB0_QTY") or current.get("quantity") or 0))),
+        "quantity": max(0, round(_numeric(entry.get("qty") or entry.get("quantity") or entry.get("miktar") or current.get("quantity") or 0))),
         "completedQty": max(
             0,
             round(
@@ -1036,27 +1032,20 @@ def _normalize_work_order_requirement(
 def _normalize_work_order_requirements(entry: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
     raw_requirements = entry.get("requirements") or entry.get("components") or entry.get("lines")
     current_requirements = current.get("requirements") if isinstance(current.get("requirements"), list) else []
-    package_like_entry = (
-        isinstance(entry.get("materials"), list)
-        or isinstance(entry.get("operations"), list)
-        or str(entry.get("productId") or entry.get("product_id") or entry.get("productCode") or entry.get("product_code") or "").strip().upper().startswith("PKT-")
-    )
     if isinstance(raw_requirements, list) and raw_requirements:
         source_rows = raw_requirements
     elif current_requirements:
         source_rows = current_requirements
-    elif package_like_entry:
-        source_rows = []
     else:
         source_rows = [
             {
                 "lineId": _text_or_default(entry.get("lineId") or current.get("lineId"), "line-1"),
-                "productCode": entry.get("product_code") or entry.get("productCode") or entry.get("lblMTM00_CODE") or current.get("productCode"),
-                "stockCode": entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or entry.get("lblMTM00_CODE") or current.get("stockCode"),
-                "stockName": entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdÄ±") or entry.get("lblMTM00_NAME") or current.get("stockName"),
+                "productCode": entry.get("product_code") or entry.get("productCode") or current.get("productCode"),
+                "stockCode": entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or current.get("stockCode"),
+                "stockName": entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdÄ±") or current.get("stockName"),
                 "color": entry.get("product_color") or entry.get("productColor") or entry.get("color") or current.get("productColor"),
                 "matchKey": entry.get("matchKey") or current.get("matchKey"),
-                "qty": entry.get("qty") or entry.get("quantity") or entry.get("miktar") or entry.get("lblMMFB0_QTY") or current.get("quantity"),
+                "qty": entry.get("qty") or entry.get("quantity") or entry.get("miktar") or current.get("quantity"),
                 "completedQty": entry.get("completedQty") or current.get("completedQty"),
                 "inventoryConsumedQty": entry.get("inventoryConsumedQty") or current.get("inventoryConsumedQty"),
                 "productionQty": entry.get("productionQty") or current.get("productionQty"),
@@ -1069,9 +1058,9 @@ def _normalize_work_order_requirements(entry: dict[str, Any], current: dict[str,
             continue
         current_lookup[_work_order_requirement_key(row, f"line-{index}")] = row
 
-    fallback_product_code = _text_or_default(entry.get("product_code") or entry.get("productCode") or entry.get("lblMTM00_CODE") or current.get("productCode"))
-    fallback_stock_code = _text_or_default(entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or entry.get("lblMTM00_CODE") or current.get("stockCode"))
-    fallback_stock_name = _text_or_default(entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdÄ±") or entry.get("lblMTM00_NAME") or current.get("stockName"))
+    fallback_product_code = _text_or_default(entry.get("product_code") or entry.get("productCode") or current.get("productCode"))
+    fallback_stock_code = _text_or_default(entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or current.get("stockCode"))
+    fallback_stock_name = _text_or_default(entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdÄ±") or current.get("stockName"))
     requirements: list[dict[str, Any]] = []
     for index, raw_row in enumerate(source_rows, start=1):
         if not isinstance(raw_row, dict):
@@ -1093,9 +1082,6 @@ def _normalize_work_order_requirements(entry: dict[str, Any], current: dict[str,
         ):
             requirements.append(requirement)
     return requirements
-
-
-VALID_WORK_ORDER_MATERIAL_TYPES = {"box", "bead", "package", "label", "consumable"}
 
 
 def _normalize_work_order_materials(entry: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1151,136 +1137,6 @@ def _normalize_work_order_operations(entry: dict[str, Any], current: dict[str, A
     return operations
 
 
-def _station2_standard_time_sec(order: dict[str, Any]) -> float:
-    operations = order.get("operations") if isinstance(order.get("operations"), list) else []
-    total_standard_time_sec = 0.0
-    for operation in operations:
-        if not isinstance(operation, dict):
-            continue
-        if str(operation.get("stationId") or "").strip().lower() != "station2":
-            continue
-        standard_time_sec = max(0.0, _numeric(operation.get("standardTimeSec")))
-        if standard_time_sec > 0:
-            total_standard_time_sec += standard_time_sec
-    if total_standard_time_sec > 0:
-        return total_standard_time_sec
-    return max(0.0, _numeric(order.get("idealCycleTimeSec") or order.get("cycleTimeSec")))
-
-
-def _validate_package_work_order(order: dict[str, Any]) -> list[str]:
-    errors: list[str] = []
-    if not str(order.get("orderId") or "").strip():
-        errors.append("WORK_ORDER_ID_REQUIRED")
-    if max(0, round(_numeric(order.get("quantity")))) <= 0:
-        errors.append("TARGET_QTY_REQUIRED")
-    materials = order.get("materials") if isinstance(order.get("materials"), list) else []
-    if not materials:
-        errors.append("MATERIALS_REQUIRED")
-    for material in materials:
-        if not isinstance(material, dict):
-            errors.append("MATERIAL_INVALID")
-            continue
-        item_type = str(material.get("itemType") or "").strip().lower()
-        if item_type not in VALID_WORK_ORDER_MATERIAL_TYPES:
-            errors.append("MATERIAL_ITEM_TYPE_INVALID")
-        if item_type == "box" and not str(material.get("color") or "").strip():
-            errors.append("BOX_COLOR_REQUIRED")
-    operations = order.get("operations") if isinstance(order.get("operations"), list) else []
-    station2_ops = [
-        row
-        for row in operations
-        if isinstance(row, dict) and str(row.get("stationId") or "").strip().lower() == "station2"
-    ]
-    if not station2_ops:
-        errors.append("STATION2_OPERATION_REQUIRED")
-    if _station2_standard_time_sec(order) <= 0:
-        errors.append("STATION2_STANDARD_TIME_REQUIRED")
-    return errors
-
-
-def _is_package_work_order(order: dict[str, Any]) -> bool:
-    if isinstance(order.get("materials"), list) and order.get("materials"):
-        return True
-    if isinstance(order.get("operations"), list) and any(
-        isinstance(row, dict) and str(row.get("stationId") or "").strip().lower() == "station2"
-        for row in order.get("operations", [])
-    ):
-        return True
-    product_code = str(order.get("productCode") or order.get("productId") or order.get("stockCode") or "").strip().upper()
-    return product_code.startswith("PKT-")
-
-
-def _ferp_import_warning(raw: dict[str, Any], validation: dict[str, Any]) -> dict[str, Any] | None:
-    warning_messages = [str(value or "").strip() for value in validation.get("warnings", []) if str(value or "").strip()]
-    if not warning_messages and not validation.get("unknown_labels") and not validation.get("missing_required_labels"):
-        return None
-    labels = raw.get("ferp_labels") if isinstance(raw.get("ferp_labels"), dict) else raw.get("ferpLabels")
-    if not isinstance(labels, dict):
-        labels = {}
-    return {
-        "source": "ferp_labels",
-        "order_id": _text_or_default(
-            labels.get("lblMMFB0_NUMBER")
-            or raw.get("order_id")
-            or raw.get("orderId")
-            or raw.get("lblMMFB0_NUMBER")
-        ),
-        "ferp_object": _text_or_default(raw.get("ferp_object") or raw.get("ferpObject")),
-        "valid": bool(validation.get("valid")),
-        "known_labels": list(validation.get("known_labels") or []),
-        "unknown_labels": list(validation.get("unknown_labels") or []),
-        "missing_required_labels": list(validation.get("missing_required_labels") or []),
-        "warnings": warning_messages,
-    }
-
-
-def _prepare_work_order_import_row(raw: Any, *, validate_ferp_labels: bool = True) -> tuple[Any, list[dict[str, Any]]]:
-    if not isinstance(raw, dict):
-        return raw, []
-
-    labels = raw.get("ferp_labels") if isinstance(raw.get("ferp_labels"), dict) else raw.get("ferpLabels")
-    if not isinstance(labels, dict):
-        return raw, []
-
-    prepared = {
-        key: value
-        for key, value in raw.items()
-        if key not in {"ferp_labels", "ferpLabels"}
-    }
-    prepared.update(labels)
-    prepared["ferp_labels"] = dict(labels)
-    prepared["ferp_object"] = _text_or_default(raw.get("ferp_object") or raw.get("ferpObject"))
-    prepared["ferp_screen"] = _text_or_default(raw.get("ferp_screen") or raw.get("ferpScreen"))
-    if prepared["ferp_screen"] and not _text_or_default(prepared.get("erp_type") or prepared.get("erpType")):
-        prepared["erp_type"] = prepared["ferp_screen"]
-
-    warnings: list[dict[str, Any]] = []
-    if validate_ferp_labels:
-        try:
-            validation = validate_label_payload(prepared["ferp_object"], labels)
-        except FerpLabelRegistryError as exc:
-            validation = {
-                "valid": False,
-                "known_labels": [],
-                "unknown_labels": sorted(str(key) for key in labels),
-                "missing_required_labels": [],
-                "warnings": [str(exc)],
-            }
-    else:
-        validation = {
-            "valid": True,
-            "known_labels": sorted(str(key) for key in labels),
-            "unknown_labels": [],
-            "missing_required_labels": [],
-            "warnings": [],
-        }
-    prepared["_ferp_validation"] = validation
-    warning = _ferp_import_warning(raw, validation)
-    if warning is not None:
-        warnings.append(warning)
-    return prepared, warnings
-
-
 def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = None, queued_at: str = "") -> dict[str, Any]:
     entry = raw if isinstance(raw, dict) else {}
     current = existing if isinstance(existing, dict) else {}
@@ -1296,7 +1152,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         or entry.get("systemNo")
         or entry.get("sistem_no")
         or entry.get("sistemNo")
-        or entry.get("lblMMFB0_NUMBER")
         or current.get("orderId")
     )
     color = _normalize_order_color(
@@ -1304,8 +1159,8 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         or entry.get("productColor")
         or entry.get("color")
         or entry.get("renk"),
-        entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu") or entry.get("lblMTM00_CODE"),
-        entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdı") or entry.get("lblMTM00_NAME"),
+        entry.get("stock_code") or entry.get("stockCode") or entry.get("stok_kodu"),
+        entry.get("stock_name") or entry.get("stockName") or entry.get("stok_adi") or entry.get("stokAdı"),
         current.get("productColor"),
     )
     product_code = _text_or_default(
@@ -1315,7 +1170,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         or entry.get("stockCode")
         or entry.get("stok_kodu")
         or entry.get("stokKodu")
-        or entry.get("lblMTM00_CODE")
         or current.get("productCode")
     )
     stock_code = _text_or_default(
@@ -1323,7 +1177,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         or entry.get("stockCode")
         or entry.get("stok_kodu")
         or entry.get("stokKodu")
-        or entry.get("lblMTM00_CODE")
         or current.get("stockCode")
         or product_code
     )
@@ -1332,7 +1185,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         or entry.get("stockName")
         or entry.get("stok_adi")
         or entry.get("stokAdı")
-        or entry.get("lblMTM00_NAME")
         or current.get("stockName"),
         stock_code or order_id,
     )
@@ -1352,7 +1204,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
                 entry.get("setupTimeSec"),
                 entry.get("hazirlik_suresi_sec"),
                 entry.get("hazÄ±rlÄ±k_sÃ¼resi_sn"),
-                entry.get("lblMMFB4_SETUP_TIME"),
                 current.get("setupTimeSec"),
             ),
             multiplier=1000.0,
@@ -1372,17 +1223,10 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
                 entry.get("ideal_cycle_time_sec"),
                 entry.get("sure_sec"),
                 entry.get("sÃ¼re_saniye"),
-                entry.get("lblMMFB4_TIME"),
                 current.get("cycleTimeSec"),
             ),
             multiplier=1000.0,
         ),
-    )
-    ferp_warning_source = entry.get("_ferp_validation") if isinstance(entry.get("_ferp_validation"), dict) else None
-    ferp_warnings = (
-        list(ferp_warning_source.get("warnings") or [])
-        if ferp_warning_source is not None
-        else list(current.get("ferpWarnings") or [])
     )
     materials = _normalize_work_order_materials(entry, current)
     operations = _normalize_work_order_operations(entry, current)
@@ -1396,7 +1240,6 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
                     entry.get("qty"),
                     entry.get("quantity"),
                     entry.get("miktar"),
-                    entry.get("lblMMFB0_QTY"),
                     current.get("quantity"),
                 )
             )
@@ -1405,38 +1248,34 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
     order = {
         "orderId": order_id,
         "erpType": _text_or_default(entry.get("erp_type") or entry.get("erpType") or entry.get("tip") or current.get("erpType"), "Is Emirleri"),
-        "ferpObject": _text_or_default(entry.get("ferp_object") or entry.get("ferpObject") or current.get("ferpObject")),
-        "ferpScreen": _text_or_default(entry.get("ferp_screen") or entry.get("ferpScreen") or current.get("ferpScreen")),
-        "ferpLabels": dict(entry.get("ferp_labels") if isinstance(entry.get("ferp_labels"), dict) else current.get("ferpLabels") if isinstance(current.get("ferpLabels"), dict) else {}),
-        "ferpWarnings": ferp_warnings,
         "erpnext": dict(entry.get("erpnext") if isinstance(entry.get("erpnext"), dict) else current.get("erpnext") if isinstance(current.get("erpnext"), dict) else {}),
-        "date": _text_or_default(entry.get("date") or entry.get("tarih") or entry.get("lblMMFB0_DATE") or current.get("date")),
-        "systemNo": _text_or_default(entry.get("system_no") or entry.get("systemNo") or entry.get("sistem_no") or entry.get("sistemNo") or entry.get("lblMMFB0_NUMBER") or current.get("systemNo")),
-        "sequenceNo": max(0, round(_numeric(entry.get("sequence_no") or entry.get("sequenceNo") or entry.get("sira") or entry.get("sıra") or entry.get("lblMMFB0_PRNT_ORDER") or current.get("sequenceNo")))),
-        "locked": _boolish(entry.get("locked") if entry.get("locked") is not None else entry.get("kilit") if entry.get("kilit") is not None else entry.get("lblPRNT_ORDER_UPD") if entry.get("lblPRNT_ORDER_UPD") is not None else current.get("locked")),
-        "stockType": _text_or_default(entry.get("stock_type") or entry.get("stockType") or entry.get("stok_servis") or entry.get("stokServis") or entry.get("lblMTMT0_CODE") or current.get("stockType")),
+        "date": _text_or_default(entry.get("date") or entry.get("tarih") or current.get("date")),
+        "systemNo": _text_or_default(entry.get("system_no") or entry.get("systemNo") or entry.get("sistem_no") or entry.get("sistemNo") or current.get("systemNo")),
+        "sequenceNo": max(0, round(_numeric(entry.get("sequence_no") or entry.get("sequenceNo") or entry.get("sira") or entry.get("sıra") or current.get("sequenceNo")))),
+        "locked": _boolish(entry.get("locked") if entry.get("locked") is not None else entry.get("kilit") if entry.get("kilit") is not None else current.get("locked")),
+        "stockType": _text_or_default(entry.get("stock_type") or entry.get("stockType") or entry.get("stok_servis") or entry.get("stokServis") or current.get("stockType")),
         "stockCode": stock_code,
         "stockName": stock_name,
-        "unit": _text_or_default(entry.get("unit") or entry.get("birim") or entry.get("lblMUNT0_CODE") or current.get("unit")),
-        "methodCode": _text_or_default(entry.get("method_code") or entry.get("methodCode") or entry.get("metod_kodu") or entry.get("metodKodu") or entry.get("lblMTMM0_CODE") or current.get("methodCode")),
-        "lotCode": _text_or_default(entry.get("lot_code") or entry.get("lotCode") or entry.get("lot_kodu") or entry.get("lblMTML0_CODE") or current.get("lotCode")),
-        "cutCode": _text_or_default(entry.get("cut_code") or entry.get("cutCode") or entry.get("kesim_kodu") or entry.get("lblFPJ09_CODE") or current.get("cutCode")),
-        "partyNo": _text_or_default(entry.get("party_no") or entry.get("partyNo") or entry.get("parti_no") or entry.get("lblMTML0_PRTY_NO") or current.get("partyNo")),
+        "unit": _text_or_default(entry.get("unit") or entry.get("birim") or current.get("unit")),
+        "methodCode": _text_or_default(entry.get("method_code") or entry.get("methodCode") or entry.get("metod_kodu") or entry.get("metodKodu") or current.get("methodCode")),
+        "lotCode": _text_or_default(entry.get("lot_code") or entry.get("lotCode") or entry.get("lot_kodu") or current.get("lotCode")),
+        "cutCode": _text_or_default(entry.get("cut_code") or entry.get("cutCode") or entry.get("kesim_kodu") or current.get("cutCode")),
+        "partyNo": _text_or_default(entry.get("party_no") or entry.get("partyNo") or entry.get("parti_no") or current.get("partyNo")),
         "quantity": quantity_value,
-        "projectCode": _text_or_default(entry.get("project_code") or entry.get("projectCode") or entry.get("proje") or entry.get("lblFPJ00_ID") or current.get("projectCode")),
-        "description": _text_or_default(entry.get("description") or entry.get("aciklama") or entry.get("açıklama") or entry.get("lblMMFB0_DESC") or current.get("description")),
-        "workCenterCode": _text_or_default(entry.get("work_center_code") or entry.get("workCenterCode") or entry.get("is_merkezi") or entry.get("iş_merkezi") or entry.get("lblMFW00_CODE") or current.get("workCenterCode")),
-        "workStationCode": _text_or_default(entry.get("work_station_code") or entry.get("workStationCode") or entry.get("is_istasyonu") or entry.get("iş_istasyonu") or entry.get("lblMFW01_CODE") or current.get("workStationCode")),
-        "operationCode": _text_or_default(entry.get("operation_code") or entry.get("operationCode") or entry.get("operasyon") or entry.get("lblMFWO0_CODE") or current.get("operationCode")),
-        "setupTimeSec": max(0.0, _numeric(entry.get("setup_time_sec") or entry.get("setupTimeSec") or entry.get("hazirlik_suresi_sec") or entry.get("hazırlık_süresi_sn") or entry.get("lblMMFB4_SETUP_TIME") or current.get("setupTimeSec"))),
-        "workerCount": max(0, round(_numeric(entry.get("worker_count") or entry.get("workerCount") or entry.get("isci_sayisi") or entry.get("işçi_sayısı") or entry.get("lblMMFB4_WORKER_COUNT") or current.get("workerCount")))),
-        "cycleTimeSec": max(0.0, _numeric(entry.get("cycle_time_sec") or entry.get("cycleTimeSec") or entry.get("sure_sec") or entry.get("süre_saniye") or entry.get("lblMMFB4_TIME") or current.get("cycleTimeSec"))),
+        "projectCode": _text_or_default(entry.get("project_code") or entry.get("projectCode") or entry.get("proje") or current.get("projectCode")),
+        "description": _text_or_default(entry.get("description") or entry.get("aciklama") or entry.get("açıklama") or current.get("description")),
+        "workCenterCode": _text_or_default(entry.get("work_center_code") or entry.get("workCenterCode") or entry.get("is_merkezi") or entry.get("iş_merkezi") or current.get("workCenterCode")),
+        "workStationCode": _text_or_default(entry.get("work_station_code") or entry.get("workStationCode") or entry.get("is_istasyonu") or entry.get("iş_istasyonu") or current.get("workStationCode")),
+        "operationCode": _text_or_default(entry.get("operation_code") or entry.get("operationCode") or entry.get("operasyon") or current.get("operationCode")),
+        "setupTimeSec": max(0.0, _numeric(entry.get("setup_time_sec") or entry.get("setupTimeSec") or entry.get("hazirlik_suresi_sec") or entry.get("hazırlık_süresi_sn") or current.get("setupTimeSec"))),
+        "workerCount": max(0, round(_numeric(entry.get("worker_count") or entry.get("workerCount") or entry.get("isci_sayisi") or entry.get("işçi_sayısı") or current.get("workerCount")))),
+        "cycleTimeSec": max(0.0, _numeric(entry.get("cycle_time_sec") or entry.get("cycleTimeSec") or entry.get("sure_sec") or entry.get("süre_saniye") or current.get("cycleTimeSec"))),
         "setupTimeMs": setup_time_ms,
         "setupTimeSec": _seconds_from_ms(setup_time_ms),
         "cycleTimeMs": cycle_time_ms,
         "cycleTimeSec": _seconds_from_ms(cycle_time_ms),
         "idealCycleTimeSec": _seconds_from_ms(cycle_time_ms),
-        "shiftCode": _text_or_default(entry.get("shift_code") or entry.get("shiftCode") or entry.get("vardiya") or entry.get("lblMMFB4_SHIFT_TYPE") or current.get("shiftCode")),
+        "shiftCode": _text_or_default(entry.get("shift_code") or entry.get("shiftCode") or entry.get("vardiya") or current.get("shiftCode")),
         "productCode": product_code or stock_code or order_id,
         "productId": product_code or stock_code or order_id,
         "productName": stock_name or product_code or stock_code or order_id,
@@ -1449,8 +1288,8 @@ def _normalize_work_order_row(raw: Any, *, existing: dict[str, Any] | None = Non
         "startedAt": _text_or_default(entry.get("startedAt") or current.get("startedAt")),
         "autoCompletedAt": _text_or_default(entry.get("autoCompletedAt") or current.get("autoCompletedAt")),
         "completedAt": _text_or_default(entry.get("completedAt") or current.get("completedAt")),
-        "startedBy": _text_or_default(entry.get("startedBy") or entry.get("lblFCR00_ACC_CODE_PR") or current.get("startedBy")),
-        "startedByName": _text_or_default(entry.get("startedByName") or entry.get("lblFCR00_NAME_PR") or current.get("startedByName")),
+        "startedBy": _text_or_default(entry.get("startedBy") or current.get("startedBy")),
+        "startedByName": _text_or_default(entry.get("startedByName") or current.get("startedByName")),
         "transitionReason": _text_or_default(entry.get("transitionReason") or current.get("transitionReason")),
         "inventoryConsumedQty": max(0, round(_numeric(entry.get("inventoryConsumedQty") or entry.get("inventory_consumed_qty") or current.get("inventoryConsumedQty")))),
         "productionQty": max(0, round(_numeric(entry.get("productionQty") or entry.get("production_qty") or current.get("productionQty")))),
@@ -1736,6 +1575,8 @@ def ensure_runtime_state_shape(payload: Any) -> dict[str, Any]:
         _migrate_v5_robot_completions_to_station1(base)
         _recompute_item_counts(base)
     _sanitize_reused_items_after_load(base)
+    if base["station2"]["cyclesById"]:
+        _recompute_item_counts(base)  # eski surumun paket cevrimleri sayaclarda kalmasin
     _backfill_completed_item_inventory(base)
     base["workOrders"]["transitionLog"] = work_orders.get("transitionLog") if isinstance(work_orders.get("transitionLog"), list) else []
     base["workOrders"]["completionLog"] = work_orders.get("completionLog") if isinstance(work_orders.get("completionLog"), list) else []
@@ -1965,12 +1806,6 @@ def _normalize_station2_state(raw: Any) -> dict[str, Any]:
 def _station1_state(state: dict[str, Any]) -> dict[str, Any]:
     station = _normalize_station1_state(state.get("station1"))
     state["station1"] = station
-    return station
-
-
-def _station2_state(state: dict[str, Any]) -> dict[str, Any]:
-    station = _normalize_station2_state(state.get("station2"))
-    state["station2"] = station
     return station
 
 
@@ -2366,148 +2201,6 @@ def _completed_items_for_work_order(state: dict[str, Any], order_id: str) -> lis
     return related_items
 
 
-def _station2_cycles(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    station = state.get("station2") if isinstance(state.get("station2"), dict) else _station2_state(state)
-    cycles = station.get("cyclesById")
-    if not isinstance(cycles, dict):
-        cycles = {}
-        station["cyclesById"] = cycles
-    state["station2"] = station
-    return cycles
-
-
-def _package_box_color(order: dict[str, Any]) -> str:
-    """Paketin butun kutu kalemleri tek renkteyse o renk; karisik ya da renksiz recetede bos."""
-    colors = {
-        normalize_color(str(row.get("color") or ""))
-        for row in order.get("materials") or []
-        if isinstance(row, dict) and str(row.get("itemType") or row.get("item_type") or "").strip().lower() == "box"
-    }
-    color = next(iter(colors)) if len(colors) == 1 else ""
-    return color if color in ("red", "yellow", "blue") else ""
-
-
-def _counted_package_cycles_for_work_order(state: dict[str, Any], order_id: str) -> list[dict[str, Any]]:
-    normalized_order_id = str(order_id or "").strip()
-    if not normalized_order_id:
-        return []
-    cycles = [
-        cycle
-        for cycle in _station2_cycles(state).values()
-        if isinstance(cycle, dict)
-        and str(cycle.get("workOrderId") or "").strip() == normalized_order_id
-        and bool(cycle.get("countedInOee"))
-        and str(cycle.get("quality") or "").strip().upper() in {"GOOD", "REWORK", "SCRAP"}
-    ]
-    cycles.sort(
-        key=lambda row: (
-            str(row.get("qualityAt") or ""),
-            str(row.get("finishedAt") or ""),
-            str(row.get("cycleId") or ""),
-        )
-    )
-    return cycles
-
-
-def _package_quality_totals(cycles: list[dict[str, Any]]) -> dict[str, int]:
-    totals = {"GOOD": 0, "REWORK": 0, "SCRAP": 0}
-    for cycle in cycles:
-        quality = str(cycle.get("quality") or "").strip().upper()
-        if quality in totals:
-            totals[quality] += 1
-    return totals
-
-
-def _recompute_station2_package_counts(state: dict[str, Any]) -> None:
-    station = _station2_state(state)
-    cycles = list(_station2_cycles(state).values())
-    shift = state.get("shift") if isinstance(state.get("shift"), dict) else {}
-    shift_started = _parse_iso(str(shift.get("startedAt") or ""))
-    counted_cycles: list[dict[str, Any]] = []
-    for cycle in cycles:
-        if not isinstance(cycle, dict) or not bool(cycle.get("countedInOee")):
-            continue
-        quality_at = _parse_iso(str(cycle.get("qualityAt") or cycle.get("finishedAt") or ""))
-        if shift_started is not None and quality_at is not None and quality_at < shift_started:
-            continue
-        counted_cycles.append(cycle)
-    totals = _package_quality_totals(counted_cycles)
-    station["qualityCounts"] = totals
-    by_color = {color: empty_color_counts() for color in ("red", "yellow", "blue")}
-    for cycle in counted_cycles:
-        row = by_color.get(str(cycle.get("color") or ""))  # rengi olmayan cevrim yalniz genel toplama girer
-        quality = str(cycle.get("quality") or "").strip().lower()
-        if row is not None and quality in ("good", "rework", "scrap"):
-            row[quality] += 1
-            row["total"] += 1
-    state["counts"] = {
-        "total": totals["GOOD"] + totals["REWORK"] + totals["SCRAP"],
-        "good": totals["GOOD"],
-        "rework": totals["REWORK"],
-        "scrap": totals["SCRAP"],
-        "byColor": by_color,
-    }
-
-
-def _sync_package_work_order_progress(
-    state: dict[str, Any],
-    order: dict[str, Any],
-    *,
-    completed_at: str,
-    now: datetime,
-) -> None:
-    cycles = _counted_package_cycles_for_work_order(state, str(order.get("orderId") or ""))
-    totals = _package_quality_totals(cycles)
-    final_package_count = totals["GOOD"] + totals["REWORK"] + totals["SCRAP"]
-    target_qty = max(0, round(_numeric(order.get("quantity"))))
-    order["goodQty"] = totals["GOOD"]
-    order["reworkQty"] = totals["REWORK"]
-    order["scrapQty"] = totals["SCRAP"]
-    order["completedQty"] = final_package_count
-    order["productionQty"] = final_package_count
-    order["inventoryConsumedQty"] = 0
-    order["remainingQty"] = max(0, target_qty - final_package_count)
-    order["lastAllocationAt"] = completed_at
-    if str(order.get("status") or "") == "active" and target_qty > 0 and final_package_count >= target_qty:
-        order["status"] = "pending_approval"
-        order["autoCompletedAt"] = completed_at
-        order["completedAt"] = ""
-        work_orders = _work_orders_state(state)
-        work_orders["activeOrderId"] = str(order.get("orderId") or "")
-        metrics = _persist_work_order_metrics(state, order, now=now)
-        work_orders["transitionLog"] = _prepend_capped(
-            work_orders["transitionLog"],
-            _work_order_log_row(
-                order,
-                event_type="package_target_completed",
-                stamp=completed_at,
-                note=(
-                    "Paket hedefi tamamlandi. Operator onayi bekleniyor. "
-                    f"PERF={round(metrics['performance'] * 100.0, 1)}% | "
-                    f"KALITE={round(metrics['quality'] * 100.0, 1)}%"
-                ),
-            ),
-        )
-    else:
-        _persist_work_order_metrics(state, order, now=now)
-
-
-def _active_package_work_order(state: dict[str, Any]) -> dict[str, Any]:
-    work_orders = _work_orders_state(state)
-    active_order_id = str(work_orders.get("activeOrderId") or "").strip()
-    order = _work_order_orders(state).get(active_order_id) if active_order_id else None
-    if not active_order_id or not isinstance(order, dict):
-        raise ValueError("WORK_ORDER_NOT_FOUND")
-    if str(order.get("status") or "") != "active":
-        raise ValueError("WORK_ORDER_NOT_ACTIVE")
-    return order
-
-
-def _package_cycle_id(work_order_id: str, running_no: int) -> str:
-    safe_order_id = str(work_order_id or "").strip()
-    return f"PKG-{safe_order_id}-{max(1, int(running_no)):04d}"
-
-
 def _mark_work_order_pending_approval_if_ready(state: dict[str, Any], order: dict[str, Any], *, now: datetime, completed_at: str) -> bool:
     _sync_work_order_row(order)
     if order.get("status") != "active":
@@ -2681,8 +2374,6 @@ def _route_station1_transfer_to_active_component_work_order(
     active_order = _work_order_orders(state).get(active_order_id) if active_order_id else None
     if not isinstance(active_order, dict) or str(active_order.get("status") or "") != "active":
         return False
-    if _is_package_work_order(active_order):
-        return False
     if _normalize_classification(item.get("classification")) != "GOOD":
         return False
 
@@ -2722,8 +2413,13 @@ def _recompute_item_counts(state: dict[str, Any]) -> None:
         },
     }
     items = state.get("itemsById") if isinstance(state.get("itemsById"), dict) else {}
+    shift = state.get("shift") if isinstance(state.get("shift"), dict) else {}
+    shift_started_at = _local_datetime(_parse_iso(str(shift.get("startedAt") or "")))
     for item in items.values():
         if not isinstance(item, dict) or not item.get("completed_at") or not bool(item.get("count_in_oee")):
+            continue
+        completed_at = _local_datetime(_parse_iso(str(item.get("completed_at") or "")))
+        if shift_started_at is not None and completed_at is not None and completed_at < shift_started_at:
             continue
         classification = _normalize_classification(item.get("classification"))
         bucket_name = _classification_bucket_name(classification)
@@ -3219,7 +2915,6 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
     if stamp.tzinfo is None:
         stamp = stamp.astimezone()
     order_id = str(order.get("orderId") or "").strip()
-    package_cycles = _counted_package_cycles_for_work_order(state, order_id)
     items = state.get("itemsById") if isinstance(state.get("itemsById"), dict) else {}
     related_items = [
         item
@@ -3228,23 +2923,17 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
         and str(item.get("work_order_id") or "").strip() == order_id
         and item.get("completed_at")
     ]
-    if package_cycles:
-        package_totals = _package_quality_totals(package_cycles)
-        good = package_totals["GOOD"]
-        rework = package_totals["REWORK"]
-        scrap = package_totals["SCRAP"]
-    else:
-        good = 0
-        rework = 0
-        scrap = 0
-        for item in related_items:
-            classification = _normalize_classification(item.get("classification"))
-            if classification == "REWORK":
-                rework += 1
-            elif classification == "SCRAP":
-                scrap += 1
-            else:
-                good += 1
+    good = 0
+    rework = 0
+    scrap = 0
+    for item in related_items:
+        classification = _normalize_classification(item.get("classification"))
+        if classification == "REWORK":
+            rework += 1
+        elif classification == "SCRAP":
+            scrap += 1
+        else:
+            good += 1
     total = good + rework + scrap
     persisted_good = max(0, round(_numeric(order.get("goodQty"))))
     persisted_rework = max(0, round(_numeric(order.get("reworkQty"))))
@@ -3256,7 +2945,7 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
         rework = persisted_rework
         scrap = persisted_scrap
         total = persisted_total
-    requirements = [] if _is_package_work_order(order) else _work_order_requirements(order)
+    requirements = _work_order_requirements(order)
     if requirements:
         target_qty = sum(max(0, round(_numeric(requirement.get("quantity")))) for requirement in requirements)
         inventory_consumed_qty = sum(max(0, round(_numeric(requirement.get("inventoryConsumedQty")))) for requirement in requirements)
@@ -3266,7 +2955,7 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
     else:
         target_qty = max(0, round(_numeric(order.get("quantity"))))
         inventory_consumed_qty = max(0, round(_numeric(order.get("inventoryConsumedQty"))))
-        production_qty = total if _is_package_work_order(order) else max(total, round(_numeric(order.get("productionQty"))))
+        production_qty = max(total, round(_numeric(order.get("productionQty"))))
         completed_qty = max(0, round(_numeric(order.get("completedQty"))))
         remaining_raw = order.get("remainingQty")
         remaining_qty = None if remaining_raw in (None, "") else max(0, round(_numeric(remaining_raw)))
@@ -3274,9 +2963,7 @@ def build_work_order_snapshot(state: dict[str, Any], order: dict[str, Any], *, n
     if remaining_qty is not None:
         fulfilled_candidates.append(target_qty - remaining_qty)
     fulfilled_qty = min(target_qty, max(fulfilled_candidates) if fulfilled_candidates else 0)
-    package_standard_time_sec = _station2_standard_time_sec(order) if _is_package_work_order(order) else 0.0
     ideal_cycle_ms = _first_positive_duration_ms(
-        (package_standard_time_sec, 1000.0),
         (order.get("cycleTimeMs"), 1.0),
         (order.get("cycleTimeSec"), 1000.0),
         (state.get("idealCycleMs"), 1.0),
@@ -3476,8 +3163,8 @@ def _complete_runtime_item(
             "updated_at": received_at,
             "queue_status": "completed",
             "station_id": "station1",
-            "oee_scope": "station1_component_transfer",
-            "count_in_oee": False,
+            "oee_scope": "konveyor",
+            "count_in_oee": bool(state["shift"]["active"]),  # vardiya disinda biten kutu OEE'ye girmez
             "inventory_backfill_disabled": True,
             "station1_transfer_at": received_at,
             "work_order_id": "",
@@ -3492,10 +3179,7 @@ def _complete_runtime_item(
     items[resolved_key] = item
     _remove_queue_item(state, resolved_key)
     _append_recent_id(state, resolved_key)
-    if _station2_cycles(state):
-        _recompute_station2_package_counts(state)
-    else:
-        _recompute_item_counts(state)
+    _recompute_item_counts(state)
     _record_station1_transfer(
         state,
         item,
@@ -3640,7 +3324,6 @@ class OeeRuntimeStateManager:
         kimligidir (or. `box_id`): ayni anahtarla ikinci cagri hicbir sey dusurmez (`yinelenen=True`), boylece
         yarida kesilen hurda kaydi tekrar edilebilir. Islenen anahtarlar `state["stations"]["hurda_tampon"]`
         altinda (son 500) tutulur. Ogrenci kodu tamponu yalniz bu prizle degistirir.
-        Not: paketleme (`start_package_cycle`) tampona bakmaz; hurda kutunun pakete girmemesi fiziksel ayrimla saglanir.
         """
         if isinstance(adet, bool) or not isinstance(adet, int) or adet < 1:
             raise ValueError("HURDA_ADET_GECERSIZ")
@@ -4367,7 +4050,6 @@ class OeeRuntimeStateManager:
         replace_existing: bool = True,
         source_folder: str = "",
         source_file: str = "",
-        validate_ferp_labels: bool = True,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
@@ -4382,16 +4064,13 @@ class OeeRuntimeStateManager:
         queued_at = _pseudo_iso_text(stamp)
         next_orders: dict[str, dict[str, Any]] = {} if replace_existing else dict(existing_orders)
         incoming_ids: list[str] = []
-        import_warnings: list[dict[str, Any]] = []
         for raw_order in raw_orders:
-            prepared_order, row_warnings = _prepare_work_order_import_row(raw_order, validate_ferp_labels=validate_ferp_labels)
-            import_warnings.extend(row_warnings)
-            normalized = _normalize_work_order_row(prepared_order, queued_at=queued_at)
+            normalized = _normalize_work_order_row(raw_order, queued_at=queued_at)
             order_id = str(normalized.get("orderId") or "").strip()
             if not order_id:
                 raise ValueError("WORK_ORDER_ID_REQUIRED")
             merged = _normalize_work_order_row(
-                prepared_order,
+                raw_order,
                 existing=existing_orders.get(order_id),
                 queued_at=str((existing_orders.get(order_id) or {}).get("queuedAt") or queued_at),
             )
@@ -4417,10 +4096,6 @@ class OeeRuntimeStateManager:
                 )
                 merged["lastAllocationAt"] = str(existing.get("lastAllocationAt") or merged.get("lastAllocationAt") or "")
             _sync_work_order_row(merged)
-            if _is_package_work_order(merged):
-                package_errors = _validate_package_work_order(merged)
-                if package_errors:
-                    raise ValueError(f"PACKAGE_WORK_ORDER_INVALID:{','.join(sorted(set(package_errors)))}")
             next_orders[order_id] = merged
             if order_id not in incoming_ids:
                 incoming_ids.append(order_id)
@@ -4466,7 +4141,6 @@ class OeeRuntimeStateManager:
             "summary": state["lastEventSummary"],
             "queued_count": queued_count,
             "total_count": len(next_orders),
-            "warnings": import_warnings,
         }
 
     @_state_locked
@@ -4475,7 +4149,6 @@ class OeeRuntimeStateManager:
         path: Path,
         *,
         replace_existing: bool = True,
-        validate_ferp_labels: bool = True,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         try:
@@ -4492,7 +4165,6 @@ class OeeRuntimeStateManager:
             replace_existing=replace_existing,
             source_folder=str(path.parent),
             source_file=path.name,
-            validate_ferp_labels=validate_ferp_labels,
             now=now,
         )
 
@@ -4632,204 +4304,6 @@ class OeeRuntimeStateManager:
             "order": order,
             "inventory_used": inventory_used,
         }
-
-    @_state_locked
-    def start_package_cycle(
-        self,
-        *,
-        operator_code: str = "",
-        operator_name: str = "",
-        now: datetime | None = None,
-    ) -> dict[str, Any]:
-        stamp = now or datetime.now().astimezone()
-        if stamp.tzinfo is None:
-            stamp = stamp.astimezone()
-        state = self.read_state()
-        if not bool((state.get("shift") if isinstance(state.get("shift"), dict) else {}).get("active")):
-            raise ValueError("SHIFT_NOT_ACTIVE")
-        station = _station2_state(state)
-        if str(station.get("activeCycleId") or "").strip():
-            raise ValueError("PACKAGE_ACTIVE_EXISTS")
-        if str(station.get("pendingQualityCycleId") or "").strip():
-            raise ValueError("PACKAGE_PENDING_QUALITY_EXISTS")
-        work_orders = _work_orders_state(state)
-        active_order_id = str(work_orders.get("activeOrderId") or "").strip()
-        active_candidate = _work_order_orders(state).get(active_order_id) if active_order_id else None
-        if isinstance(active_candidate, dict) and str(active_candidate.get("status") or "") == "pending_approval":
-            target_qty = max(0, round(_numeric(active_candidate.get("quantity"))))
-            final_package_count = max(0, round(_numeric(active_candidate.get("productionQty"))))
-            if target_qty > 0 and final_package_count >= target_qty:
-                raise ValueError("WORK_ORDER_TARGET_COMPLETED")
-        order = _active_package_work_order(state)
-        if not _is_package_work_order(order):
-            raise ValueError("PACKAGE_RECIPE_REQUIRED")
-        validation_errors = _validate_package_work_order(order)
-        if validation_errors:
-            raise ValueError(f"PACKAGE_WORK_ORDER_INVALID:{','.join(sorted(set(validation_errors)))}")
-        target_qty = max(0, round(_numeric(order.get("quantity"))))
-        final_package_count = max(0, round(_numeric(order.get("productionQty"))))
-        if target_qty > 0 and final_package_count >= target_qty:
-            raise ValueError("WORK_ORDER_TARGET_COMPLETED")
-        standard_time_sec = _station2_standard_time_sec(order)
-        if standard_time_sec <= 0:
-            raise ValueError("PACKAGE_STANDARD_TIME_REQUIRED")
-
-        running_numbers = station.get("runningNoByWorkOrder") if isinstance(station.get("runningNoByWorkOrder"), dict) else {}
-        work_order_id = str(order.get("orderId") or "").strip()
-        running_no = max(0, round(_numeric(running_numbers.get(work_order_id)))) + 1
-        running_numbers[work_order_id] = running_no
-        station["runningNoByWorkOrder"] = running_numbers
-        cycle_id = _package_cycle_id(work_order_id, running_no)
-        started_text = _pseudo_iso_text(stamp)
-        cycle = {
-            "cycleId": cycle_id,
-            "stationId": "station2",
-            "oeeScope": "station2_final_package",
-            "workOrderId": work_order_id,
-            "color": _package_box_color(order),
-            "productId": str(order.get("productId") or order.get("productCode") or ""),
-            "productName": str(order.get("productName") or order.get("stockName") or ""),
-            "state": "packaging",
-            "startedAt": started_text,
-            "finishedAt": "",
-            "qualityAt": "",
-            "quality": "",
-            "operatorCode": str(operator_code or order.get("startedBy") or "").strip(),
-            "operatorName": str(operator_name or order.get("startedByName") or "").strip(),
-            "standardTimeSec": standard_time_sec,
-            "standardTimeMs": _duration_ms(standard_time_sec, multiplier=1000.0),
-            "durationMs": 0,
-            "countedInOee": False,
-            "voidedAt": "",
-            "voidReason": "",
-        }
-        cycles = _station2_cycles(state)
-        cycles[cycle_id] = cycle
-        station["activeCycleId"] = cycle_id
-        station["pendingQualityCycleId"] = ""
-        station["status"] = "packaging"
-        _set_summary(state, f"{cycle_id} paketleme cevrimi basladi.", now=stamp)
-        self.write_state(state)
-        return {"state": state, "summary": state["lastEventSummary"], "cycle": cycle}
-
-    @_state_locked
-    def finish_package_cycle(self, *, now: datetime | None = None) -> dict[str, Any]:
-        stamp = now or datetime.now().astimezone()
-        if stamp.tzinfo is None:
-            stamp = stamp.astimezone()
-        state = self.read_state()
-        station = _station2_state(state)
-        cycle_id = str(station.get("activeCycleId") or "").strip()
-        if not cycle_id:
-            raise ValueError("PACKAGE_ACTIVE_NOT_FOUND")
-        cycle = _station2_cycles(state).get(cycle_id)
-        if not isinstance(cycle, dict) or str(cycle.get("state") or "") != "packaging":
-            raise ValueError("PACKAGE_ACTIVE_NOT_FOUND")
-        finished_text = _pseudo_iso_text(stamp)
-        started_at = _parse_iso(str(cycle.get("startedAt") or ""))
-        duration_ms = int((stamp - started_at).total_seconds() * 1000) if started_at is not None and stamp >= started_at else 0
-        cycle["state"] = "pending_quality"
-        cycle["finishedAt"] = finished_text
-        cycle["durationMs"] = max(0, duration_ms)
-        station["activeCycleId"] = ""
-        station["pendingQualityCycleId"] = cycle_id
-        station["status"] = "pending_quality"
-        _set_summary(state, f"{cycle_id} paketleme bitti. Kalite sonucu bekleniyor.", now=stamp)
-        self.write_state(state)
-        return {"state": state, "summary": state["lastEventSummary"], "cycle": cycle}
-
-    @_state_locked
-    def finalize_package_cycle_quality(
-        self,
-        quality: Any,
-        *,
-        cycle_id: str = "",
-        now: datetime | None = None,
-    ) -> dict[str, Any]:
-        stamp = now or datetime.now().astimezone()
-        if stamp.tzinfo is None:
-            stamp = stamp.astimezone()
-        normalized_quality = str(quality or "").strip().upper()
-        if normalized_quality not in {"GOOD", "REWORK", "SCRAP"}:
-            raise ValueError("INVALID_PACKAGE_QUALITY")
-        state = self.read_state()
-        station = _station2_state(state)
-        resolved_cycle_id = str(cycle_id or station.get("pendingQualityCycleId") or "").strip()
-        if not resolved_cycle_id:
-            raise ValueError("PACKAGE_PENDING_QUALITY_NOT_FOUND")
-        cycle = _station2_cycles(state).get(resolved_cycle_id)
-        if not isinstance(cycle, dict):
-            raise ValueError("PACKAGE_PENDING_QUALITY_NOT_FOUND")
-        cycle_state = str(cycle.get("state") or "").strip()
-        if cycle_state.startswith("completed_") or bool(cycle.get("countedInOee")):
-            raise ValueError("PACKAGE_CYCLE_ALREADY_FINALIZED")
-        if cycle_state != "pending_quality" or resolved_cycle_id != str(station.get("pendingQualityCycleId") or "").strip():
-            raise ValueError("PACKAGE_PENDING_QUALITY_NOT_FOUND")
-
-        quality_text = _pseudo_iso_text(stamp)
-        cycle["state"] = f"completed_{normalized_quality.lower()}"
-        cycle["quality"] = normalized_quality
-        cycle["qualityAt"] = quality_text
-        cycle["countedInOee"] = True
-        station["pendingQualityCycleId"] = ""
-        station["activeCycleId"] = ""
-        station["status"] = "idle"
-        history = station.get("cycleHistory") if isinstance(station.get("cycleHistory"), list) else []
-        history.insert(
-            0,
-            {
-                "cycleId": resolved_cycle_id,
-                "workOrderId": str(cycle.get("workOrderId") or ""),
-                "quality": normalized_quality,
-                "startedAt": str(cycle.get("startedAt") or ""),
-                "finishedAt": str(cycle.get("finishedAt") or ""),
-                "qualityAt": quality_text,
-                "durationMs": max(0, round(_numeric(cycle.get("durationMs")))),
-            },
-        )
-        station["cycleHistory"] = history[:50]
-
-        orders = _work_order_orders(state)
-        order = orders.get(str(cycle.get("workOrderId") or ""))
-        if not isinstance(order, dict):
-            raise ValueError("WORK_ORDER_NOT_FOUND")
-        _sync_package_work_order_progress(state, order, completed_at=quality_text, now=stamp)
-        _recompute_station2_package_counts(state)
-        if str(order.get("status") or "") == "pending_approval":
-            station["status"] = "target_completed"
-            _set_summary(state, f"{order.get('orderId')} hedefi tamamlandi. Yeni paket baslatma kapali.", now=stamp)
-        else:
-            _set_summary(state, f"{resolved_cycle_id} {normalized_quality} olarak final urun sayildi.", now=stamp)
-        if state["shift"]["active"]:
-            _append_oee_trend_snapshot(state, now=stamp, reason="station2_package_quality", force=True)
-        self.write_state(state)
-        return {"state": state, "summary": state["lastEventSummary"], "cycle": cycle, "order": order}
-
-    @_state_locked
-    def cancel_package_cycle(self, *, reason: str = "", now: datetime | None = None) -> dict[str, Any]:
-        stamp = now or datetime.now().astimezone()
-        if stamp.tzinfo is None:
-            stamp = stamp.astimezone()
-        state = self.read_state()
-        station = _station2_state(state)
-        cycle_id = str(station.get("activeCycleId") or station.get("pendingQualityCycleId") or "").strip()
-        if not cycle_id:
-            raise ValueError("PACKAGE_CYCLE_NOT_FOUND")
-        cycle = _station2_cycles(state).get(cycle_id)
-        if not isinstance(cycle, dict):
-            raise ValueError("PACKAGE_CYCLE_NOT_FOUND")
-        if str(cycle.get("state") or "").startswith("completed_") or bool(cycle.get("countedInOee")):
-            raise ValueError("PACKAGE_CYCLE_ALREADY_FINALIZED")
-        cycle["state"] = "void"
-        cycle["voidedAt"] = _pseudo_iso_text(stamp)
-        cycle["voidReason"] = str(reason or "").strip()
-        cycle["countedInOee"] = False
-        station["activeCycleId"] = ""
-        station["pendingQualityCycleId"] = ""
-        station["status"] = "idle"
-        _set_summary(state, f"{cycle_id} paket cevrimi iptal edildi. OEE'ye dahil edilmedi.", now=stamp)
-        self.write_state(state)
-        return {"state": state, "summary": state["lastEventSummary"], "cycle": cycle}
 
     @_state_locked
     def accept_active_work_order(self, *, now: datetime | None = None) -> dict[str, Any]:

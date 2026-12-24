@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ortam_izolasyonu  # noqa: F401
 
-import json
 import tempfile
 import unittest
 from dataclasses import replace
@@ -10,7 +9,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -23,17 +21,9 @@ from mes_web.stations.kayit import Kayit
 from mes_web.stations.routes import build_station_router
 from test_erpnext_mapper import bom, erp_order
 from test_stations import _Sink
-from tools import paket_emri_yukle
 
 
 BOX = {"productCode": "BOX-RED", "productColor": "red", "quantity": 3}
-PACKAGE = {
-    "orderId": "PACKAGE",
-    "productCode": "PKT-A",
-    "quantity": 2,
-    "materials": [{"itemCode": "BOX-RED", "itemType": "box", "color": "red", "qtyPerUnit": 1}],
-    "operations": [{"opNo": 10, "stationId": "station2", "operationName": "Paketle", "standardTimeSec": 12}],
-}
 
 
 class ErpNextSourceTests(unittest.TestCase):
@@ -54,11 +44,11 @@ class ErpNextSourceTests(unittest.TestCase):
         self.sink = _Sink()
         self.kayit = Kayit(lambda: self.manager, lambda: self.sink, lambda: datetime.now().astimezone().isoformat())
 
-    def test_poll_keeps_active_file_package_and_unlisted_erp_orders(self) -> None:
+    def test_poll_keeps_active_file_and_unlisted_erp_orders(self) -> None:
         self.manager.import_work_orders([
             {**BOX, "orderId": "ACTIVE"},
             {**BOX, "orderId": "FILE"},
-            PACKAGE,
+            {**BOX, "orderId": "FILE-2"},
             {**BOX, "orderId": "ERP-OLD", "erpnext": {"name": "ERP-OLD"}},
         ])
         self.manager.start_work_order("ACTIVE", operator_code="OP-1")
@@ -73,7 +63,7 @@ class ErpNextSourceTests(unittest.TestCase):
 
         orders = self.manager.read_state()["workOrders"]
         self.assertEqual(orders["activeOrderId"], "ACTIVE")
-        self.assertEqual(orders["orderSequence"], ["ACTIVE", "FILE", "PACKAGE", "ERP-OLD", "ERP-NEW"])
+        self.assertEqual(orders["orderSequence"], ["ACTIVE", "FILE", "FILE-2", "ERP-OLD", "ERP-NEW"])
         self.assertEqual([orders["ordersById"][name]["status"] for name in orders["orderSequence"]],
                          ["active", "queued", "queued", "queued", "queued"])
         with patch.object(self.manager, "import_work_orders") as imported:
@@ -82,7 +72,7 @@ class ErpNextSourceTests(unittest.TestCase):
         self.assertEqual(self.manager.read_state()["workOrders"], orders)
 
     def test_empty_or_offline_keeps_queue_and_exposes_cached_connection_status(self) -> None:
-        self.manager.import_work_orders([{**BOX, "orderId": "FILE"}, PACKAGE])
+        self.manager.import_work_orders([{**BOX, "orderId": "FILE"}, {**BOX, "orderId": "FILE-2"}])
         before = self.manager.read_state()
         app = FastAPI()
         app.include_router(build_station_router(lambda: self.manager, lambda: self.sink,
@@ -301,21 +291,3 @@ class ErpNextSourceTests(unittest.TestCase):
         bridge.bitir_kaydi(self.kayit, "bantlama", {"request_id": "finish-tape"})
         self.assertFalse(hooks.poll(self.manager, self.config))
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"], {"red": 5})
-
-    def test_package_loader_sends_only_packages_and_keeps_erp_queue(self) -> None:
-        self.manager.import_work_orders([{**BOX, "orderId": "ERP", "erpnext": {"name": "ERP"}}])
-        fixture = self.manager.path.with_name("orders.json")
-        fixture.write_text(json.dumps({"orders": [{**BOX, "orderId": "FILE"},
-                                                   {**PACKAGE, "erpnext": {"name": "SHOULD-BE-CLEARED"}}]}),
-                           encoding="utf-8")
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            self.assertEqual((request.url.host, request.method, request.url.path),
-                             ("127.0.0.1", "POST", paket_emri_yukle.IMPORT_PATH))
-            payload = json.loads(request.content)
-            self.assertEqual(payload, {"orders": [{**PACKAGE, "erpnext": {}}], "replace_existing": False})
-            self.manager.import_work_orders(payload["orders"], replace_existing=payload["replace_existing"])
-            return httpx.Response(200)
-
-        self.assertEqual(paket_emri_yukle.yukle(fixture, 8080, transport=httpx.MockTransport(handler)), 1)
-        self.assertEqual(self.manager.read_state()["workOrders"]["orderSequence"], ["ERP", "PACKAGE"])

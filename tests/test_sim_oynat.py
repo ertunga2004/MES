@@ -214,8 +214,6 @@ class SimOynatTests(unittest.TestCase):
         yollar = {
             "oee_runtime_state_path": sim / "oee_runtime_state.json",
             "excel_workbook_path": sim / "MES_SIM.xlsx",
-            "ferp_export_pending_dir": sim / "ferp_exports/pending",
-            "ferp_export_examples_dir": sim / "ferp_exports/examples",
         }
         config = SimpleNamespace(kip="sim", logs_dir=logs, **yollar)
         with patch.object(routes_ikiz.AppConfig, "from_env", return_value=config), TestClient(app) as http:
@@ -231,8 +229,6 @@ class SimOynatTests(unittest.TestCase):
         yollar = {
             "oee_runtime_state_path": sim / "oee_runtime_state.json",
             "excel_workbook_path": sim / "MES_SIM.xlsx",
-            "ferp_export_pending_dir": sim / "ferp_exports/pending",
-            "ferp_export_examples_dir": sim / "ferp_exports/examples",
         }
         config = SimpleNamespace(logs_dir=logs, **yollar)
         for anahtar, sim_hedefi in yollar.items():
@@ -258,8 +254,6 @@ class SimOynatTests(unittest.TestCase):
             logs_dir=logs,
             oee_runtime_state_path=durum_dosyasi,
             excel_workbook_path=sim / "MES_SIM.xlsx",
-            ferp_export_pending_dir=sim / "ferp_exports/pending",
-            ferp_export_examples_dir=sim / "ferp_exports/examples",
         )
         cozumler = {bagli_dizin: logs, durum_dosyasi: sim / "state.json"}
         with patch.object(Path, "resolve", lambda yol: cozumler.get(yol, yol)):

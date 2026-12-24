@@ -30,7 +30,7 @@ Sunucu on planda calisir; pencere kapaninca sunucu da kapanir. Gercek kipler (bo
 | Kip | Windows | macOS | Ne yapar |
 |---|---|---|---|
 | (bos) | `MES Web.cmd` (cift tik) | `MES Web.command` (cift tik) | Gunluk kullanim, tarayiciyi acar. Herkese acik broker, `full_live`, yayin acik: canli hatta komut gonderebilir. Ajan bu kipi acmaz |
-| demo | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | Yerel broker, `read_only`, yayin kapali. Durum, Excel ve FERP ciktisi `logs/demo/` altinda. Ajan testleri icin bunu kullan |
+| demo | `cmd /c "Baslaticilar\MES Web.cmd" demo` | `"Baslaticilar/MES Web.command" demo` | Yerel broker, `read_only`, yayin kapali. Durum ve Excel `logs/demo/` altinda. Ajan testleri icin bunu kullan |
 | izle | `cmd /c "Baslaticilar\MES Web.cmd" izle` | `"Baslaticilar/MES Web.command" izle` | Gercek hatti dinler, komut gondermez (istisna: kiosk "Ariza Bildir" konveyore `stop` gonderir, [S22](docs/BILINEN-SORUNLAR.md)). Gercek `logs/` verisine yazar |
 | fiziksel | `cmd /c "Baslaticilar\MES Web.cmd" fiziksel` | `"Baslaticilar/MES Web.command" fiziksel` | Komutlar donanimi hareket ettirir. Ajan bu kipi kendisi acmaz |
 
@@ -124,4 +124,4 @@ Kimlikler `kesim`, `bantlama`; `station1`/`station2` adlari kullanilmaz (`valida
 ## Guvenlik ve git
 - Parola, token, API anahtari, Wi-Fi bilgisi veya kisisel bilgisayar yolu yazma. Sirlar `.env` / `secrets.h` gibi takip disi dosyalarda durur.
 - Commit kendi git kimliginle. Push, dal silme, `reset --hard`, `push --force` yalniz kullanicinin acik onayiyla.
-- Yeni Python paketi eklemeden once sor. `docs/FERP_XLS/` ve `MES_Konveyor_Veritabani_Sablonu.xlsx` yollarini tasima (kod okur).
+- Yeni Python paketi eklemeden once sor. `MES_Konveyor_Veritabani_Sablonu.xlsx` yolunu tasima (kod okur).

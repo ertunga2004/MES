@@ -20,8 +20,8 @@ MES’te simülasyonu izlemek ve yönetmek için [AnyLogic MQTT kurulum adımlar
 
 ## B4.6 SİM MES
 
-AnyLogic gerektirmeyen tek emirli örnek koşu için temiz bir deneme kopyasında `ornek/is-emri.json` dosyasını
-`mes_web/ferp_import/B46-ORNEK.json` olarak kopyalayın. SİM'i
+AnyLogic gerektirmeyen tek emirli örnek koşu için `MES_WEB_ORNEK_EMIRLER` ortam değişkenine
+`simulation/anylogic/ornek/is-emri.json` yolunu verin. SİM'i aynı terminalde
 `"Baslaticilar/MES Web.command" sim` (macOS) veya `Baslaticilar\MES Web.cmd sim` (Windows)
 ile başlatın. Panelden iş emirlerini yeniden yükleyin, ardından depo kökünden çalıştırın.
 

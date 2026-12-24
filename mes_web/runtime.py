@@ -105,16 +105,10 @@ class RuntimeService:
         current_state = self.oee_manager.read_state()
         current_orders = ((current_state.get("workOrders") or {}) if isinstance(current_state.get("workOrders"), dict) else {}).get("ordersById")
         if self.config.work_order_source == "file" and (not isinstance(current_orders, dict) or not current_orders):
-            candidates = sorted(self.config.work_orders_dir.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
-            if candidates:
-                with contextlib.suppress(ValueError, OSError):
-                    self.oee_manager.import_work_orders_from_file(
-                        candidates[0],
-                        replace_existing=True,
-                        validate_ferp_labels=False,
-                    )
-                    self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
-                    current_state = self.oee_manager.read_state()
+            with contextlib.suppress(ValueError, OSError):
+                self.oee_manager.import_work_orders_from_file(self.config.ornek_emirler_path, replace_existing=True)
+                self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
+                current_state = self.oee_manager.read_state()
         self.store.refresh_oee_runtime_state(self.config.module_id, force=True)
         self.excel_sink.start()
         self.excel_sink.record_work_order_state(current_state, utc_now_text())

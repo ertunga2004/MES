@@ -1,8 +1,5 @@
 const panel = document.querySelector("#tab-digital-twin");
 const badge = panel.querySelector("[data-ikiz-kip]");
-const packagePanel = panel.querySelector("[data-ikiz-paket]");
-const packageTitle = packagePanel.querySelector("h3");
-const inventoryList = packagePanel.querySelector("ul");
 const modes = { gercek: "GERÇEK", sim: "SİM" };
 
 async function readMode() {
@@ -15,30 +12,6 @@ async function readMode() {
   } catch {
     // Keep the scene empty when MES mode cannot be verified.
   }
-}
-
-function isPackageOrder(order) {
-  // The dashboard projection omits materials on this branch.
-  return Boolean(order && (
-    order.materials?.length > 0 ||
-    [order.product_code, order.stock_code].some(code => /^PKT-/i.test(code || "")) ||
-    /paket/i.test(order.erp_type || "") ||
-    /^packaging$/i.test(order.operation_code || "")
-  ));
-}
-
-function showPackage(workOrders) {
-  const order = workOrders?.active_order;
-  const isPackage = isPackageOrder(order);
-  packagePanel.hidden = !isPackage;
-  if (!isPackage) return;
-
-  packageTitle.textContent = `Paketleme: ${order.order_id} ${order.completed_qty}/${order.qty}`;
-  inventoryList.replaceChildren(...(workOrders.inventory ?? []).map(row => {
-    const item = document.createElement("li");
-    item.textContent = `${row.stock_name || row.stock_code || row.product_code}: ${row.quantity}`;
-    return item;
-  }));
 }
 
 function connectDashboard(acceptDashboardSnapshot, signal) {
@@ -65,16 +38,14 @@ function connectDashboard(acceptDashboardSnapshot, signal) {
       const order = snapshot.work_orders?.active_order;
       acceptDashboardSnapshot({
         ...snapshot,
-        cuttingTapeColor: isPackageOrder(order) ? undefined : order?.product_color,
+        cuttingTapeColor: order?.product_color,
         connection: { ...snapshot.connection, mega_status: snapshot.connection?.mega_heartbeat },
         counts: { ...counts, total: (counts.red ?? 0) + (counts.yellow ?? 0) + (counts.blue ?? 0) },
       });
-      showPackage(snapshot.work_orders);
     });
     socket.addEventListener("close", () => {
       if (signal.aborted) return;
       acceptDashboardSnapshot(null);
-      showPackage(null);
       retryTimer = setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 5000);
     });

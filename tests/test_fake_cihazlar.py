@@ -43,8 +43,7 @@ class FakeMegaTests(unittest.TestCase):
             manager = OeeRuntimeStateManager(Path(d) / "s.json")
             manager.write_state(default_runtime_state())
             manager.import_work_orders([{"orderId": "WO-RED", "productCode": "BOX-RED", "stockCode": "BOX-RED",
-                                         "stockName": "Kirmizi Kutu", "productColor": "red", "quantity": 3}],
-                                       validate_ferp_labels=False)
+                                         "stockName": "Kirmizi Kutu", "productColor": "red", "quantity": 3}])
             manager.start_work_order("WO-RED", operator_code="OP-1")
             for i, satir in enumerate(fake_mega.uret(["KIRMIZI", "KIRMIZI", "MAVI"], 500)):
                 manager.apply_mega_log(satir, f"2026-12-11T09:00:{i:02d}+03:00")

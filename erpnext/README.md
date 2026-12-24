@@ -99,10 +99,4 @@ Yoklama için ERPNext kullanıcısının Work Order ve BOM okuma yetkisi olmalı
 
 `GET /api/v2/erpnext` son yoklamayı ve bağlantı durumunu gösterir. ERPNext kipinde paneldeki **İş emirlerini yeniden yükle** seçeneğini kullanmayın. Bu seçenek bekleyen ERPNext emirlerinin üzerine dosya kuyruğunu yükler.
 
-Paket emirlerini çalışan yerel MES'e eklemek için repo kökünden aşağıdaki komutu çalıştırın. Betik mevcut kuyruğu korur.
-
-```text
-python tools/paket_emri_yukle.py
-```
-
 `stop` proje verilerini korur. Tekrar açmak için `up -d --pull never` komutunu kullanın. Ertunga’nın bilgisayarında Super MES ERPNext’ini yalnız Ertunga durdurur ve başlatır.

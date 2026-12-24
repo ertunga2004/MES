@@ -860,7 +860,7 @@ class DashboardStore:
                     "last_completed_at": work_orders_payload.get("lastCompletedAt"),
                 },
                 "source": {
-                    "folder": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("folder") or self.config.work_orders_dir),
+                    "folder": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("folder") or self.config.ornek_emirler_path.parent),
                     "file": str(((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("file") or ""),
                     "loaded_at": (((work_orders_payload.get("source") or {}) if isinstance(work_orders_payload.get("source"), dict) else {}).get("loadedAt")),
                 },

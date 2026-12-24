@@ -21,7 +21,6 @@ Mini bir konveyor hatti var. Kutu banda konur, renk sensoru rengini okur, robot 
  [mes_web]       mes_web/ (FastAPI + WebSocket)  durum, OEE, is emri, kayit
      |-- logs/oee_runtime_state.json             canli durum (tek dosya)
      |-- logs/MES_Konveyor_Veritabani_GG-AA-YYYY.xlsx   gunluk Excel kaydi
-     |-- logs/ferp_exports/pending/              is emri kapaninca FERP XLS ciktisi
                  |  HTTP (REST) + WebSocket
  [Tarayici]      / (panel)   /kiosk/{id} (operator)   /technician/{id} (teknisyen)
 ```
@@ -60,15 +59,15 @@ Ornek: kirmizi bir kutu, aktif bir "kirmizi kutu" is emri var, vardiya acik.
 | 6 | Mega kutuyu kuyruga alir | `MEGA|AUTO|QUEUE=ENQ|ITEM_ID=..|COLOR=..` -> `queue_enq`; urun `queueOrder` listesine girer | `CPP/mega.cpp:3036`; `mes_web/oee_state.py:5161-5192` |
 | 7 | Robot kol kutuya ulasir | `EVENT=ARM_POSITION_REACHED` -> `pick_started=True` | `mes_web/oee_state.py:5194-5220` |
 | 8 | Kol kutuyu birakir | `MEGA|ROBOT|EVENT=RELEASED` -> `pick_released` -> urun tamamlanir. `EVENT=PICKPLACE_DONE` once gelirse o tamamlar; ikincisi yok sayilir | `mes_web/oee_state.py:5259-5279`, `:5302-5316`, ikinci tamamlama engeli `:3429-3430` |
-| 9 | Urun "tamamlandi" sayilir | Kalite her zaman `GOOD` baslar. Urun "istasyon 1 bilesen transferi" olarak isaretlenir, **OEE sayacina girmez** (`count_in_oee=False`) | `mes_web/oee_state.py:3448-3474` |
+| 9 | Urun "tamamlandi" sayilir | Kalite her zaman `GOOD` baslar. `oee_scope="konveyor"` yazilir; vardiya acikken biten urun **OEE sayacina girer** (`count_in_oee=True`) | `mes_web/oee_state.py:3448-3474` |
 | 10 | Istasyon 1 sayaclari artar | `station1.transferCount`, `byColor`, `componentBuffer` | `mes_web/oee_state.py:1974-2007` |
-| 11 | Is emrine yazilir | Aktif is emri paket emri degilse ve renk is emri kalemine uyuyorsa kalemin `completedQty` degeri 1 artar. Renk uymuyorsa urun is emrine sayilmaz | `mes_web/oee_state.py:2654-2692` |
+| 11 | Is emrine yazilir | Aktif is emri varsa ve renk is emri kalemine uyuyorsa kalemin `completedQty` degeri 1 artar. Renk uymuyorsa urun is emrine sayilmaz | `mes_web/oee_state.py:2654-2692` |
 | 12 | Hedef dolunca is emri onay bekler | Kalan adet 0 ise durum `pending_approval` olur; operator "kabul" deyince `completed` | `mes_web/oee_state.py:2494-2526`, `:4776-4822` |
 | 13 | Durum dosyasi yazilir | Tum durum JSON olarak yazilir (once gecici dosya, sonra yer degistirme) | `mes_web/oee_state.py:3547-3564` |
 | 14 | Ekranlar guncellenir | Panel deposu dosyayi yeniden okur; WebSocket'e 250 ms birlestirmeyle `dashboard_snapshot` gider | `mes_web/mqtt_runtime.py:114-116`; `mes_web/runtime.py:45-71` |
 | 15 | Excel'e yazilir | Ham satir her zaman `99_Raw_Logs`'a; anlamli olay `1_Olay_Logu`'na; olcum `2_Olcumler`'e; tamamlanan urun `4_Uretim_Tamamlanan`'a; is emri ozeti `7_Is_Emirleri`'ne | `mes_web/excel_runtime.py:837`, `:877`, `:899`, `:1023`; is emri sayfasi `:1473` |
 
-Onemli: OEE'deki "toplam / iyi / hurda" sayilari konveyorden degil, **paketleme istasyonunun (station2)** kalite kararindan gelir. Ayrinti: [OEE.md](OEE.md) bolum 2.
+Onemli: OEE'deki "toplam / iyi / hurda" sayilari **konveyorde tamamlanan urunlerden** gelir. Ayrinti: [OEE.md](OEE.md) bolum 2.
 
 ## 5. Operator ve teknisyen akislari (kisa)
 
@@ -79,8 +78,7 @@ Onemli: OEE'deki "toplam / iyi / hurda" sayilari konveyorden degil, **paketleme 
 | Ariza bildir | Kiosk "Ariza Bildir" | Once MQTT'ye `stop` yayinlar, sonra ariza ve teknisyen cagrisi acar | `activeFault`, `helpRequest` | `mes_web/app.py:1337-1439` (stop yayini `:1355`) |
 | Teknisyen | "Cevapla", "Tamamla" | Cevap ve giderme surelerini sabitler; bagli arizayi kapatir | `helpRequest` satiri | `mes_web/app.py:1515-1618`; `mes_web/oee_state.py:4127-4246` |
 | Is emri baslat | Kiosk veya panel | Ayni anda tek aktif is emri; depodaki uygun stoktan once dusulur | `activeOrderId` | `mes_web/oee_state.py:4486-4576` (tek aktif kural `:4506-4507`) |
-| Paketleme | Kiosk "Paket Baslat / Bitir / Kalite" | Paket cevrimi; kalite girilince OEE sayaci artar | `station2.cyclesById` | `mes_web/oee_state.py:4579-4747` |
-| Is emri kabul | Kiosk veya panel "Kabul" | `pending_approval` -> `completed`; FERP XLS ciktisi yazilir | `logs/ferp_exports/pending/` | `mes_web/app.py:953-974` |
+| Is emri kabul | Kiosk veya panel "Kabul" | `pending_approval` -> `completed`; emir ERPNext'ten geldiyse sonuc bildirilir | Durum dosyasi, `erpnext_report` | `mes_web/erpnext/kapi.py` |
 
 ## 6. Giyotin modulu (bugunku durum)
 

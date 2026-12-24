@@ -7,7 +7,6 @@ const durumAdlari = {bekliyor: "Bekliyor", basladi: "Başladı", bitti: "Bitti"}
 const mesajlar = {
   VARDIYA_KAPALI: "Önce vardiyayı açın.",
   BASKA_IS_EMRI_AKTIF: "Başka bir iş emri etkin.",
-  PAKET_EMRI_ISTASYONDA_BASLATILAMAZ: "Paket emrini kiosk ekranından başlatın.",
   IS_EMRI_SECILMEDI: "Bir iş emri seçin.",
   WORK_ORDER_NOT_FOUND: "İş emri bulunamadı.",
   ZATEN_BASLADI: "İstasyon zaten başladı.",
@@ -59,7 +58,7 @@ function dugmeleriGuncelle() {
   const order = sonVeri?.progress.order;
   const row = order?.istasyonlar[stationId];
   $("basla").disabled = suAnGonderiliyor || !sonVeri?.vardiya_acik ||
-    (order ? order.paket_emri || row?.durum !== "bekliyor" : kesim && !select.value);
+    (order ? row?.durum !== "bekliyor" : kesim && !select.value);
   $("bitir").disabled = suAnGonderiliyor || !row?.bitir_acik;
 }
 

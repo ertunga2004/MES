@@ -38,7 +38,6 @@ def _manager(temp_dir: str, *, qty: int = 2, shift: bool = True, orders: int = 1
     manager.import_work_orders(
         [{"orderId": f"WO-{i}", "productCode": "BOX-RED", "stockCode": "BOX-RED", "stockName": "Kirmizi Kutu",
           "productColor": "red", "quantity": qty} for i in range(1, orders + 1)],
-        validate_ferp_labels=False,
     )
     if shift:
         manager.apply_control("shift_start", now=datetime(2026, 12, 11, 8, 0, 0, tzinfo=TZ))

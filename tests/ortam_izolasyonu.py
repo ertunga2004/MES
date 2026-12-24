@@ -25,8 +25,6 @@ from pathlib import Path
 # Ortam degiskeni -> gecici kok altindaki goreli yol.
 YONLENDIRILEN_YOLLAR: dict[str, str] = {
     "MES_WEB_OEE_RUNTIME_STATE_PATH": "logs/oee_runtime_state.json",
-    "MES_WEB_FERP_EXPORT_PENDING_DIR": "logs/ferp_exports/pending",
-    "MES_WEB_FERP_EXPORT_EXAMPLES_DIR": "logs/ferp_exports/examples/ferp_xls_seeded",
     "MES_WEB_EXCEL_WORKBOOK_PATH": "logs/MES_Konveyor_Veritabani_test.xlsx",
 }
 

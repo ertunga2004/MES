@@ -36,8 +36,6 @@ Bu `main` dali temiz tabandir. Yeni gelistirme (ERPNext entegrasyonu, istasyonla
 
 ## Orta Vade
 
-- FERP icin resmi JSON kontratini netlestirmek
-- workbook -> FERP JSON donusum katmani eklemek
 - operasyon ve OEE ekranlarina rapor/export ihtiyaclarini eklemek
 - modul bazli genisleme ile ikinci istasyonlari ayni omurgaya almak
 - gerekirse yerel broker veya kampus-agi uyumlu MQTT seceneklerini eklemek
@@ -45,11 +43,10 @@ Bu `main` dali temiz tabandir. Yeni gelistirme (ERPNext entegrasyonu, istasyonla
 ## Uzun Vade
 
 - workbook yanina kurumsal veritabani veya resmi raporlama katmani eklemek
-- FERP ile cift yonlu is emri ve geri bildirim entegrasyonuna gecmek
+- ERPNext ile istasyon bazli geri bildirim (Job Card) entegrasyonunu tamamlamak
 
 ## Acik Kararlar
 
-- FERP tarafinda ana import nesnesi workbook mu olacak yoksa workbook'tan turetilen JSON mu
 - aktif/arsiv workbook yonetimi gunluk dosya bazli mi yoksa aylik paket bazli mi ilerleyecek
 - pick-to-light modulu mevcut `mes_web` omurgasina ne zaman alinacak
 - kiosk auth / PIN katmani ne zaman zorunlu hale getirilecek
@@ -77,5 +74,5 @@ Bu `main` dali temiz tabandir. Yeni gelistirme (ERPNext entegrasyonu, istasyonla
 ### Entegrasyon
 
 - workbook alanlari
-- FERP JSON siniri
+- ERPNext siniri (`mes_web/erpnext/`)
 - veri dogrulama ve reconciliation kurallari

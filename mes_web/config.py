@@ -125,49 +125,11 @@ class AppConfig:
         return self.logs_dir / "oee_runtime_state.json"
 
     @property
-    def work_orders_dir(self) -> Path:
-        raw = os.getenv("MES_WEB_WORK_ORDERS_DIR")
+    def ornek_emirler_path(self) -> Path:
+        raw = os.getenv("MES_WEB_ORNEK_EMIRLER")
         if raw:
             return Path(raw)
-        ferp_import_dir = self.ferp_import_dir
-        if ferp_import_dir.exists():
-            return ferp_import_dir
-        return self.package_dir / "work_orders"
-
-    @property
-    def ferp_import_dir(self) -> Path:
-        raw = os.getenv("MES_WEB_FERP_IMPORT_DIR")
-        if raw:
-            return Path(raw)
-        return self.package_dir / "ferp_import"
-
-    @property
-    def ferp_labels_path(self) -> Path:
-        raw = os.getenv("MES_WEB_FERP_LABELS_PATH")
-        if raw:
-            return Path(raw)
-        return self.root_dir / "docs" / "FERP_XLS" / "ferp_labels.xlsx"
-
-    @property
-    def ferp_export_pending_dir(self) -> Path:
-        raw = os.getenv("MES_WEB_FERP_EXPORT_PENDING_DIR")
-        if raw:
-            return Path(raw)
-        return self.logs_dir / "ferp_exports" / "pending"
-
-    @property
-    def ferp_export_examples_dir(self) -> Path:
-        raw = os.getenv("MES_WEB_FERP_EXPORT_EXAMPLES_DIR")
-        if raw:
-            return Path(raw)
-        return self.logs_dir / "ferp_exports" / "examples" / "ferp_xls_seeded"
-
-    @property
-    def ferp_xls_dir(self) -> Path:
-        raw = os.getenv("MES_WEB_FERP_XLS_DIR")
-        if raw:
-            return Path(raw)
-        return self.root_dir / "docs" / "FERP_XLS"
+        return self.package_dir / "ornek_emirler.json"
 
     @property
     def excel_workbook_path(self) -> Path:

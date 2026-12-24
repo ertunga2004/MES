@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import html
 import logging
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from ..stations.table import STATIONS
 from .errors import ErpResponseError
 
 
 _LOG = logging.getLogger(__name__)
 _COLORS = {"red", "yellow", "blue"}
 _BOX = "ATL-KUTU-RENKSIZ"
+_ROTA = [station.erpnext_operation for station in sorted(STATIONS, key=lambda station: station.order)]
 
 
 class WorkOrderMappingError(ValueError):
@@ -34,6 +38,22 @@ def _quantity(value: object) -> Decimal | None:
     return number if number.is_finite() else None
 
 
+def _satirlar(text: object) -> list[str]:
+    """Operasyon açıklaması düz metin ya da HTML olabilir; boş olmayan satırları döndürür."""
+    if not isinstance(text, str):
+        return []
+    text = re.sub(r"(?i)<br\s*/?>|</(?:p|div|li)>", "\n", text)
+    text = html.unescape(re.sub(r"<[^>]*>", "", text))
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def _paketleme_adimlari(order: Mapping[str, Any]) -> list[str]:
+    rows = order.get("operations")
+    if not isinstance(rows, list) or [row.get("operation") for row in rows if isinstance(row, Mapping)] != _ROTA:
+        raise WorkOrderMappingError(f"Operasyonlar sırasıyla {', '.join(_ROTA)} olmalı.")
+    return _satirlar(rows[-1].get("description"))
+
+
 def _map_fields(order: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(order, Mapping):
         raise WorkOrderMappingError("İş emri alanları okunamadı.")
@@ -48,6 +68,7 @@ def _map_fields(order: Mapping[str, Any]) -> dict[str, Any]:
     if amount is None or amount <= 0 or amount != amount.to_integral_value():
         raise WorkOrderMappingError("qty pozitif tam sayı olmalı.")
 
+    adimlar = _paketleme_adimlari(order)
     qty = int(amount)
     item_name = order.get("item_name")
     return {
@@ -59,7 +80,9 @@ def _map_fields(order: Mapping[str, Any]) -> dict[str, Any]:
         "quantity": qty,
         "requirements": [{"renk": color, "qty": qty}],
         "materials": [],
-        "erpnext": {"name": name, "creation": creation, "bom_no": bom},
+        "erpnext": {"name": name, "creation": creation, "bom_no": bom,
+                    "planlanan_baslangic": str(order.get("planned_start_date") or ""),
+                    "paketleme_adimlari": adimlar},
     }
 
 

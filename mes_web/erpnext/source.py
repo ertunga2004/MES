@@ -1,4 +1,4 @@
-"""ERPNext'ten MES kuyruğuna salt okunur iş emri yoklaması."""
+"""ERPNext yoklaması: açık emirleri MES kuyruğuna alır, biten istasyonları geri bildirir."""
 
 from __future__ import annotations
 
@@ -68,7 +68,10 @@ class ErpNextSource:
         self.kayit: Kayit | None = None
 
     def status(self) -> dict:
-        return {**self._status, "hatalar": outbox.errors(self._outbox)}
+        return {**self._status, **outbox.ozet(self._outbox), "hatalar": outbox.errors(self._outbox)}
+
+    def yeniden_dene(self) -> int:
+        return outbox.yeniden_dene(self._outbox)
 
     def poll(self, manager, config) -> bool:
         at = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -76,12 +79,12 @@ class ErpNextSource:
             token = _api_token(config.erpnext_url)
             with client.ErpNextClient(base_url=config.erpnext_url, api_token=token) as erp:
                 changed, degraded = self._pull(manager, erp)
-        except ErpUnavailable:
-            self._status = {**self._status, "durum": "offline", "son_yoklama": at}
+        except (ErpUnavailable, ErpResponseError) as exc:
+            reporter.sirala(self._outbox, manager.read_state())
+            durum = "offline" if isinstance(exc, ErpUnavailable) else "degraded"
+            self._status = {**self._status, "durum": durum, "son_yoklama": at}
             return False
-        except ErpResponseError:
-            self._status = {**self._status, "durum": "degraded", "son_yoklama": at}
-            return False
+        reporter.sirala(self._outbox, manager.read_state())  # iptaller işlendikten sonra
         degraded = reporter.flush(self._outbox, config.erpnext_url, token) or degraded
         self._status = {
             "durum": "degraded" if degraded else "connected",

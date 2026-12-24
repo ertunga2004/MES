@@ -1,5 +1,4 @@
 from __future__ import annotations
-import asyncio
 import copy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,7 +10,6 @@ from fastapi.staticfiles import StaticFiles
 
 from .command_policy import is_local_only_command
 from .config import AppConfig
-from .erpnext import kapi as erpnext_kapi
 from .masterdata import load_kiosk_masterdata
 from .oee_state import WorkOrderTransitionReasonRequired, build_work_order_snapshot
 from .parsers import normalize_color
@@ -714,10 +712,6 @@ def create_app() -> FastAPI:
     def sync_work_order_runtime(state: dict[str, Any] | None = None) -> None:
         runtime_state = state if isinstance(state, dict) else oee_state_manager.read_state()
         runtime_service.excel_sink.record_work_order_state(runtime_state, utc_now_text())
-
-    def _erpnext_report(result: dict[str, Any]) -> dict[str, Any]:
-        # atolye-v2 B1.5: yalniz erpnext/hooks.py'ye verir; SIM kapisi erpnext/kapi.py'de (kip=sim -> cagrilmaz).
-        return erpnext_kapi.rapor_ver(result, config)
 
     def _ensure_module(module_id: str) -> None:
         if module_id != config.module_id:
@@ -1458,7 +1452,6 @@ def create_app() -> FastAPI:
         updated_state = result.get("state") if isinstance(result.get("state"), dict) else None
         _refresh_after_kiosk_write(module_id, updated_state)
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
-        erpnext_report = await asyncio.to_thread(_erpnext_report, result)  # hooks.report olay dongusunu dondurmasin
         store.append_system_log(
             module_id,
             f"SYSTEM|KIOSK|WORK_ORDER_ACCEPT|ORDER={str(order.get('orderId') or '')}",
@@ -1469,7 +1462,6 @@ def create_app() -> FastAPI:
             "status": "accepted",
             "summary": str(result.get("summary") or ""),
             "order_id": str(order.get("orderId") or ""),
-            "erpnext_report": erpnext_report,
         }
 
     @app.post("/api/modules/{module_id}/kiosk/quality/override")
@@ -1640,6 +1632,8 @@ def create_app() -> FastAPI:
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
+        if config.work_order_source == "erpnext":
+            raise HTTPException(status_code=409, detail="IS_EMIRLERI_ERPNEXTTEN_GELIR")  # ornek dosya gercek kuyrugu ezmesin
         source_path = config.ornek_emirler_path
         if not source_path.exists():
             raise HTTPException(status_code=404, detail="WORK_ORDER_SOURCE_NOT_FOUND")
@@ -1775,7 +1769,6 @@ def create_app() -> FastAPI:
         sync_work_order_runtime(result.get("state") if isinstance(result.get("state"), dict) else None)
         order = result.get("order") if isinstance(result.get("order"), dict) else {}
         summary = str(result.get("summary") or "Is emri operator onayi ile kapatildi.")
-        erpnext_report = await asyncio.to_thread(_erpnext_report, result)  # hooks.report olay dongusunu dondurmasin
         store.append_system_log(
             module_id,
             f"SYSTEM|WORK_ORDER|ACCEPT|ORDER={order.get('orderId') or ''}",
@@ -1785,7 +1778,6 @@ def create_app() -> FastAPI:
             "status": "accepted",
             "summary": summary,
             "order_id": str(order.get("orderId") or ""),
-            "erpnext_report": erpnext_report,
         }
 
     @app.post("/api/modules/{module_id}/work-orders/rollback-active")

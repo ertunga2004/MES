@@ -31,11 +31,12 @@ class ErpNextClientTests(unittest.TestCase):
     def test_ping_returns_false_for_unexpected_message(self) -> None:
         self.assertFalse(self.client(lambda _: httpx.Response(200, json={"message": "ok"})).ping())
 
-    def test_open_orders_page_and_exclude_exact_smoke_description(self) -> None:
+    def test_open_orders_page_and_exclude_smoke_descriptions(self) -> None:
         offsets = []
         smoke = {"name": "WO-SMOKE", "description": "MES-TEST"}
+        smoke_2 = {"name": "WO-SMOKE-2", "description": "MES-TEST tam 134049"}
         regular = {"name": "WO-1", "description": "MES-ATL KIRMIZI"}
-        similar = {"name": "WO-2", "description": "MES-TEST deneme"}
+        blank = {"name": "WO-2", "description": None}
 
         def handler(request: httpx.Request) -> httpx.Response:
             self.assertEqual(request.method, "GET")
@@ -50,12 +51,12 @@ class ErpNextClientTests(unittest.TestCase):
             self.assertEqual(params["limit_page_length"], "2")
             offset = int(params["limit_start"])
             offsets.append(offset)
-            pages = {0: [regular, smoke], 2: [similar]}
+            pages = {0: [regular, smoke], 2: [smoke_2, blank], 4: []}
             return httpx.Response(200, json={"data": pages[offset]})
 
         with patch("mes_web.erpnext.client._PAGE_SIZE", 2):
-            self.assertEqual(self.client(handler).list_open_work_orders(), [regular, similar])
-        self.assertEqual(offsets, [0, 2])
+            self.assertEqual(self.client(handler).list_open_work_orders(), [regular, blank])
+        self.assertEqual(offsets, [0, 2, 4])
 
     def test_read_single_work_order_includes_closed_status(self) -> None:
         order = {"name": "WO-1", "docstatus": 2, "status": "Cancelled"}

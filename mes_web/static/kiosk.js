@@ -318,9 +318,11 @@ function renderFaultOptions() {
 function renderLineStatus() {
   const snapshot = state.snapshot || {};
   const lineStatus = snapshot.line_status || {};
-  const header = lineStatus.header || {};
   const kpis = lineStatus.kpis || {};
-  els.lineStateText.textContent = safeText(header.state_summary, operationalLabel(snapshot.operational_state));
+  const conveyor = lineStatus.conveyor || {};
+  els.lineStateText.textContent = snapshot.operational_state === "shift_active_running"
+    ? (!conveyor.online ? "Konveyör bağlı değil" : conveyor.mode === "auto" ? "Konveyör çalışıyor" : "Konveyör durdu")
+    : operationalLabel(snapshot.operational_state);
   els.metricOee.textContent = pct(kpis.oee);
   els.metricAvailability.textContent = pct(kpis.availability);
   els.metricPerformance.textContent = pct(kpis.performance);

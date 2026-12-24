@@ -78,7 +78,7 @@ Onemli: OEE'deki "toplam / iyi / hurda" sayilari **konveyorde tamamlanan urunler
 | Ariza bildir | Kiosk "Ariza Bildir" | Once MQTT'ye `stop` yayinlar, sonra ariza ve teknisyen cagrisi acar | `activeFault`, `helpRequest` | `mes_web/app.py:1337-1439` (stop yayini `:1355`) |
 | Teknisyen | "Cevapla", "Tamamla" | Cevap ve giderme surelerini sabitler; bagli arizayi kapatir | `helpRequest` satiri | `mes_web/app.py:1515-1618`; `mes_web/oee_state.py:4127-4246` |
 | Is emri baslat | Kiosk veya panel | Ayni anda tek aktif is emri; depodaki uygun stoktan once dusulur | `activeOrderId` | `mes_web/oee_state.py:4486-4576` (tek aktif kural `:4506-4507`) |
-| Is emri kabul | Kiosk veya panel "Kabul" | `pending_approval` -> `completed`; emir ERPNext'ten geldiyse sonuc bildirilir | Durum dosyasi, `erpnext_report` | `mes_web/erpnext/kapi.py` |
+| Istasyon isi bitti | Istasyon kiosku "Isi bitir" | Istasyon satiri `bitti` olur; konveyorde cekirdek emri kapanir. ERPNext yoklamasi biten satirdan Job Card, paketlemeden sonra mamul girisi gonderir | Durum dosyasi, `erpnext_outbox/` | `mes_web/stations/bridge.py`, `mes_web/erpnext/reporter.py` |
 
 ## 6. Giyotin modulu (bugunku durum)
 

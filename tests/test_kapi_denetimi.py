@@ -1,6 +1,4 @@
-"""Kilitli denetim (F1.2, F1.7): kapilarin atlanmadigini statik olarak denetler.
-
-Bu dosya kilitlidir (AGENTS.md). Ogrenci degistirmez; kirmiziysa kodu duzeltir.
+"""Kapilarin atlanmadigini statik olarak denetler (F1.2, F1.7). Kirmiziysa testi degil kodu duzelt.
 """
 from __future__ import annotations
 
@@ -49,10 +47,9 @@ class KilitListesiTests(unittest.TestCase):
 
     def test_tool_flags_locked_paths(self) -> None:
         arac = self._arac()
-        for yol in ("mes_web/stations/kayit.py", "tests/ortam_izolasyonu.py", "CPP/mega.cpp", "tests/test_contract_topics.py",
-                    "tests/fixtures/mega_golden.jsonl", "mes_web\\erpnext\\kapi.py"):
+        for yol in ("CPP/mega.cpp", "CPP\\esp32.cpp", "tests/test_contract_topics.py", "tests/fixtures/mega_golden.jsonl"):
             self.assertTrue(arac.kilitli_mi(yol), yol)
-        for yol in ("mes_web/stations/table.py", "mes_web/stations/bridge.py", "mes_web/erpnext/hooks.py", "tests/test_stations.py"):
+        for yol in ("mes_web/oee_state.py", "mes_web/stations/kayit.py", "tests/test_stations.py"):
             self.assertFalse(arac.kilitli_mi(yol), yol)
 
 

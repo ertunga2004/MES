@@ -4,7 +4,7 @@ Kullanim (repo kokunden):  python tools/kilit_denetimi.py [--taban atolye-mes-v2
 Taban ile HEAD arasindaki commit'li degisiklikleri (`git diff --name-only <taban>...HEAD`) ve
 commit edilmemis degisiklikleri (`git status --porcelain`) tarar. Kilitli dosya varsa listeler, cikis 1.
 
-Bu dosya kilitlidir. Liste AGENTS.md "kilitli dosyalar" bolumuyle aynidir
+24 Aralik revizesinden beri yalniz firmware ve konveyor sozlesmesi kilitlidir. Liste AGENTS.md ile aynidir
 (`tests/test_kapi_denetimi.py` ikisinin uyumunu denetler).
 """
 from __future__ import annotations
@@ -18,13 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 KILITLI: tuple[str, ...] = (
-    "mes_web/oee_state.py", "mes_web/app.py", "mes_web/excel_runtime.py", "mes_web/runtime.py", "mes_web/config.py",
-    "mes_web/mqtt_runtime.py", "mes_web/store.py", "mes_web/parsers.py", "CPP/*", "Giyotin_kontrol/src/main.cpp",
-    "mes_web/stations/kayit.py", "mes_web/erpnext/kapi.py",
-    "tests/test_contract_*", "tests/test_mega_seal.py", "tests/test_golden_replay.py", "tests/fixtures/*",
-    "tests/ortam_izolasyonu.py", "tests/test_ortam_izolasyonu.py", "tests/test_stations_kayit.py",
-    "tests/test_stations_table.py", "tests/test_kapi_denetimi.py", "tests/test_hurda_prizi.py", "tests/test_stations_raylar.py",
-    "mes_web/stations/routes.py", "mes_web/stations/ortam.py", "tools/kilit_denetimi.py", "erpnext/pwd.yml",
+    "CPP/*", "Giyotin_kontrol/src/main.cpp", "tests/test_contract_*", "tests/test_mega_seal.py",
+    "tests/test_golden_replay.py", "tests/fixtures/*",
 )
 
 

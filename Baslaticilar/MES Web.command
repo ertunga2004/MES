@@ -28,9 +28,21 @@ fail() {
 }
 
 print_links() {
-  echo "Dashboard : http://127.0.0.1:${PORT}/"
-  echo "Kiosk     : http://127.0.0.1:${PORT}/kiosk/kiosk-test-1"
-  echo "Teknisyen : http://127.0.0.1:${PORT}/technician/tech-1"
+  local adres kok adresler="127.0.0.1"
+  if [ "${MES_WEB_HOST:-}" = "0.0.0.0" ]; then
+    adresler="$adresler $(ipconfig getifaddr en0 2>/dev/null || true) $(ipconfig getifaddr en1 2>/dev/null || true)"
+  fi
+  for adres in $adresler; do
+    kok="http://${adres}:${PORT}"
+    echo
+    echo "Giyotin    : $kok/istasyon/kesim"
+    echo "Bantlama   : $kok/istasyon/bantlama"
+    echo "Konveyor   : $kok/kiosk/konveyor"
+    echo "Paketleme  : $kok/istasyon/paketleme"
+    echo "Panel      : $kok/"
+    echo "Teknisyen  : $kok/technician/tech-1"
+  done
+  echo
 }
 
 open_browser_when_ready() {
@@ -68,7 +80,6 @@ if [ -z "$KIP" ]; then
   echo "Baslatiliyor: MES Web"
   echo "Calisma klasoru: $REPO_ROOT"
   print_links
-  echo "Ag erisimi: http://<BU_BILGISAYAR_IP>:${PORT}/kiosk/kiosk-test-1"
   echo "Tarayici: server hazir olunca panel, kiosk ve teknisyen ekranlari otomatik acilacak."
   echo
   open_browser_when_ready
@@ -155,6 +166,7 @@ if [ "$MODE" = "Observe" ] || [ "$MODE" = "Physical" ]; then
   export MES_WEB_MQTT_PORT=1883
 fi
 if [ "$MODE" = "Physical" ]; then
+  export MES_WEB_HOST=0.0.0.0  # kiosklar ortak agdan acilir; PIN yok
   export MES_WEB_COMMAND_MODE=full_live
   export MES_WEB_PUBLISH_ENABLED=true
   export MES_WEB_MANUAL_COMMAND_ENABLED=true
@@ -167,7 +179,7 @@ echo "Raspberry Pi gerekli degil. Durdurmak icin Ctrl+C veya pencereyi kapatin."
 case "$MODE" in
   Demo) echo "Yerel test brokeri acik degilse Broker Offline normaldir; web ekranlari calisir." ;;
   Observe) echo "Fiziksel hat dinlenir; MQTT komut gonderimi kapali." ;;
-  Physical) echo "FIZIKSEL KONTROL: Ekrandaki komutlar ESP32/Mega uzerinden donanimi hareket ettirebilir." ;;
+  Physical) echo "FIZIKSEL KONTROL: Ekrandaki komutlar ESP32/Mega uzerinden donanimi hareket ettirebilir. Ekranlar ortak aga acik." ;;
 esac
 
 exec "$VENV_PY" -m mes_web

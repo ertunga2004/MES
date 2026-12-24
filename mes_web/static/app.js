@@ -1327,7 +1327,7 @@ function renderWorkOrders(snapshot) {
   `;
 
   if (!activeOrder) {
-    els.workOrderActive.innerHTML = `<p class="empty-state">Aktif is emri yok. Operator kuyruktaki siradaki emri secebilir.</p>`;
+    els.workOrderActive.innerHTML = `<p class="empty-state">Konveyorde is emri yok. Emirler istasyon kiosklarindan baslatilir.</p>`;
   } else {
     els.workOrderActive.innerHTML = `
       <article class="work-order-active-card">

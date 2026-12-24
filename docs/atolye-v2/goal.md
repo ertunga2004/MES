@@ -101,12 +101,12 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, kutular
 |---|---|---|
 | 0 | Bitti | Kanıt tablosu yukarıda. 00004 ve 00006 kapatıldı; 00008-00010 açık örnek emirler |
 | 1 | Bitti | FERP ve paket emri yolu çıktı |
-| 2 | Kod ve testler bitti | Codex incelemesi sürüyor |
-| 3a | Sürüyor | `v2/faz3a-erpnext` |
-| 3b | Kod ve testler bitti | Faz 2 ile birlikte yazıldı |
-| 4a | | |
-| 4b | | |
-| 5 | | |
+| 2 | Bitti | Codex 8 bulgu verdi; 4'u duzeltildi (yarim baslatma, izin + kontrol listesi, fazla kutu OEE, tek yazimda eslesme) |
+| 3a | Bitti | Canlı 4 senaryo geçti: tam, hurda, hepsi hurda, çift gönderim (`tools/erpnext_smoke.py`) |
+| 3b | Bitti | Tarayıcıda uyuşmazlık, belirsiz ve rework denendi |
+| 4a | Bitti | `kiosk-ortak.js`, `istasyon.*`; demo kipinde tarayıcıda tam akış |
+| 4b | Bitti | `kiosk.*`; panelden emir yönetimi ERPNext kaynağında kapalı |
+| 5 | Sürüyor | Ağ, başlatıcılar, kilit listesi ve belgeler bitti; ikiz denetimi kaldı |
 | 6 | | |
 
 ## Silinen testler

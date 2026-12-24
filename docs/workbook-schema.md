@@ -44,7 +44,7 @@ Kaynak otoritesi su sekilde okunmalidir:
 3. Masterdata icin mevcut sistemde `0_Tanimlamalar` sheet'i kaynaktir; hedefte bu kaynak ayri masterdata dosyasi veya SQL master tables icine ayrilmalidir.
 4. Gunluk workbook sheet'leri audit/projection ciktisidir.
 5. Is emri iceri alma siniri `mes_web/ornek_emirler.json` dosyasi ve ERPNext eslemesidir (`mes_web/erpnext/mapper.py`).
-6. ERP'ye bildirim siniri `mes_web/erpnext/kapi.py` ve ERPNext giden kutusudur.
+6. ERP'ye bildirim siniri `mes_web/erpnext/reporter.py` ve ERPNext giden kutusudur (`erpnext_outbox/`).
 
 Kural:
 

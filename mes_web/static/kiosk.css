@@ -36,7 +36,7 @@ textarea {
 }
 
 .kiosk-shell {
-  width: min(1520px, calc(100vw - 24px));
+  width: min(1520px, calc(100% - 24px));
   margin: 0 auto;
   padding: 20px 0 28px;
 }

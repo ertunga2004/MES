@@ -82,7 +82,7 @@ Is emri durumlari: `queued` -> `active` -> `pending_approval` -> `completed` (`:
 
 Is emri satirinda saklanan alanlar (`_normalize_work_order_row` `:1404-1461`): kimlik (`orderId`, `erpType`, `systemNo`, `sequenceNo` ...), urun (`stockCode`, `stockName`, `productCode`, `productColor`, `matchKey`), miktarlar (`quantity`, `completedQty`, `productionQty`, `inventoryConsumedQty`, `remainingQty`), sureler (`setupTimeMs`, `cycleTimeMs` ve saniye karsiliklari), zamanlar (`queuedAt`, `startedAt`, `autoCompletedAt`, `completedAt`), operator (`startedBy`, `startedByName`, `transitionReason`), `requirements` (renk kalemleri), `materials` (tasinir, davranisi etkilemez), `operations`, `routeId`, `stationPlan`, `erpnext` (atolye-v2 B1.5: ERPNext meta verisi icin serbest sozluk, aynen saklanir).
 
-Eksik uretimle kapama (atolye-v2 B1.5): `close_active_work_order_short(reason, expected_order_id=)` yalniz aktif emir `expected_order_id` ise (degilse `ACTIVE_ORDER_MISMATCH`, durum degismez) `active` ya da `pending_approval` emri `completed` yapar, `completionLog`'a `eventType=completed_short` yazar. Ayni emre ikinci cagri no-op'tur (`already_closed: True`). Ogrenci kodu bunu `erpnext.kapi.kapat_kisa` uzerinden cagirir. `goodQty` dosyaya yazilmaz (2.2); kalici olan `completedQty` ve ondan yeniden hesaplanan anlik goruntudur. `drop_queued_orders(order_ids)` yalniz `queued` emirleri siradan cikarir (ERPNext'te iptal edilenler icin).
+Konveyor isi bitince cekirdek emri `close_active_work_order_short(reason, expected_order_id=)` ile kapanir (`stations/bridge.py`). Aktif emir farkliysa `ACTIVE_ORDER_MISMATCH` doner, durum degismez.
 
 Tek tur is emri vardir: kutu emri. Konveyorden gelen ve rengi kaleme uyan urunlerle ilerler. Eski durum dosyasindaki `ferp*` alanlari okunurken atilir.
 
@@ -109,11 +109,14 @@ Renk `product_color`, `color`, `renk` veya stok kodu/adindan cikarilir.
 
 ### 2.5 Istasyonlar (`stations`, atolye-v2)
 
-Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Yeni kod (`stations/`, `erpnext/`, `tools/`) Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` ile yazar; tek istisna kilitli `erpnext/kapi.py`'nin kisa kapama sonrasi `record_work_order_state` cagrisi. Excel gonderimi en-fazla-bir-kez'dir: durum yazilir, sonra Excel kuyruguna konur; bu arada surec cokerse satir kaybolabilir, ayni `request_id` ile tekrar `yinelenen` doner ve Excel'e yeniden gitmez.
+Yalniz `mes_web/stations/` yazar; yazim `OeeRuntimeStateManager.edit_stations` (dosya kilidi altinda) ile olur. Yeni kod (`stations/`, `erpnext/`, `tools/`) Excel'e yalniz `stations/kayit.py` `Kayit.kaydet` ile yazar. Excel gonderimi en-fazla-bir-kez'dir: durum yazilir, sonra Excel kuyruguna konur; bu arada surec cokerse satir kaybolabilir, ayni `request_id` ile tekrar `yinelenen` doner ve Excel'e yeniden gitmez.
 
 | Alt anahtar | Ne tutar |
 |---|---|
-| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`; bantlamada `kutular` (sayilan `box_id`'ler). Kesim `adet`'i olay 40 (`kesim_kaydi`), bantlama `adet`'i olay 41 (`kutu_bitti_kaydi`) ile artar. Istasyon kimlikleri `kesim`, `bantlama` (`station1`/`station2` kullanilmaz) |
+| `orders[<orderId>][<istasyon>]` | `durum` (`bekliyor` / `basladi` / `bitti`), `adet`, `basladi_at`, `bitti_at`; bantlamada `kutular` (sayilan `box_id`'ler). Kesim `adet`'i olay 40 (`kesim_kaydi`), bantlama `adet`'i olay 41 (`kutu_bitti_kaydi`) ile artar. Konveyor `adet`'i saglam + rework kutu, paketleme `adet`'i paketlenen kutudur. `akis: 2` emrin yeni akista oldugunu gosterir |
+| `aktif[<istasyon>]` | Istasyonun kendi aktif emri. Cekirdekteki `activeOrderId` yalniz konveyorun emridir |
+| `oturum[<istasyon>]` | Vardiyadaki ise baslama ve kontrol listesi (`vardiya`, `operator_id`, `tamam_at`) |
+| `belirsiz` | Rengi okunamayan ya da Mega kuyruguna giremeyen kutular (`measure_id`, `durum`, `box_id`, `neden`) |
 | `ara_stok[<renk>]` | Fazla kesilmis bant. Kesim bitince `adet - minimum` eklenir. Minimum = kutu adedi x 2, ara stok minimumdan dusulmez |
 | `events` | Son 200 istasyon olayi (`seq`, `ts`, `kod`, `event_type_id`, `istasyon`, `order_id`, `request_id`, ek alanlar) |
 | `receipts` | `request_id` -> olay (son 500); ayni istek ikinci kez sayilmaz |

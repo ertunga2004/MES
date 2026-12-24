@@ -189,3 +189,9 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 - Sema: `state["station2"]`, Excel sutunlari ve olay numaralari 30-34 eski dosyalar icin durur, davranis uretmez.
 - Dosyadan is emri: `mes_web/ornek_emirler.json` (`MES_WEB_ORNEK_EMIRLER`).
 - Kaynak: [atolye-v2/goal.md](atolye-v2/goal.md), [OEE.md](OEE.md) bolum 2.
+
+### K27. Istasyon basina emir, Job Card bildirimi
+- Tarih: 2026-12-24. Yalniz `atolye-mes-v2` hatti.
+- Karar (E): Dort istasyon ayri kiosktur ve ayni anda farkli emirlerde calisabilir. Her istasyon ERPNext'teki kendi Job Card'ini tamamlar, paketleme bitince mamul girisi yapilir. Hurda emri buyutmez: ERPNext'te proses kaybi olur. Ekranlar ortak aga PIN'siz acilir.
+- Kilit: ogrenci kilit listesi kalkti; yalniz firmware ve konveyor sozlesmesi kilitli.
+- Kaynak: [atolye-v2/goal.md](atolye-v2/goal.md).

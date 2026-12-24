@@ -713,6 +713,11 @@ def create_app() -> FastAPI:
         runtime_state = state if isinstance(state, dict) else oee_state_manager.read_state()
         runtime_service.excel_sink.record_work_order_state(runtime_state, utc_now_text())
 
+    def _emir_istasyondan_yonetilir() -> None:
+        # ERPNext emirleri istasyon kiosklarindan yurur; cekirdek emrini panelden degistirmek akisi bozar.
+        if config.work_order_source == "erpnext":
+            raise HTTPException(status_code=409, detail="IS_EMRI_ISTASYON_KIOSKUNDAN_YONETILIR")
+
     def _ensure_module(module_id: str) -> None:
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
@@ -1359,6 +1364,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/kiosk/work-orders/start")
     async def kiosk_start_work_order(module_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         _ensure_module(module_id)
         actor = _resolve_kiosk_actor(payload)
         current_state = oee_state_manager.read_state()
@@ -1436,6 +1442,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/kiosk/work-orders/accept-active")
     async def kiosk_accept_active_work_order(module_id: str) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         _ensure_module(module_id)
         state = oee_state_manager.read_state()
         active_order_id = str((((state.get("workOrders") or {}) if isinstance(state.get("workOrders"), dict) else {}).get("activeOrderId") or "")).strip()
@@ -1604,6 +1611,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/work-orders/import")
     async def import_work_orders(module_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
@@ -1708,6 +1716,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/work-orders/start")
     async def start_work_order(module_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
@@ -1755,6 +1764,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/work-orders/accept-active")
     async def accept_active_work_order(module_id: str) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
@@ -1782,6 +1792,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/work-orders/rollback-active")
     async def rollback_active_work_order(module_id: str) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 
@@ -1813,6 +1824,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/modules/{module_id}/work-orders/reset")
     async def reset_work_orders(module_id: str) -> dict[str, Any]:
+        _emir_istasyondan_yonetilir()
         if module_id != config.module_id:
             raise HTTPException(status_code=404, detail="MODULE_NOT_FOUND")
 

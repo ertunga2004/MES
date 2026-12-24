@@ -2,7 +2,8 @@
 
 Windows'ta depo kökünden `"Baslaticilar\MES Web.cmd" <kip>`, macOS'te
 `"Baslaticilar/MES Web.command" <kip>` kullanılır. İki başlatıcı aşağıdaki
-kip ayarlarını kullanır. HTTP sunucusu bu altı kipte `127.0.0.1` adresini dinler.
+kip ayarlarını kullanır. `fiziksel` kipte ekranlar ortak ağa açılır (`0.0.0.0`, PIN yok) ve
+adresler pencereye yazılır; aynı ağdaki herkes komut gönderebilir. Diğer kipler yalnız `127.0.0.1` adresini dinler.
 
 | Kip | HTTP portu | MQTT broker | Konveyör MQTT kökü | Kayıt dizini ve gerçek veri | Konveyör komut yayını | Giyotin yayın yetkisi | Kutu emri kaynağı | Elle komut kutusu |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -20,8 +21,8 @@ Giyotin yayın kökü `sim` için `sau/iot/sim/giyotin`, diğer kipler için
 istasyon ve cihaz kuralları belirler.
 
 Örnek emir dosyası `mes_web/ornek_emirler.json`'dur. `erp` kiplerinde
-**panelde İş emirlerini yeniden yükle kullanılmaz**. Bu işlem ERPNext'ten gelen
-bekleyen emirlerin üzerine dosya kuyruğunu yazar. [ERPNext kılavuzu](../../erpnext/README.md)
+iş emirleri yalnız istasyon kiosklarından yürür; panelden yükleme, başlatma, onay
+ve geri alma 409 döner. [ERPNext kılavuzu](../../erpnext/README.md)
 
 `erp` verildiğinde başlatıcı MES'ten önce
 `http://127.0.0.1:8081/api/method/ping` adresine bakar. Ping başarısız olursa

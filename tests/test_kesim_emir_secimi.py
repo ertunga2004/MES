@@ -26,7 +26,5 @@ class KesimEmirSecimiTests(unittest.TestCase):
     def test_kesim_sirasi_kuyruk_sirasiyla_emir_bilgilerini_verir(self) -> None:
         progress = self.client.get("/api/v2/istasyonlar").json()["progress"]
 
-        self.assertEqual(progress["sirada"], ["WO-1", "WO-2"])
-        self.assertEqual(progress["kesim_sirasi"], [
-            {"order_id": "WO-1", "renk": "red", "kutu": 2}, {"order_id": "WO-2", "renk": "red", "kutu": 2},
-        ])
+        self.assertEqual([(e["order_id"], e["renk"], e["kutu"], e["siradaki"]) for e in progress["emirler"]],
+                         [("WO-1", "red", 2, "kesim"), ("WO-2", "red", 2, "kesim")])

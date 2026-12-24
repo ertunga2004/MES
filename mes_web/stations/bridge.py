@@ -427,6 +427,8 @@ def _cekirdek_emrini_kapat(manager: Any, oid: str) -> dict[str, Any]:
         return state
     if order.get("status") == "pending_approval":
         return manager.accept_active_work_order()["state"]
+    if order.get("status") == "queued":  # panelden geri alinmis emir istasyonu kilitlemesin
+        manager.start_work_order(oid, transition_reason="konveyor_bitti", use_inventory=False)
     return manager.close_active_work_order_short("konveyor_bitti", expected_order_id=oid)["state"]
 
 

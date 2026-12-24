@@ -39,25 +39,38 @@ Kurallar:
 ## MES veri sözleşmesi
 ```
 state["stations"]["aktif"]    = {"kesim": oid, "bantlama": oid, "konveyor": oid, "paketleme": oid}
-state["stations"]["orders"][oid][istasyon] = {durum: bekliyor|basladi|bitti, adet, basladi_at, bitti_at, ...}
-state["stations"]["oturum"][istasyon] = {vardiya, operator_id, adimlar: [...], tamam_at}
+state["stations"]["orders"][oid] = {akis: 2, erp_iptal?, istasyon: {durum: bekliyor|basladi|bitti, adet, basladi_at, bitti_at, atlandi?}}
+state["stations"]["oturum"][istasyon] = {vardiya, operator_id, tamam_at}
 state["stations"]["kutular"][box_id]  = {order_id, durum, karar: ""|onay|hurda, okunan, beklenen, rework, ...}
-state["stations"]["belirsiz"] = [{measure_id, at, order_id, durum: bekliyor|rework|yerlesti, box_id}]
-state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, durum}]
+state["stations"]["belirsiz"] = [{measure_id, at, order_id, durum: yeni|bekliyor|rework|yerlesti|yinelendi|hurda|fazla, box_id, neden: okunamadi|kuyruk_dolu}]
+state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, kutular, durum}]
 ```
 - `workOrders.activeOrderId` yalnız konveyörün emridir. `start_work_order` konveyör başlarken çağrılır.
 - Konveyör bitince çekirdek emri kapanır ve serbest kalır; ERPNext mamul girişi paketleme bitince gider.
+- `akis: 2` taşımayan eski emirler listelenmez ve ERPNext'e bildirilmez.
+- Emirdeki ERPNext alanları: `order["erpnext"] = {name, creation, bom_no, planlanan_baslangic, paketleme_adimlari: [...]}`.
+- ERPNext bildirimi istasyon satırlarından türetilir (biten istasyon + `akis: 2`), ayrı bir çağrıya bağlı değildir. MES kapanıp açılsa da kayıp olmaz.
+- Hepsi hurdaysa `orders[oid]["paketleme"] = {durum: bitti, adet: 0, atlandi: true}`.
 - Her yazma `stations/kayit.py` `Kayit.kaydet` ile, `request_id` tekrar korumasıyla yapılır.
 - OEE adetleri konveyör kararlarından gelir (`classification`, `count_in_oee`).
 
+## Uçlar
+| Uç | İş |
+|---|---|
+| `GET /api/v2/istasyonlar?istasyon=<id>` | `progress`: `order` (istasyonun aktif emri), `emirler` (günün listesi, `siradaki` istasyonla), `aktif`, `oturum` (basladi, tamam, adimlar), `ara_stok` |
+| `POST /api/v2/istasyonlar/<id>/ise-basla`, `/kontrol` {adimlar}, `/basla` {order_id}, `/bitir` | dört istasyonda aynı; hepsinde `request_id` |
+| `GET /api/v2/paketleme`, `POST /api/v2/paketleme/adim` {paket, adim} | paket adımları |
+| `GET /api/v2/kalite` | kutular (`saglam, rework, hurda, bantta, bekliyor, belirsiz, rework_bekleniyor, uyusmazlik, bag_koptu`), `fazla`, `kuyruk`, `bitir_acik` |
+| `POST /api/v2/kalite/karar` {order_id, box_id, karar: saglam/rework/hurda}, `/kalite/kayip` {order_id} | operatör kararı |
+
 ## Tuzaklar (her biri testli olacak)
-- [ ] `drop_queued_orders`: kesimi başlamış ama çekirdekte `queued` emir silinmez.
-- [ ] `kutulari_bagla`: yalnız konveyörün emrindeki kutular eşlenir.
-- [ ] `_consume_inventory_for_order`: ERPNext emri eski stoktan tamamlanmaz.
-- [ ] Giyotin izni `aktif["kesim"]`e bakar.
-- [ ] ERPNext iptali sahadaki her emirde işlenir.
-- [ ] Yeniden başlatmada istasyon emri ve yarım adım korunur.
-- [ ] Eski çevrimler yeni emirde sayılmaz.
+- [x] `drop_queued_orders`: kesimi başlamış ama çekirdekte `queued` emir silinmez.
+- [x] `kutulari_bagla`: yalnız konveyörün emrindeki kutular eşlenir.
+- [x] `_consume_inventory_for_order`: ERPNext emri eski stoktan tamamlanmaz.
+- [x] Giyotin izni `aktif["kesim"]`e bakar.
+- [x] ERPNext iptali sahadaki her emirde işlenir.
+- [x] Yeniden başlatmada istasyon emri ve yarım adım korunur.
+- [x] Eski çevrimler yeni emirde sayılmaz.
 
 ## Faz kartları
 **0 · Zemin.** Tohum operasyonlu BOM, canlı kanıt, yedek dal. Kapı: yukarıdaki tablo.
@@ -87,10 +100,10 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, durum}]
 | Faz | Durum | Not |
 |---|---|---|
 | 0 | Bitti | Kanıt tablosu yukarıda. 00004 ve 00006 kapatıldı; 00008-00010 açık örnek emirler |
-| 1 | Sırada | |
-| 2 | | |
-| 3a | | |
-| 3b | | |
+| 1 | Bitti | FERP ve paket emri yolu çıktı |
+| 2 | Kod ve testler bitti | Codex incelemesi sürüyor |
+| 3a | Sürüyor | `v2/faz3a-erpnext` |
+| 3b | Kod ve testler bitti | Faz 2 ile birlikte yazıldı |
 | 4a | | |
 | 4b | | |
 | 5 | | |
@@ -119,6 +132,8 @@ Faz 1 (FERP ve paket emri temizliği). Değişen beklenen değerler yalnız konv
 | `test_kesim_emir_secimi.py` | `test_paket_emri_dogrudan_istekle_baslatilamaz` | Paket emri kalmadı |
 
 Kutu emriyle yeniden yazılan ya da adı değişenler: `test_import_work_orders_maps_production_fields`, `test_pickplace_done_counts_conveyor_item_in_oee`, `test_conveyor_item_outside_shift_moves_order_to_pending_without_oee_count`, `test_kiosk_bootstrap_shows_conveyor_item_as_quality_candidate_and_counts_it`, `test_kalite_karari_kutunun_rengine_yazilir`, `test_kesim_sirasi_kuyruk_sirasiyla_emir_bilgilerini_verir`, `test_poll_keeps_active_file_and_unlisted_erp_orders`.
+
+Faz 2 ve 3b: `test_stations_kalite.py` yeniden yazıldı. Otomatik hurda, `kapat-eksik` ucu, iptalde kendiliğinden kapanma ve tampon düşme testleri çıktı; o davranışlar artık yok. Yerlerine operatör kararı, belirsiz/rework, fazla kutu, kuyruk ve kayıp testleri geldi. `test_erpnext_source.py`de tek aktif emir iptali testi yerine sahadaki bütün emirlerin iptali sınanır.
 
 ## Kapı usulü
 Tam test yeşil → Codex incelemesi (`gpt-6.2-sol`, medium, salt okunur) → commit. Birleştirme: hat kabulünden sonra `atolye-mes-v2`.

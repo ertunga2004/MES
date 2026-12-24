@@ -18,7 +18,7 @@ from paho.mqtt.client import Client as PahoClient
 from mes_web.excel_runtime import WorkbookProjector
 from mes_web.stations import giyotin, routes_giyotin
 from mes_web.stations.routes import build_station_router
-from test_stations import _Sink, _manager
+from test_stations import _Sink, _hazirla, _manager
 from tools.sim_hat import Hat
 
 KOK = "sau/iot/sim/giyotin"
@@ -29,8 +29,8 @@ class GiyotinIzinHesabiTests(unittest.TestCase):
     def setUp(self):
         self.state = {
             "shift": {"active": True},
-            "workOrders": {"activeOrderId": "WO-1"},
-            "stations": {"orders": {"WO-1": {"kesim": {"durum": "basladi"}}}},
+            "workOrders": {"activeOrderId": "BASKA"},  # konveyorun emri giyotin iznini etkilemez
+            "stations": {"aktif": {"kesim": "WO-1"}, "orders": {"WO-1": {"kesim": {"durum": "basladi"}}}},
         }
         self.emir = self.state["stations"]["orders"]["WO-1"]
         self.cihaz = {"online": True, "son_durum_zamani": 100.0}
@@ -53,7 +53,7 @@ class GiyotinIzinHesabiTests(unittest.TestCase):
                 self.assertEqual(self.hesapla(), (False, "is_emri_bitti"))
 
     def test_aktif_emir_yoksa_izin_kapali_ve_durum_degismez(self):
-        self.state["workOrders"]["activeOrderId"] = ""
+        self.state["stations"]["aktif"] = {}
         self.assertEqual(self.hesapla(), (False, "is_emri_bitti"))
         self.assertEqual(self.state["stations"]["orders"], {"WO-1": {"kesim": {"durum": "basladi"}}})
 
@@ -93,6 +93,7 @@ class GiyotinTests(unittest.TestCase):
         self.mesaj("status", f"STATE|izin=1|busy={busy}|n={n}|boot={boot}|ust=150|alt=0|hiz=250|yeni=alan", retain)
 
     def basla(self):
+        _hazirla(self.client, "kesim")
         res = self.client.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b1", "order_id": "WO-1"})
         self.assertEqual(res.status_code, 200, res.text)
 
@@ -119,7 +120,7 @@ class GiyotinTests(unittest.TestCase):
         satirlar = [projector.consume_kiosk_event({**payload, "event_type": kod}, ZAMAN)["1_Olay_Logu"][0]
                     for kod, payload in self.sink.events if kod.startswith("giyotin_")]
         self.assertEqual([satir["event_type_id"] for satir in satirlar], [42, 43, 40])
-        kesim = self.client.get("/api/v2/istasyonlar").json()["progress"]["order"]["istasyonlar"]["kesim"]
+        kesim = self.client.get("/api/v2/istasyonlar?istasyon=kesim").json()["progress"]["order"]["istasyonlar"]["kesim"]
         self.assertEqual(kesim["adet"], 1)
 
     def test_sim_cevrimi_emir_degisiminde_yeni_emre_yazilmaz(self):
@@ -142,7 +143,7 @@ class GiyotinTests(unittest.TestCase):
         hat.nabiz()
         izin("WO-1")
         hat.olay("KESIM_BASLADI;A;;")
-        self.manager.rollback_active_work_order()
+        self.manager.edit_stations(lambda state: (state["stations"]["aktif"].pop("kesim"), True))
         cevap = self.client.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b2", "order_id": "WO-2"})
         self.assertEqual(cevap.status_code, 200, cevap.text)
         izin("WO-2")
@@ -363,6 +364,7 @@ class GiyotinYetkiliGonderimTests(unittest.TestCase):
 
     def kesimi_hazirla(self):
         self.manager.apply_control("shift_start")
+        _hazirla(self.http, "kesim")
         yanit = self.http.post("/api/v2/istasyonlar/kesim/basla", json={"request_id": "b1", "order_id": "WO-1"})
         self.assertEqual(yanit.status_code, 200, yanit.text)
         self.mesaj("heartbeat", "online")

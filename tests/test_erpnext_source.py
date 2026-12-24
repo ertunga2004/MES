@@ -126,30 +126,23 @@ class ErpNextSourceTests(unittest.TestCase):
         source.for_manager(self.manager).kayit = self.kayit
         self.addCleanup(setattr, source.for_manager(self.manager), "kayit", None)
 
-    def test_cancelled_active_order_warns_once_and_never_starts_another_station(self) -> None:
-        self.manager.import_work_orders([{**BOX, "orderId": "ERP", "erpnext": {"name": "ERP"}}])
-        self.manager.apply_control("shift_start")
-        self.manager.start_work_order("ERP", operator_code="OP-1")
-        self.documents["ERP"] = {"name": "ERP", "docstatus": 2}
-        app = FastAPI()
-        app.include_router(build_station_router(lambda: self.manager, lambda: self.sink,
-                                                lambda: "", self.manager.path.parent))
-        with TestClient(app) as api:
-            self.assertTrue(hooks.poll(self.manager, self.config))
-            self.assertFalse(hooks.poll(self.manager, self.config))
-            progress = api.get("/api/v2/istasyonlar").json()["progress"]["order"]
-            self.assertTrue(progress["erp_iptal"])
-            self.assertEqual(progress["uyari"], bridge.ERP_IPTAL_UYARISI)
-            blocked = api.post("/api/v2/istasyonlar/bantlama/basla", json={"request_id": "start-tape"})
-            self.assertEqual((blocked.status_code, blocked.json()["detail"]), (409, "ERP_IPTAL"))
+    def test_every_cancelled_order_in_the_field_is_marked_once_and_starts_no_new_station(self) -> None:
+        self._start_cutting(6)
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
+        self.manager.import_work_orders([{**BOX, "orderId": "ERP-2", "erpnext": {"name": "ERP-2"}}], replace_existing=False)
+        bridge.basla_kaydi(self.kayit, self.manager, "kesim", {"order_id": "ERP-2", "request_id": "start-2"})
+        self.documents["ERP-2"] = {"name": "ERP-2", "docstatus": 1, "status": "Closed"}
+        self.assertTrue(hooks.poll(self.manager, self.config))
+        self.assertFalse(hooks.poll(self.manager, self.config))
         state = self.manager.read_state()
-        self.assertEqual(state["workOrders"]["activeOrderId"], "ERP")
-        [event] = state["stations"]["events"]
-        self.assertEqual(event["event_type_id"], 53)
-        self.assertEqual(event["ts"], state["stations"]["orders"]["ERP"]["erp_iptal_at"])
-        [(code, excel)] = self.sink.events
-        self.assertEqual(code, "erpnext_emir_iptal")
-        self.assertIn(bridge.ERP_IPTAL_UYARISI, excel["note"])
+        ozet = bridge.emir_ozeti(state, "ERP-2")
+        self.assertEqual((ozet["erp_iptal"], ozet["uyari"]), (True, bridge.ERP_IPTAL_UYARISI))
+        self.assertEqual([e["order_id"] for e in bridge.gunun_emirleri(state)], ["ERP-2"])  # yalniz istasyonu acik olan
+        with self.assertRaisesRegex(ValueError, "ERP_IPTAL"):
+            bridge.basla_kaydi(self.kayit, self.manager, "bantlama", {"order_id": "ERP", "request_id": "tape"})
+        events = [e for e in state["stations"]["events"] if e["event_type_id"] == 53]
+        self.assertEqual(sorted(e["order_id"] for e in events), ["ERP", "ERP-2"])
+        self.assertEqual([e[0] for e in self.sink.events].count("erpnext_emir_iptal"), 2)
 
     def test_queued_order_403_does_not_block_confirmed_active_cancellation(self) -> None:
         self._start_cutting(0)
@@ -168,7 +161,7 @@ class ErpNextSourceTests(unittest.TestCase):
         state = self.manager.read_state()
         self.assertEqual(state["workOrders"]["orderSequence"], ["ERP", "DENIED"])
         self.assertEqual(state["workOrders"]["ordersById"]["DENIED"]["status"], "queued")
-        self.assertEqual(state["workOrders"]["activeOrderId"], "ERP")
+        self.assertEqual(state["stations"]["aktif"], {"kesim": "ERP"})
         self.assertTrue(state["stations"]["orders"]["ERP"]["erp_iptal"])
         self.assertEqual(sum(event["event_type_id"] == 53 for event in state["stations"]["events"]), 1)
         self.assertEqual(source.for_manager(self.manager).status()["durum"], "degraded")
@@ -201,7 +194,7 @@ class ErpNextSourceTests(unittest.TestCase):
         self._start_cutting(3)
         self.assertTrue(hooks.poll(self.manager, self.config))
         state = self.manager.read_state()
-        self.assertTrue(bridge.progress(state)["order"]["istasyonlar"]["kesim"]["bitir_acik"])
+        self.assertTrue(bridge.emir_ozeti(state, "ERP")["istasyonlar"]["kesim"]["bitir_acik"])
         cancelled = datetime.fromisoformat(state["stations"]["orders"]["ERP"]["erp_iptal_at"])
         older = (cancelled - timedelta(seconds=1)).isoformat()
         newer = (cancelled + timedelta(seconds=1)).isoformat()
@@ -223,9 +216,9 @@ class ErpNextSourceTests(unittest.TestCase):
             with self.subTest(live=live, counted=(boot, n)):
                 device(live, counted_boot=boot, counted_n=n)
                 with self.assertRaisesRegex(ValueError, "GIYOTIN_SONUC_BEKLENIYOR"):
-                    bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
+                    bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
         device(settled)
-        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
         self.assertFalse(hooks.poll(self.manager, self.config))
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"], {"red": 3})
 
@@ -244,7 +237,7 @@ class ErpNextSourceTests(unittest.TestCase):
             return None, True
 
         self.manager.edit_stations(settle)
-        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish-seven"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish-seven"})
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"]["red"], 7)
         self.assertFalse(hooks.poll(self.manager, self.config))
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"]["red"], 7)
@@ -263,14 +256,14 @@ class ErpNextSourceTests(unittest.TestCase):
             return None, True
 
         self.manager.edit_stations(apply)
-        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
         state = self.manager.read_state()["stations"]
         self.assertEqual(state["orders"]["ERP"]["kesim"]["durum"], "bitti")
         self.assertEqual(state["ara_stok"].get("red", 0), 0)
 
     def test_cancel_after_cut_returns_allocated_band_once_when_taping_has_not_started(self) -> None:
         self._start_cutting(7)
-        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"], {"red": 1})
         self.assertTrue(hooks.poll(self.manager, self.config))
         self.assertFalse(hooks.poll(self.manager, self.config))
@@ -278,16 +271,16 @@ class ErpNextSourceTests(unittest.TestCase):
 
     def test_cancelled_taping_completes_open_box_and_returns_unused_band(self) -> None:
         self._start_cutting(7)
-        bridge.bitir_kaydi(self.kayit, "kesim", {"request_id": "finish"})
-        bridge.basla_kaydi(self.kayit, self.manager, "bantlama", {"request_id": "start-tape"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "kesim", {"request_id": "finish"})
+        bridge.basla_kaydi(self.kayit, self.manager, "bantlama", {"request_id": "start-tape", "order_id": "ERP"})
         bantlama.adim_kaydi(self.kayit, adim=1, request_id="box-1")
         self.assertTrue(hooks.poll(self.manager, self.config))
         with self.assertRaisesRegex(ValueError, "ACIK_KUTU"):
-            bridge.bitir_kaydi(self.kayit, "bantlama", {"request_id": "finish-tape"})
+            bridge.bitir_kaydi(self.kayit, self.manager, "bantlama", {"request_id": "finish-tape"})
         for step in range(2, 6):
             bantlama.adim_kaydi(self.kayit, adim=step, request_id=f"box-{step}")
         with self.assertRaisesRegex(ValueError, "ERP_IPTAL"):
             bantlama.adim_kaydi(self.kayit, adim=1, request_id="box-2-start")
-        bridge.bitir_kaydi(self.kayit, "bantlama", {"request_id": "finish-tape"})
+        bridge.bitir_kaydi(self.kayit, self.manager, "bantlama", {"request_id": "finish-tape"})
         self.assertFalse(hooks.poll(self.manager, self.config))
         self.assertEqual(self.manager.read_state()["stations"]["ara_stok"], {"red": 5})

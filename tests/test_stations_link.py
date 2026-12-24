@@ -8,9 +8,9 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from mes_web.stations import routes_kutu
+from mes_web.stations import bridge, routes_kutu
 from mes_web.stations.izleyici import kutulari_bagla
-from mes_web.stations.kayit import section
+from mes_web.stations.kayit import Kayit, section
 from mes_web.stations.ortam import RayOrtami
 from test_fake_cihazlar import fake_mega
 from test_stations import _Sink, _kayit, _manager
@@ -20,12 +20,28 @@ def stamp(second: int) -> str:
     return f"2026-12-15T09:00:{second:02d}+03:00"
 
 
+def konveyoru_baslat(manager, oid: str, kutu: int, at: str = stamp(5)) -> None:
+    """Kesimi ve bantlamasi bitmis bir emri teslim edilmis kutulariyla konveyorde baslatir."""
+    def kur(state):
+        data = section(state)
+        for istasyon, adet in (("kesim", kutu * 2), ("bantlama", kutu)):
+            bridge.station_row(state, oid, istasyon).update(durum="bitti", adet=adet, basladi_at=stamp(0), bitti_at=stamp(4))
+        for i in range(1, kutu + 1):
+            data.setdefault("kutular", {})[f"{oid}-K{i:03d}"] = {
+                "order_id": oid, "durum": "teslim", "teslim_at": stamp(i), "karar": ""}
+        return None, True
+
+    manager.edit_stations(kur)
+    kayit = Kayit(lambda: manager, _Sink, lambda: at)
+    bridge.basla_kaydi(kayit, manager, "konveyor", {"request_id": f"konveyor-{oid}", "order_id": oid})
+
+
 class KutuLinkTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.manager = _manager(directory.name, qty=3)
-        self.manager.start_work_order("WO-1", operator_code="OP-1")
+        konveyoru_baslat(self.manager, "WO-1", 0)
 
     def _deliver(self, boxes: dict[str, int]) -> None:
         def set_boxes(state):
@@ -47,8 +63,8 @@ class KutuLinkTests(unittest.TestCase):
         return self.manager.read_state()["stations"]["links"]
 
     def test_fifo_links_three_boxes_and_leaves_early_and_extra_enq_alone(self) -> None:
-        self._produce(30, 0, 1)
-        self._deliver({"WO-1-K003": 10, "WO-1-K001": 8, "WO-1-K002": 9})
+        self._produce(30, 0, 1)  # konveyor baslamadan once banda giren kutu eslenmez
+        self._deliver({"WO-1-K003": 4, "WO-1-K001": 2, "WO-1-K002": 3})
         self._produce(1, 11, 4)
         before = self.manager.read_state()["itemsById"]
         self.assertEqual(self._run_turn(), (3, True))
@@ -62,11 +78,11 @@ class KutuLinkTests(unittest.TestCase):
 
     def test_same_item_id_after_restart_links_to_new_cycle(self) -> None:
         self._deliver({"WO-1-K001": 1, "WO-1-K002": 2})
-        self._produce(1, 3, 2)
+        self._produce(1, 6, 2)
         self.assertEqual(self._run_turn(), (2, True))
         old = self._links()
-        self._deliver({"WO-1-K003": 11, "WO-1-K004": 12})
-        self._produce(1, 13, 2)
+        self._deliver({"WO-1-K003": 13, "WO-1-K004": 14})
+        self._produce(1, 15, 2)
         self.assertEqual(self._run_turn(), (2, True))
         state = self.manager.read_state()
         self.assertTrue(any(key.startswith("archived:1:") for key in state["itemsById"]))
@@ -87,7 +103,7 @@ class KutuLinkTests(unittest.TestCase):
 
     def test_routes_start_and_stop_the_background_turn(self) -> None:
         self._deliver({"WO-1-K001": 1})
-        self._produce(1, 2, 1)
+        self._produce(1, 6, 1)
         sink = _Sink()
         ortam = RayOrtami(lambda: self.manager, lambda: sink, lambda: stamp(0),
                         Path(self.manager.path.parent), _kayit(self.manager, sink))

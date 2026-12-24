@@ -71,7 +71,8 @@ OLAYLAR: tuple[Olay, ...] = (
 )
 
 FORBIDDEN_IDS = {"station1", "station2"}
-IZIN_KAPANMA_NEDENLERI = ("is_emri_bitti", "vardiya_kapandi", "baglanti_koptu", "mes_yeniden_basladi")
+IZIN_KAPANMA_NEDENLERI = ("is_emri_bitti", "vardiya_kapandi", "baglanti_koptu", "mes_yeniden_basladi",
+                           "kontrol_gerekli")
 
 
 def manual_stations(stations: tuple[Station, ...] = STATIONS) -> tuple[Station, ...]:

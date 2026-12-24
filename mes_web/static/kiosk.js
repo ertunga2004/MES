@@ -1,37 +1,39 @@
+// Konveyör kiosku. Emir akışı ortak modülden gelir; bu dosya hat durumu, kutular, arıza ve vardiya sonudur.
+import {ciz, el, istasyonKiosku, oku, renkAdlari} from "/static/kiosk-ortak.js";
+
 const state = {
   moduleId: "",
   deviceId: "",
   snapshot: null,
   socket: null,
   busy: false,
-  conveyorStopPending: false,
+  conveyorPending: false,
   drafts: {
     faultReasonText: "",
-    qualityReasonByItem: {},
   },
 };
 
 const els = {
-  screenTitle: document.getElementById("screenTitle"),
   operatorSelect: document.getElementById("operatorSelect"),
   connectionState: document.getElementById("connectionState"),
   lineStateText: document.getElementById("lineStateText"),
-  conveyorStopButton: document.getElementById("conveyorStopButton"),
-  conveyorStopStatus: document.getElementById("conveyorStopStatus"),
-  deviceMetaText: document.getElementById("deviceMetaText"),
+  conveyorToggleButton: document.getElementById("conveyorToggleButton"),
+  conveyorStatus: document.getElementById("conveyorStatus"),
+  maintenanceButton: document.getElementById("maintenanceButton"),
+  queueState: document.getElementById("queueState"),
+  queueWarning: document.getElementById("queueWarning"),
+  boxCounts: document.getElementById("boxCounts"),
+  boxList: document.getElementById("boxList"),
+  lostButton: document.getElementById("lostButton"),
   metricOee: document.getElementById("metricOee"),
   metricAvailability: document.getElementById("metricAvailability"),
   metricPerformance: document.getElementById("metricPerformance"),
   metricQuality: document.getElementById("metricQuality"),
-  activeOrderTitle: document.getElementById("activeOrderTitle"),
-  activeOrderMeta: document.getElementById("activeOrderMeta"),
-  activeOrderContents: document.getElementById("activeOrderContents"),
   maintenancePanel: document.getElementById("maintenancePanel"),
   maintenanceTitle: document.getElementById("maintenanceTitle"),
   maintenanceProgress: document.getElementById("maintenanceProgress"),
   maintenanceChecklist: document.getElementById("maintenanceChecklist"),
   maintenanceNote: document.getElementById("maintenanceNote"),
-  bigActionButton: document.getElementById("bigActionButton"),
   systemStartButton: document.getElementById("systemStartButton"),
   secondaryShiftStopButton: document.getElementById("secondaryShiftStopButton"),
   faultStateText: document.getElementById("faultStateText"),
@@ -42,8 +44,6 @@ const els = {
   faultReasonButton: document.getElementById("faultReasonButton"),
   faultReasonPreview: document.getElementById("faultReasonPreview"),
   faultStartButton: document.getElementById("faultStartButton"),
-  workOrderList: document.getElementById("workOrderList"),
-  recentItemsList: document.getElementById("recentItemsList"),
 };
 
 function deviceStorageKey(suffix) {
@@ -106,28 +106,6 @@ function setFaultReasonText(value) {
   state.drafts.faultReasonText = cleanReasonText(value);
 }
 
-function qualityReasonText(item) {
-  const itemId = String((item || {}).item_id || "").trim();
-  const draft = itemId ? state.drafts.qualityReasonByItem[itemId] : "";
-  if (cleanReasonText(draft)) {
-    return cleanReasonText(draft);
-  }
-  return cleanReasonText((item || {}).override_reason_text);
-}
-
-function setQualityReasonText(itemId, value) {
-  const normalizedItemId = String(itemId || "").trim();
-  if (!normalizedItemId) {
-    return;
-  }
-  const cleaned = cleanReasonText(value);
-  if (cleaned) {
-    state.drafts.qualityReasonByItem[normalizedItemId] = cleaned;
-  } else {
-    delete state.drafts.qualityReasonByItem[normalizedItemId];
-  }
-}
-
 function promptReason(message, initialValue = "") {
   const result = window.prompt(message, initialValue);
   if (result === null) {
@@ -153,34 +131,15 @@ function shortDateTime(value) {
   });
 }
 
-function statusLabel(status) {
-  const map = {
-    active: "Aktif",
-    pending_approval: "Onay Bekliyor",
-    queued: "Sirada",
-    completed: "Tamamlandi",
-  };
-  return map[status] || safeText(status, "-");
-}
-
 function operationalLabel(status) {
   const map = {
-    idle_ready: "Vardiya hazir",
-    opening_checklist: "Acilis bakimi bekleniyor",
-    shift_active_running: "Hat calisiyor",
-    manual_fault_active: "Manuel ariza aktif",
-    closing_checklist: "Kapanis bakimi bekleniyor",
+    idle_ready: "Vardiya kapalı",
+    opening_checklist: "Açılış kontrolü bekleniyor",
+    shift_active_running: "Vardiya açık",
+    manual_fault_active: "Arıza var",
+    closing_checklist: "Vardiya sonu kontrolü bekleniyor",
   };
   return map[status] || "Veri bekleniyor";
-}
-
-function colorLabel(colorCode) {
-  const map = {
-    red: "Kirmizi",
-    blue: "Mavi",
-    yellow: "Sari",
-  };
-  return map[String(colorCode || "").trim().toLowerCase()] || "Bilinmeyen";
 }
 
 function currentActorPayload() {
@@ -231,12 +190,6 @@ async function resolveModuleId() {
 async function loadBootstrap() {
   const bootstrap = await fetchJson(`/api/modules/${state.moduleId}/kiosk/bootstrap?device_id=${encodeURIComponent(state.deviceId)}`);
   state.snapshot = bootstrap;
-  const visibleItemIds = new Set(((bootstrap.recent_items || []).map((item) => String((item || {}).item_id || "").trim())).filter(Boolean));
-  for (const itemId of Object.keys(state.drafts.qualityReasonByItem)) {
-    if (!visibleItemIds.has(itemId)) {
-      delete state.drafts.qualityReasonByItem[itemId];
-    }
-  }
   const device = bootstrap.device || {};
   if (!readStoredDeviceName()) {
     writeStoredDeviceName(device.device_name || state.deviceId);
@@ -349,12 +302,12 @@ function renderFaultOptions() {
   els.faultSelect.innerHTML = "";
   const placeholder = document.createElement("option");
   placeholder.value = "";
-  placeholder.textContent = "Sebep sec";
+  placeholder.textContent = "Sebep seç";
   els.faultSelect.appendChild(placeholder);
   for (const row of options) {
     const option = document.createElement("option");
     option.value = String(row.fault_type_code || row.fault_type_id || "");
-    option.textContent = safeText(row.fault_reason_tr || row.fault_type_code, "Ariza");
+    option.textContent = safeText(row.fault_reason_tr || row.fault_type_code, "Arıza");
     if (option.value === currentValue) {
       option.selected = true;
     }
@@ -365,72 +318,28 @@ function renderFaultOptions() {
 function renderLineStatus() {
   const snapshot = state.snapshot || {};
   const lineStatus = snapshot.line_status || {};
-  const device = snapshot.device || {};
   const header = lineStatus.header || {};
   const kpis = lineStatus.kpis || {};
-  els.screenTitle.textContent = `${safeText(device.device_name, state.deviceId)} / ${safeText((snapshot.operator || {}).operator_name, "Operator sec")}`;
   els.lineStateText.textContent = safeText(header.state_summary, operationalLabel(snapshot.operational_state));
-  els.deviceMetaText.textContent = `${operationalLabel(snapshot.operational_state)} | Istasyon ${safeText(device.bound_station_id, "-")}`;
   els.metricOee.textContent = pct(kpis.oee);
   els.metricAvailability.textContent = pct(kpis.availability);
   els.metricPerformance.textContent = pct(kpis.performance);
   els.metricQuality.textContent = pct(kpis.quality);
 }
 
-function createContentBadges(contentCounts) {
-  const wrapper = document.createDocumentFragment();
-  for (const colorCode of ["red", "blue", "yellow"]) {
-    const badge = document.createElement("div");
-    badge.className = `content-badge color-${colorCode}`;
-    badge.textContent = `${colorLabel(colorCode)} ${Number((contentCounts || {})[colorCode] || 0)}`;
-    wrapper.appendChild(badge);
-  }
-  return wrapper;
-}
-
-function renderActiveOrderContents(order) {
-  els.activeOrderContents.innerHTML = "";
-  if (!order) {
-    const empty = document.createElement("div");
-    empty.className = "muted";
-    empty.textContent = "Icerik bilgisi bekleniyor";
-    els.activeOrderContents.appendChild(empty);
-    return;
-  }
-  els.activeOrderContents.appendChild(createContentBadges(order.content_counts || {}));
-}
-
-function renderPrimaryPanel() {
+function renderControls() {
   const snapshot = state.snapshot || {};
-  const workOrders = snapshot.work_orders || {};
-  const activeOrder = workOrders.active_order || null;
-  const queue = Array.isArray(workOrders.queue) ? workOrders.queue : [];
-  const displayOrder = activeOrder || queue[0] || null;
-  const bigAction = snapshot.big_action || {};
-  const systemStart = snapshot.system_start || {};
+  const conveyor = (snapshot.line_status || {}).conveyor || {};
+  const running = snapshot.operational_state === "shift_active_running";
+  // Durum bilinmiyorsa düğme durdurmada kalır: operatör her zaman durdurabilir, başlatmak için Sistem Start vardır.
+  state.toggle = conveyor.online && conveyor.mode === "manual" ? "start" : "stop";
+  els.conveyorToggleButton.textContent = state.toggle === "start" ? "Konveyörü başlat" : "Konveyörü durdur";
+  const startAllowed = Boolean((snapshot.system_start || {}).enabled);
+  els.conveyorToggleButton.disabled = state.conveyorPending || !state.moduleId || (state.toggle === "start" && !startAllowed);
+  els.systemStartButton.disabled = state.busy || state.conveyorPending || !startAllowed;
+  els.secondaryShiftStopButton.disabled = state.busy || !running;
+
   const maintenanceSession = getActiveChecklistSession();
-
-  if (activeOrder) {
-    els.activeOrderTitle.textContent = `${safeText(activeOrder.order_id)} / ${safeText(activeOrder.stock_name, activeOrder.stock_code)}`;
-    els.activeOrderMeta.textContent = `${statusLabel(activeOrder.status)} | ${activeOrder.completed_qty || 0} / ${activeOrder.qty || 0} | Kalan ${activeOrder.remaining_qty || 0}`;
-  } else if (queue.length > 0) {
-    els.activeOrderTitle.textContent = `${safeText(queue[0].order_id)} hazir bekliyor`;
-    els.activeOrderMeta.textContent = `${safeText(queue[0].stock_name, queue[0].stock_code)} | Siradaki is emri`;
-  } else {
-    els.activeOrderTitle.textContent = "Is emri bekleniyor";
-    els.activeOrderMeta.textContent = "Ana ekran sirasi burada gorunur";
-  }
-
-  renderActiveOrderContents(displayOrder);
-  els.bigActionButton.textContent = safeText(bigAction.label, "Hazirlaniyor");
-  els.bigActionButton.disabled = state.busy || !Boolean(bigAction.enabled);
-  els.systemStartButton.textContent = safeText(systemStart.label, "Sistem Start");
-  els.systemStartButton.disabled = state.busy || !Boolean(systemStart.enabled);
-
-  const showShiftStop = snapshot.operational_state === "shift_active_running";
-  els.secondaryShiftStopButton.hidden = !showShiftStop;
-  els.secondaryShiftStopButton.disabled = state.busy || !showShiftStop;
-
   if (!maintenanceSession) {
     els.maintenancePanel.classList.add("hidden");
     els.maintenanceChecklist.innerHTML = "";
@@ -440,9 +349,10 @@ function renderPrimaryPanel() {
 
   const merged = mergedChecklist(maintenanceSession);
   const progress = checklistProgress(merged.steps);
-  els.bigActionButton.disabled = state.busy || progress.total === 0 || !progress.ready;
+  els.maintenanceButton.disabled = state.busy || progress.total === 0 || !progress.ready;
+  els.maintenanceButton.textContent = maintenanceSession.phase === "closing" ? "Kontrolleri tamamla ve vardiyayı kapat" : "Kontrolleri tamamla";
   els.maintenancePanel.classList.remove("hidden");
-  els.maintenanceTitle.textContent = maintenanceSession.phase === "closing" ? "Kapanis Bakimi" : "Acilis Bakimi";
+  els.maintenanceTitle.textContent = maintenanceSession.phase === "closing" ? "Vardiya sonu kontrolü" : "Açılış kontrolü";
   els.maintenanceProgress.textContent = `${progress.done} / ${progress.total}`;
   els.maintenanceNote.value = merged.note;
   els.maintenanceChecklist.innerHTML = "";
@@ -467,17 +377,17 @@ function renderFaultPanel() {
   const activeFault = snapshot.active_fault || null;
   const helpRequest = snapshot.help_request || null;
   if (activeFault) {
-    els.faultStateText.textContent = `${safeText(activeFault.reason, "Ariza")} / ${shortDateTime(activeFault.startedAt)}`;
+    els.faultStateText.textContent = `${safeText(activeFault.reason, "Arıza")} / ${shortDateTime(activeFault.startedAt)}`;
   } else {
-    els.faultStateText.textContent = "Aktif ariza yok";
+    els.faultStateText.textContent = "Aktif arıza yok";
   }
   if (helpRequest) {
-    els.helpStateText.textContent = `Yardim istegi ${safeText(helpRequest.status, "open")} / tekrar ${helpRequest.repeatCount || 1}`;
+    els.helpStateText.textContent = helpRequest.status === "acknowledged" ? "Teknisyen çağrıyı aldı" : `Teknisyen çağrıldı (${helpRequest.repeatCount || 1})`;
   } else {
-    els.helpStateText.textContent = "Teknisyen cagrisi yok";
+    els.helpStateText.textContent = "Teknisyen çağrısı yok";
   }
-  els.faultReasonPreview.textContent = faultReasonText() || "Harici sebep yok";
-  els.faultReasonButton.textContent = faultReasonText() ? "Sebebi Duzenle" : "Sebep Yaz";
+  els.faultReasonPreview.textContent = faultReasonText() || "Yazılı sebep yok";
+  els.faultReasonButton.textContent = faultReasonText() ? "Sebebi düzenle" : "Sebep yaz";
   const helpEnabled = ["shift_active_running", "manual_fault_active"].includes(snapshot.operational_state);
   els.helpButton.disabled = state.busy || !helpEnabled;
   els.faultReasonButton.disabled = state.busy || Boolean(activeFault);
@@ -485,156 +395,12 @@ function renderFaultPanel() {
   els.faultClearButton.disabled = state.busy || !Boolean(activeFault);
 }
 
-function createQueuedOrderButton(row) {
-  const snapshot = state.snapshot || {};
-  const hasActiveOrder = Boolean((snapshot.work_orders || {}).active_order);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `row-action-button${row.is_top_queue ? " top-queue" : ""}`;
-  button.textContent = row.is_top_queue ? "Siradakini Baslat" : "Bu Isi Baslat";
-  button.disabled = state.busy || snapshot.operational_state !== "shift_active_running" || hasActiveOrder;
-  button.addEventListener("click", () => handleQueuedWorkOrderStart(row.order_id));
-  return button;
-}
-
-function renderWorkOrders() {
-  const rows = ((state.snapshot || {}).work_orders || {}).ordered || [];
-  els.workOrderList.innerHTML = "";
-  if (rows.length === 0) {
-    els.workOrderList.innerHTML = '<div class="empty-state">Goruntulenecek is emri yok</div>';
-    return;
-  }
-  rows.forEach((row, index) => {
-    const wrapper = document.createElement("div");
-    wrapper.className = "work-order-row";
-
-    const indexBox = document.createElement("div");
-    indexBox.className = "order-index";
-    indexBox.textContent = String(index + 1);
-
-    const main = document.createElement("div");
-    main.className = "work-order-main";
-
-    const header = document.createElement("div");
-    header.className = "work-order-header";
-    const titleBlock = document.createElement("div");
-    titleBlock.innerHTML = `
-      <strong>${safeText(row.order_id)}</strong>
-      <p class="muted">${safeText(row.stock_name, row.stock_code)} | ${row.completed_qty || 0} / ${row.qty || 0}</p>
-    `;
-    const status = document.createElement("div");
-    status.className = `status-pill status-${safeText(row.status, "queued")}`;
-    status.textContent = statusLabel(row.status);
-    header.appendChild(titleBlock);
-    header.appendChild(status);
-
-    const contentRow = document.createElement("div");
-    contentRow.className = "order-content-row";
-    contentRow.appendChild(createContentBadges(row.content_counts || {}));
-
-    main.appendChild(header);
-    main.appendChild(contentRow);
-
-    const actions = document.createElement("div");
-    actions.className = "order-row-actions";
-    if (row.status === "queued") {
-      actions.appendChild(createQueuedOrderButton(row));
-    }
-
-    wrapper.appendChild(indexBox);
-    wrapper.appendChild(main);
-    wrapper.appendChild(actions);
-    els.workOrderList.appendChild(wrapper);
-  });
-}
-
-function createQualityButton(item, label, value) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = label;
-  if (String(item.classification || "").toUpperCase() === value) {
-    button.classList.add("active");
-  }
-  button.disabled = state.busy || !item.can_override;
-  button.addEventListener("click", () => handleQualityOverride(item.item_id, value));
-  return button;
-}
-
-function createColorChip(item) {
-  const chip = document.createElement("div");
-  const colorCode = String(item.display_color || "").trim().toLowerCase();
-  chip.className = `color-chip${colorCode ? ` color-${colorCode}` : ""}`;
-  chip.textContent = safeText(item.color_label || colorLabel(colorCode), "Bilinmeyen");
-  return chip;
-}
-
-function renderRecentItems() {
-  const items = (state.snapshot || {}).recent_items || [];
-  els.recentItemsList.innerHTML = "";
-  if (items.length === 0) {
-    els.recentItemsList.innerHTML = '<div class="empty-state">Kalite duzeltilecek urun yok</div>';
-    return;
-  }
-  for (const item of items) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "recent-item-row";
-
-    const top = document.createElement("div");
-    top.className = "recent-item-top";
-
-    const left = document.createElement("div");
-    left.className = "recent-item-meta";
-    left.innerHTML = `
-      <strong>#${safeText(item.item_id)}</strong>
-      <p class="muted">${shortDateTime(item.completed_at)} | ${safeText(item.classification, "-")}</p>
-    `;
-    left.appendChild(createColorChip(item));
-
-    const right = document.createElement("div");
-    right.className = `status-pill ${item.can_override ? "status-active" : "status-completed"}`;
-    right.textContent = item.can_override ? "Duzenlenebilir" : "Kilitli";
-
-    top.appendChild(left);
-    top.appendChild(right);
-
-    const actions = document.createElement("div");
-    actions.className = "quality-actions";
-    actions.appendChild(createQualityButton(item, "Saglam", "GOOD"));
-    actions.appendChild(createQualityButton(item, "Rework", "REWORK"));
-    actions.appendChild(createQualityButton(item, "Hurda", "SCRAP"));
-
-    const reasonTools = document.createElement("div");
-    reasonTools.className = "reason-tools";
-
-    const reasonButton = document.createElement("button");
-    reasonButton.type = "button";
-    reasonButton.className = "secondary-button note-button";
-    reasonButton.textContent = qualityReasonText(item) ? "Sebebi Duzenle" : "Sebep Yaz";
-    reasonButton.disabled = state.busy || !item.can_override;
-    reasonButton.addEventListener("click", () => handleQualityReasonEdit(item.item_id));
-
-    const reasonPreview = document.createElement("p");
-    reasonPreview.className = "reason-preview";
-    reasonPreview.textContent = qualityReasonText(item) || "Sebep yok";
-
-    reasonTools.appendChild(reasonButton);
-    reasonTools.appendChild(reasonPreview);
-
-    wrapper.appendChild(top);
-    wrapper.appendChild(actions);
-    wrapper.appendChild(reasonTools);
-    els.recentItemsList.appendChild(wrapper);
-  }
-}
-
 function render() {
   renderOperatorSelect();
   renderFaultOptions();
   renderLineStatus();
-  renderPrimaryPanel();
+  renderControls();
   renderFaultPanel();
-  renderWorkOrders();
-  renderRecentItems();
 }
 
 function handleChecklistChange() {
@@ -650,7 +416,7 @@ function handleChecklistChange() {
     steps,
     note: els.maintenanceNote.value || "",
   });
-  renderPrimaryPanel();
+  renderControls();
 }
 
 els.maintenanceNote.addEventListener("input", () => {
@@ -681,90 +447,53 @@ async function performAction(callback) {
   }
 }
 
-async function requestWorkOrderStart(orderId = "", transitionReason = "") {
-  try {
-    await fetchJson(`/api/modules/${state.moduleId}/kiosk/work-orders/start`, {
+async function handleMaintenanceComplete() {
+  const session = getActiveChecklistSession();
+  if (!session) return;
+  await performAction(async () => {
+    const merged = mergedChecklist(session);
+    await fetchJson(`/api/modules/${state.moduleId}/kiosk/maintenance/complete`, {
       method: "POST",
       body: JSON.stringify({
         ...currentActorPayload(),
-        ...(orderId ? { order_id: orderId } : {}),
-        ...(transitionReason ? { transition_reason: transitionReason } : {}),
+        phase: session.phase,
+        completed_steps: merged.steps.filter(step => step.completed).map(step => ({step_code: step.stepCode, completed: true})),
+        note: merged.note || "",
       }),
     });
-  } catch (error) {
-    const detail = error.detail;
-    const code = detail && typeof detail === "object" ? String(detail.code || "") : "";
-    if (code === "KIOSK_QUEUE_REASON_REQUIRED" || code === "WORK_ORDER_REASON_REQUIRED") {
-      const fallbackOrderId = orderId || String(detail.order_id || detail.requested_order_id || "");
-      const reason = window.prompt(
-        code === "KIOSK_QUEUE_REASON_REQUIRED"
-          ? `Siradaki ilk is emri ${safeText(detail.priority_order_id)} beklerken ${safeText(detail.requested_order_id || fallbackOrderId)} baslatiliyor. Sebep yazin.`
-          : `Is emri gecis sebebi zorunlu. Sebep yazin.`,
-        transitionReason || "",
-      );
-      if (!reason || !reason.trim()) {
-        return false;
-      }
-      return requestWorkOrderStart(fallbackOrderId, reason.trim());
-    }
-    throw error;
-  }
-  return true;
-}
-
-async function handleBigAction() {
-  const snapshot = state.snapshot || {};
-  const action = (snapshot.big_action || {}).action || "";
-  await performAction(async () => {
-    if (action === "shift_start") {
-      await fetchJson(`/api/modules/${state.moduleId}/kiosk/shift/start`, {
-        method: "POST",
-        body: JSON.stringify(currentActorPayload()),
-      });
-    } else if (action === "maintenance_complete") {
-      const session = getActiveChecklistSession();
-      if (!session) {
-        return;
-      }
-      const merged = mergedChecklist(session);
-      const completedSteps = merged.steps.filter((step) => step.completed).map((step) => ({ step_code: step.stepCode, completed: true }));
-      await fetchJson(`/api/modules/${state.moduleId}/kiosk/maintenance/complete`, {
-        method: "POST",
-        body: JSON.stringify({
-          ...currentActorPayload(),
-          phase: session.phase,
-          completed_steps: completedSteps,
-          note: merged.note || "",
-        }),
-      });
-      clearChecklistLocalState(session.sessionId);
-    } else if (action === "work_order_start_next") {
-      await requestWorkOrderStart("");
-    } else if (action === "work_order_accept") {
-      await fetchJson(`/api/modules/${state.moduleId}/kiosk/work-orders/accept-active`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-    }
+    clearChecklistLocalState(session.sessionId);
     await loadBootstrap();
   });
 }
 
+const komutHatalari = {
+  409: "Bu kipte komut yayını kapalı.",
+  503: "MQTT bağlantısı komutu iletemedi.",
+};
+
 async function handleSystemStart() {
-  await performAction(async () => {
+  if (state.conveyorPending) return;
+  state.conveyorPending = true;
+  renderControls();
+  try {
     await fetchJson(`/api/modules/${state.moduleId}/kiosk/system/start`, {
       method: "POST",
       body: JSON.stringify(currentActorPayload()),
     });
-    await loadBootstrap();
-  });
+    els.conveyorStatus.textContent = "Başlatma komutu gönderildi.";
+  } catch (error) {
+    els.conveyorStatus.textContent = komutHatalari[error.status] || "Başlatma komutunun sonucu alınamadı.";
+  } finally {
+    state.conveyorPending = false;
+    renderControls();
+  }
 }
 
 async function handleConveyorStop() {
-  if (state.conveyorStopPending || !state.moduleId) return;
-  state.conveyorStopPending = true;
-  els.conveyorStopButton.disabled = true;
-  const status = els.conveyorStopStatus;
+  if (state.conveyorPending || !state.moduleId) return;
+  state.conveyorPending = true;
+  renderControls();
+  const status = els.conveyorStatus;
   const base = `/api/modules/${encodeURIComponent(state.moduleId)}`;
   const readDashboard = () => fetchJson(`${base}/dashboard`, {
     cache: "no-store",
@@ -804,19 +533,17 @@ async function handleConveyorStop() {
     }
     status.textContent = "Duruş cihazdan teyit edilemedi.";
   } catch (error) {
-    const messages = {
-      409: "409 · Bu kipte komut yayını kapalı.",
-      503: "503 · MQTT bağlantısı komutu iletemedi.",
-    };
-    status.textContent = messages[error.status] ||
+    status.textContent = komutHatalari[error.status] ||
       "Durdurma isteğinin sonucu alınamadı. Cihaz duruşu teyit edilmedi.";
   } finally {
-    state.conveyorStopPending = false;
-    els.conveyorStopButton.disabled = false;
+    state.conveyorPending = false;
+    renderControls();
   }
 }
 
 async function handleShiftStop() {
+  if (els.boxList.querySelector('[data-karar="true"]') &&
+      !window.confirm("Karar bekleyen kutu var. Vardiya şimdi biterse bu kutular OEE’ye yazılmaz. Devam edilsin mi?")) return;
   await performAction(async () => {
     await fetchJson(`/api/modules/${state.moduleId}/kiosk/shift/stop`, {
       method: "POST",
@@ -837,7 +564,7 @@ async function handleHelpRequest() {
 }
 
 function handleFaultReasonEdit() {
-  const reason = promptReason("Harici ariza sebebini yazin.", faultReasonText());
+  const reason = promptReason("Arıza sebebini yazın.", faultReasonText());
   if (reason === null) {
     return;
   }
@@ -849,7 +576,7 @@ async function handleFaultStart() {
   await performAction(async () => {
     let reasonText = faultReasonText();
     if (!els.faultSelect.value && !reasonText) {
-      const prompted = promptReason("Hazir sebep secmediyseniz ariza sebebini yazin.", "");
+      const prompted = promptReason("Hazır sebep seçilmedi. Arıza sebebini yazın.", "");
       if (prompted === null || !prompted) {
         return;
       }
@@ -879,44 +606,6 @@ async function handleFaultClear() {
   });
 }
 
-async function handleQueuedWorkOrderStart(orderId) {
-  await performAction(async () => {
-    await requestWorkOrderStart(orderId);
-    await loadBootstrap();
-  });
-}
-
-function handleQualityReasonEdit(itemId) {
-  const normalizedItemId = String(itemId || "").trim();
-  if (!normalizedItemId) {
-    return;
-  }
-  const currentItem = ((state.snapshot || {}).recent_items || []).find((item) => String((item || {}).item_id || "").trim() === normalizedItemId) || {};
-  const reason = promptReason(`Urun #${normalizedItemId} icin opsiyonel sebep girin.`, qualityReasonText(currentItem));
-  if (reason === null) {
-    return;
-  }
-  setQualityReasonText(normalizedItemId, reason);
-  renderRecentItems();
-}
-
-async function handleQualityOverride(itemId, classification) {
-  await performAction(async () => {
-    const normalizedItemId = String(itemId || "").trim();
-    const reasonText = cleanReasonText(state.drafts.qualityReasonByItem[normalizedItemId] || "");
-    await fetchJson(`/api/modules/${state.moduleId}/kiosk/quality/override`, {
-      method: "POST",
-      body: JSON.stringify({
-        item_id: itemId,
-        classification,
-        reason_text: reasonText,
-      }),
-    });
-    delete state.drafts.qualityReasonByItem[normalizedItemId];
-    await loadBootstrap();
-  });
-}
-
 async function handleOperatorChange() {
   writeStoredOperatorId(els.operatorSelect.value || "");
   await performAction(async () => {
@@ -932,10 +621,10 @@ function connectSocket() {
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   state.socket = new WebSocket(`${protocol}://${window.location.host}/ws/modules/${encodeURIComponent(state.moduleId)}/kiosk/${encodeURIComponent(state.deviceId)}`);
   state.socket.addEventListener("open", () => {
-    setConnectionState("Canli");
+    setConnectionState("Canlı");
   });
   state.socket.addEventListener("close", () => {
-    setConnectionState("Baglanti koptu");
+    setConnectionState("Bağlantı koptu");
     window.setTimeout(connectSocket, 2000);
   });
   state.socket.addEventListener("message", (event) => {
@@ -956,22 +645,22 @@ async function init() {
     return;
   }
   try {
-    setConnectionState("Hazirlaniyor");
+    setConnectionState("Hazırlanıyor");
     state.moduleId = await resolveModuleId();
     await loadBootstrap();
     await registerDevice();
     await loadBootstrap();
     connectSocket();
-    els.conveyorStopButton.disabled = false;
+    renderControls();
   } catch (error) {
     setConnectionState("Hata");
     window.alert(String(error.message || error));
   }
 }
 
-els.bigActionButton.addEventListener("click", handleBigAction);
+els.maintenanceButton.addEventListener("click", handleMaintenanceComplete);
 els.systemStartButton.addEventListener("click", handleSystemStart);
-els.conveyorStopButton.addEventListener("click", handleConveyorStop);
+els.conveyorToggleButton.addEventListener("click", () => state.toggle === "start" ? handleSystemStart() : handleConveyorStop());
 els.secondaryShiftStopButton.addEventListener("click", handleShiftStop);
 els.helpButton.addEventListener("click", handleHelpRequest);
 els.faultReasonButton.addEventListener("click", handleFaultReasonEdit);
@@ -980,3 +669,79 @@ els.faultStartButton.addEventListener("click", handleFaultStart);
 els.operatorSelect.addEventListener("change", handleOperatorChange);
 
 window.addEventListener("load", init);
+
+// --- İş emri ve kutular ---------------------------------------------------------------------
+
+const kutuDurumlari = {
+  bekliyor: "Banda konmadı", bantta: "Bantta", saglam: "Sağlam", rework: "Rework", hurda: "Hurda",
+  belirsiz: "Belirsiz", rework_bekleniyor: "Yeniden banda konacak", uyusmazlik: "Renk uyuşmuyor", bag_koptu: "Eşleşme koptu",
+};
+const kararlar = {saglam: "Sağlam", rework: "Rework", hurda: "Hurda"};
+
+function kararAcik(kutu, karar) {
+  if (kutu.durum === "bantta" || kutu.durum === "bekliyor") return karar === "hurda" && kutu.durum === "bantta";
+  if (["belirsiz", "rework_bekleniyor"].includes(kutu.durum) && karar === "saglam") return false;
+  return !(kutu.durum === "rework_bekleniyor" && karar === "rework");
+}
+
+function kutulariCiz(kalite) {
+  els.queueState.textContent = `Kuyruk ${kalite.kuyruk} / ${kalite.kuyruk_siniri}`;
+  const uyari = kalite.kuyruk_dolu ? "Kuyruk dolu. Kol bir kutu alana kadar banda yeni kutu koymayın."
+    : kalite.fazla ? `${kalite.fazla} fazla kutu geçti. Bu kutular emre yazılmadı.` : "";
+  els.queueWarning.textContent = uyari;
+  els.queueWarning.hidden = !uyari;
+
+  const belirsiz = kalite.kutular.filter(k => k.durum === "belirsiz" || k.durum === "rework_bekleniyor").length;
+  ciz(els.boxCounts, [kalite.order_id, kalite.saglam, kalite.rework, kalite.hurda, belirsiz, kalite.renk], () =>
+    [[renkAdlari[kalite.renk] || "Sağlam", kalite.saglam, kalite.renk], ["Belirsiz", belirsiz, "belirsiz"],
+      ["Rework", kalite.rework, "rework"], ["Hurda", kalite.hurda, "hurda"]].map(([ad, adet, renk]) => {
+      const kutu = el("div", {}, el("strong", {metin: adet}), el("span", {metin: ad}));
+      kutu.dataset.renk = renk;
+      return kutu;
+    }));
+
+  ciz(els.boxList, kalite.order_id ? kalite.kutular : null, () => kalite.kutular.length
+    ? kalite.kutular.map(kutu => {
+      const dugmeler = Object.entries(kararlar).map(([karar, ad]) => {
+        const dugme = el("button", {type: "button", metin: ad, disabled: !kararAcik(kutu, karar)});
+        dugme.setAttribute("aria-pressed", String(kutu.durum === karar));
+        dugme.addEventListener("click", () => {
+          if (kutu.durum !== karar) kiosk.gonder("/api/v2/kalite/karar", {order_id: kalite.order_id, box_id: kutu.box_id, karar});
+        });
+        return dugme;
+      });
+      const satir = el("li", {},
+        el("div", {}, el("strong", {metin: kutu.box_id.split("-").pop()}),
+          el("span", {metin: kutuDurumlari[kutu.durum] || kutu.durum}),
+          kutu.okunan ? el("span", {sinif: "istasyon-ikincil", metin: "Okunan: " + (renkAdlari[kutu.okunan] || kutu.okunan)}) : ""),
+        el("div", {sinif: "kutu-kararlari"}, ...dugmeler));
+      satir.dataset.durum = kutu.durum;
+      satir.dataset.karar = String(kutu.karar_gerekli);
+      return satir;
+    })
+    : el("li", {sinif: "istasyon-ikincil", metin: "İş emri başlayınca kutular burada görünür."}));
+  els.lostButton.hidden = !kalite.kutular.some(k => k.durum === "bekliyor" || k.durum === "bantta");
+  els.lostButton.dataset.emir = kalite.order_id;
+}
+
+const kiosk = istasyonKiosku({
+  istasyon: "konveyor",
+  kap: document.getElementById("ortak"),
+  operator: () => els.operatorSelect.value,
+  async yukle() {
+    const kalite = await oku("/api/v2/kalite");
+    kutulariCiz(kalite);
+    return kalite;
+  },
+  ana({ozel}) {
+    if (ozel.bitir_acik) return {bitir: true, onay: ozel.hurda ? `${ozel.hurda} kutu hurda sayılacak. İş bitirilsin mi?` : ""};
+    if (ozel.kutular.some(k => k.karar_gerekli)) return {etiket: "Karar bekleyen kutu var"};
+    return {etiket: "Kutular bekleniyor: " + (ozel.hedef - ozel.bekleyen) + " / " + ozel.hedef};
+  },
+});
+
+els.lostButton.addEventListener("click", () => {
+  if (window.confirm("Bant boş mu? Gelmeyen kutular hurda sayılacak.")) {
+    kiosk.gonder("/api/v2/kalite/kayip", {order_id: els.lostButton.dataset.emir});
+  }
+});

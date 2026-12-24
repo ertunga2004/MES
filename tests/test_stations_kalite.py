@@ -84,6 +84,7 @@ class KaliteTests(unittest.TestCase):
         self.assertEqual(self._durumlar(), ["saglam", "uyusmazlik", "saglam"])
         with self.assertRaisesRegex(ValueError, "KARAR_BEKLEYEN_KUTU"):
             self._bitir()
+        self.assertEqual(self._sayac(), (2, 0, 0))  # kararsiz kutu OEE'de saglam gorunmez
         self.assertEqual(self._karar("WO-1-K002", "hurda")["event"]["event_type_id"], 49)
         self.assertEqual(self._sayac(), (2, 0, 1))
         self.assertEqual(self._bitir()["adet"], 2)
@@ -143,6 +144,7 @@ class KaliteTests(unittest.TestCase):
         self._durumlar()
         ozet = kalite_ozeti(self.manager.read_state())
         self.assertEqual((ozet["fazla"], ozet["saglam"], ozet["bitir_acik"]), (1, 3, True))
+        self.assertEqual(self._sayac(), (3, 0, 0))
         self.assertEqual(self._bitir()["adet"], 3)
 
     def test_queue_size_and_limit_are_reported(self) -> None:
@@ -192,6 +194,16 @@ class KaliteTests(unittest.TestCase):
         self._durumlar()
         self.manager.accept_active_work_order()  # cekirdek kapandi, istasyon satiri yazilmadan kesildi
         self.assertEqual(self._bitir()["adet"], 3)
+
+    def test_interrupted_start_can_be_repeated(self) -> None:
+        def istasyon_satiri_kayip(state):
+            state["stations"]["aktif"].pop("konveyor")
+            state["stations"]["orders"]["WO-1"].pop("konveyor")
+            return None, True
+
+        self.manager.edit_stations(istasyon_satiri_kayip)
+        bridge.basla_kaydi(self.kayit, self.manager, "konveyor", {"request_id": "tekrar", "order_id": "WO-1"})
+        self.assertEqual(bridge.aktif(self.manager.read_state(), "konveyor"), "WO-1")
 
     def test_endpoints_validate_request_fields(self) -> None:
         for path in ("/api/v2/kalite/kayip", "/api/v2/kalite/karar"):

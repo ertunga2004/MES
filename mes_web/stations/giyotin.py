@@ -14,6 +14,7 @@ from uuid import uuid4
 from ..config import AppConfig
 from . import bridge
 from .ortam import RayOrtami
+from .table import station_by_id
 
 _LOG = logging.getLogger(__name__)
 _KANALLAR = ("status", "evt", "heartbeat", "log")
@@ -44,6 +45,9 @@ def _cihaz_guncel(online: bool, son_durum_zamani: float | None, simdi: float) ->
     return online and son_durum_zamani is not None and 0 <= simdi - son_durum_zamani <= _DURUM_GECERLILIK_SANIYE
 
 
+_KESIM = station_by_id("kesim")
+
+
 def izin_hesapla(state: dict | None, cihaz: dict, simdi: float) -> tuple[bool, str]:
     """MES ve cihaz durumunun anlık görüntüsünden izin kuralını hesaplar."""
     if not isinstance(state, dict) or not isinstance(vardiya := state.get("shift"), dict):
@@ -63,6 +67,8 @@ def izin_hesapla(state: dict | None, cihaz: dict, simdi: float) -> tuple[bool, s
         return False, "erp_iptal"
     if not oid or kesim.get("durum") != bridge.BASLADI:
         return False, "is_emri_bitti"
+    if not bridge.oturum(state, _KESIM)["tamam"]:  # vardiyayi baska istasyon acmis olabilir
+        return False, "kontrol_gerekli"
     if not _cihaz_guncel(cihaz.get("online", False), cihaz.get("son_durum_zamani"), simdi):
         return False, "baglanti_koptu"
     return True, ""

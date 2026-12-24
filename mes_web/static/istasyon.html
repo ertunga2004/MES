@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>İstasyon tableti · MES</title>
+  <title>İstasyon kiosku · MES</title>
   <link rel="stylesheet" href="/static/kiosk.css">
   <link rel="stylesheet" href="/static/istasyon.css">
 </head>
@@ -11,54 +11,11 @@
   <main class="istasyon">
     <header class="istasyon-baslik">
       <h1 id="baslik">İstasyon</h1>
-      <span class="istasyon-kip">GERÇEK</span>
+      <strong id="izin" class="istasyon-izin" data-durum="bagli-degil" aria-live="polite" hidden>GİYOTİN BAĞLI DEĞİL</strong>
     </header>
-    <p id="uyari" class="istasyon-uyari" role="alert" hidden></p>
-
-    <section class="istasyon-panel" aria-label="İş emri ve istasyon durumu">
-      <div id="giyotin" aria-live="polite" hidden>
-        <strong id="izin" class="istasyon-izin" data-durum="bagli-degil">GİYOTİN BAĞLI DEĞİL</strong>
-        <p id="izin-neden" class="istasyon-ikincil" hidden></p>
-      </div>
-      <p>Vardiya <strong id="vardiya">—</strong> · Durum <strong id="durum">—</strong></p>
-      <p>İş emri <strong id="emir">—</strong> <span id="renk" class="istasyon-renk" hidden></span></p>
-      <label id="emir-alani" class="istasyon-secim" hidden>
-        Sıradaki iş emirleri
-        <select id="emir-sec"></select>
-      </label>
-      <div class="istasyon-sayac">
-        <p>Yapılan / gereken <strong><span id="adet">0</span> / <span id="minimum">0</span></strong> <span id="birim"></span></p>
-        <p>Fazla <strong id="fazla">0</strong></p>
-      </div>
-      <div class="istasyon-eylemler">
-        <button id="basla" type="button" disabled>Başla</button>
-        <button id="bitir" type="button" disabled>İşi bitir</button>
-      </div>
-      <p id="hata" class="istasyon-uyari" role="alert" hidden></p>
-    </section>
-
-    <section id="bantlama-panel" class="istasyon-panel bantlama-panel" aria-label="Bantlama" hidden>
-      <div class="bantlama-ozet">
-        <p>Kalan bant <strong id="bantlama-kalan">—</strong></p>
-        <p>Etkin kutu <strong id="bantlama-kutu" aria-live="polite">—</strong></p>
-      </div>
-      <p>Ara stok <span id="bantlama-stok">—</span></p>
-      <ol id="bantlama-adimlar" class="bantlama-adimlar"></ol>
-      <p id="bantlama-stok-notu" class="bantlama-stok-notu" hidden></p>
-      <div class="istasyon-eylemler">
-        <button id="bantlama-basla" type="button" disabled>Başla</button>
-        <button id="bantlama-bitir" type="button" disabled>İşi bitir</button>
-      </div>
-      <p id="bantlama-hata" class="istasyon-uyari" role="alert" hidden></p>
-    </section>
-
-    <section class="istasyon-panel">
-      <h2 id="olay-baslik">Son olaylar</h2>
-      <p id="olay-bos" class="istasyon-ikincil">Henüz olay yok.</p>
-      <ul id="son" class="istasyon-olaylar" hidden></ul>
-    </section>
+    <section id="ortak" class="istasyon-panel" aria-label="İş akışı"></section>
+    <section id="icerik" class="istasyon-icerik" aria-label="İstasyon işi" hidden></section>
   </main>
-  <script src="/static/istasyon.js"></script>
-  <script type="module" src="/static/istasyon.bantlama.js"></script>
+  <script type="module" src="/static/istasyon.js"></script>
 </body>
 </html>

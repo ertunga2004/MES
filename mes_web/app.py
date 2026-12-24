@@ -452,6 +452,10 @@ def _build_kiosk_snapshot(module_id: str, device_id: str) -> dict[str, Any]:
             "header": copy.deepcopy(((dashboard.get("oee") or {}) if isinstance(dashboard.get("oee"), dict) else {}).get("header") or {}),
             "kpis": copy.deepcopy(((dashboard.get("oee") or {}) if isinstance(dashboard.get("oee"), dict) else {}).get("kpis") or {}),
             "production": copy.deepcopy(((dashboard.get("oee") or {}) if isinstance(dashboard.get("oee"), dict) else {}).get("production") or {}),
+            "conveyor": {
+                "mode": str((dashboard.get("system_status") or {}).get("mode") or "unknown"),
+                "online": ((dashboard.get("connection") or {}).get("mega_heartbeat") or {}).get("state") == "online",
+            },
         },
         "work_orders": {
             "active_order": copy.deepcopy(active_order),

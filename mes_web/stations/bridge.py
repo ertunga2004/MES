@@ -408,6 +408,9 @@ def kontrol_kaydi(kayit: Kayit, station_id: str, istek: dict[str, Any],
 def basla_kaydi(kayit: Kayit, manager: Any, station_id: str, istek: dict[str, Any],
                 stations: tuple[Station, ...] = STATIONS) -> dict[str, Any]:
     def start_order(oid: str) -> dict[str, Any]:
+        state = manager.read_state()
+        if _work_orders(state).get("activeOrderId") == oid and (order_by_id(state, oid) or {}).get("status") == "active":
+            return state  # onceki deneme cekirdegi baslatip istasyon satirini yazamadan kesilmis
         return manager.start_work_order(oid, operator_code=str(istek.get("operator_id") or ""),
                                         transition_reason=str(istek.get("transition_reason") or ""),
                                         use_inventory=False)["state"]  # her emrin kutusu kendi istasyonlarindan gelir

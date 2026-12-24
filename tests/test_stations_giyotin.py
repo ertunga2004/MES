@@ -28,9 +28,10 @@ ZAMAN = "2026-12-15T10:00:00.000+03:00"
 class GiyotinIzinHesabiTests(unittest.TestCase):
     def setUp(self):
         self.state = {
-            "shift": {"active": True},
+            "shift": {"active": True, "startedAt": "V1"},
             "workOrders": {"activeOrderId": "BASKA"},  # konveyorun emri giyotin iznini etkilemez
-            "stations": {"aktif": {"kesim": "WO-1"}, "orders": {"WO-1": {"kesim": {"durum": "basladi"}}}},
+            "stations": {"oturum": {"kesim": {"vardiya": "V1", "tamam_at": ZAMAN}},
+                         "aktif": {"kesim": "WO-1"}, "orders": {"WO-1": {"kesim": {"durum": "basladi"}}}},
         }
         self.emir = self.state["stations"]["orders"]["WO-1"]
         self.cihaz = {"online": True, "son_durum_zamani": 100.0}
@@ -45,6 +46,12 @@ class GiyotinIzinHesabiTests(unittest.TestCase):
     def test_vardiya_kapaninca_izin_kapali(self):
         self.state["shift"]["active"] = False
         self.assertEqual(self.hesapla(), (False, "vardiya_kapandi"))
+
+    def test_yeni_vardiyada_kontrol_listesi_tamamlanmadan_izin_acilmaz(self):
+        self.state["shift"]["startedAt"] = "V2"  # vardiyayi baska istasyon acti
+        self.assertEqual(self.hesapla(), (False, "kontrol_gerekli"))
+        self.state["stations"]["oturum"]["kesim"] = {"vardiya": "V2", "tamam_at": ""}
+        self.assertEqual(self.hesapla(), (False, "kontrol_gerekli"))
 
     def test_kesim_baslamamissa_veya_bitmisse_izin_kapali(self):
         for durum in ("bekliyor", "bitti"):

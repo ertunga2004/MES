@@ -6,6 +6,7 @@
 - BELIRSIZ olcum siradaki kutunun yerini tutar. Operator rework der, kutu banda yeniden konur ve
   sonra gelen ilk uygun oge o yere gecer. Emirde bos kutu kalmadiysa rework kendiliginden sayilir.
 - Kutulardan fazla gelen ogeler `fazla` gorunur, emre yazilmaz.
+- Kararsiz ve fazla ogeler OEE'ye sayilmaz; karar verilince sayilir.
 - Rework saglam sayilir (pakete girer), OEE'de REWORK olarak gorunur.
 """
 
@@ -133,11 +134,30 @@ def _oee_yaz(state: dict, bid: str, box: dict, beklenen: str, at: str) -> bool:
             "item_id": bid, "final_color": beklenen, "color": beklenen, "completed_at": at, "count_in_oee": True,
             "queue_status": "completed", "decision_source": "OPERATOR",
         })
-    if not item.get("completed_at") or item.get("classification") == sinif:
+    if not item.get("completed_at"):
         return False
+    bekliyordu = item.pop("oee_karar_bekliyor", False)
+    if item.get("classification") == sinif and not bekliyordu:
+        return False
+    if bekliyordu:
+        item["count_in_oee"] = True
     item.update(classification=sinif, updated_at=at)
     _recompute_item_counts(state)
     return True
+
+
+def _oee_beklet(state: dict, oid: str) -> bool:
+    """Cekirdek tamamlanan her ogeyi saglam sayar; karari olmayan ve fazla ogeleri sayimdan cikar."""
+    ogeler = [item for _at, _kimlik, item in _bagsiz_ogeler(state, oid)]
+    ogeler += [_kutu_ogesi(state, bid) for bid, box in bridge.emrin_kutulari(state, oid).items() if not box.get("karar")]
+    degisti = False
+    for item in ogeler:
+        if item and item.get("completed_at") and item.get("count_in_oee"):
+            item.update(count_in_oee=False, oee_karar_bekliyor=True)
+            degisti = True
+    if degisti:
+        _recompute_item_counts(state)
+    return degisti
 
 
 def kalite_ozeti(state: dict) -> dict:
@@ -216,12 +236,13 @@ class Kalite:
         for bid, box in (bridge.emrin_kutulari(state, oid) if order else {}).items():
             if box.get("karar"):  # karar banttan once verildiyse oge tamamlaninca OEE'ye yansir
                 degisti |= _oee_yaz(state, bid, box, bridge.renk(order), self._ortam.now_text())
+        if order:
+            degisti |= _oee_beklet(state, oid)
         return sayi, degisti
 
     def karar_ver(self, oid: str, bid: str, karar: str, request_id: str) -> dict[str, Any]:
         if karar not in KARARLAR:
             raise ValueError("KARAR_GECERSIZ")
-        self._ortam.get_manager().edit_stations(kutulari_bagla)
         return self._yaz(oid, bid, karar, request_id)
 
     def _yaz(self, oid: str, bid: str, karar: str, request_id: str, *, otomatik: bool = False,
@@ -229,6 +250,7 @@ class Kalite:
         def uygula(state: dict, olay: dict) -> None:
             if bridge.aktif(state, "konveyor") != oid:
                 raise ValueError("ACTIVE_ORDER_MISMATCH")
+            kutulari_bagla(state)  # karar ile eslesme ayni yazimda: araya giren olay kutuyu iki kez saydirmaz
             order = bridge.order_by_id(state, oid) or {}
             box = bridge.emrin_kutulari(state, oid).get(bid)
             if box is None or box.get("durum") != "teslim":

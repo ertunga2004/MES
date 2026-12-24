@@ -16,9 +16,17 @@ from mes_web.oee_state import OeeRuntimeStateManager, default_runtime_state
 from test_fake_cihazlar import fake_mega
 
 
+ROTA = ("Kesim", "Bantlama", "Renk Ayirma", "Paketleme")
+
+
+def operasyonlar(aciklama="Paketi getir\nKutuyu koy\n", rota=ROTA):
+    return [{"operation": ad, "description": aciklama if ad == "Paketleme" else ad} for ad in rota]
+
+
 def erp_order(name="MFG-WO-1", color="red", qty=3.0):
     return {"name": name, "production_item": f"ATL-KUTU-{color.upper()}", "item_name": "Atölye kutusu",
-            "mes_color": color, "qty": qty, "bom_no": f"BOM-{name}", "creation": "2026-12-14 14:10:00.000000"}
+            "mes_color": color, "qty": qty, "bom_no": f"BOM-{name}", "creation": "2026-12-14 14:10:00.000000",
+            "planned_start_date": "2026-12-15 08:00:00", "operations": operasyonlar()}
 
 
 def bom(color="red"):
@@ -50,8 +58,27 @@ class ErpNextMapperTests(unittest.TestCase):
         self.assertEqual(list(orders), ["MFG-WO-1"])
         imported = orders["MFG-WO-1"]
         self.assertEqual((imported["productColor"], imported["quantity"], imported["materials"]), ("red", 3, []))
-        self.assertEqual(imported["erpnext"], {k: source[k] for k in ("name", "creation", "bom_no")})
+        self.assertEqual(imported["erpnext"], {
+            **{k: source[k] for k in ("name", "creation", "bom_no")},
+            "planlanan_baslangic": "2026-12-15 08:00:00", "paketleme_adimlari": ["Paketi getir", "Kutuyu koy"]})
         self.assertEqual((imported["requirements"][0]["color"], imported["requirements"][0]["quantity"]), ("red", 3))
+
+    def test_packing_steps_accept_html_and_empty_description(self) -> None:
+        for aciklama, adimlar in (
+            ("<div><p>Paketi getir</p><p>K\u0131lavuz &amp; kart<br>Bantla</p></div>", ["Paketi getir", "Kılavuz & kart", "Bantla"]),
+            ("", []), (None, []),
+        ):
+            with self.subTest(aciklama=aciklama):
+                mapped = map_work_order({**erp_order(), "operations": operasyonlar(aciklama)}, bom())
+                self.assertEqual(mapped["erpnext"]["paketleme_adimlari"], adimlar)
+
+    def test_order_without_the_four_operations_in_order_is_skipped_with_a_warning(self) -> None:
+        for rota in ((), ROTA[:3], (ROTA[1], ROTA[0], *ROTA[2:]), (*ROTA, "Kesim")):
+            with self.subTest(rota=rota), self.assertLogs("mes_web.erpnext.mapper", level="WARNING") as logs:
+                self.assertEqual(map_work_orders(
+                    [{"name": "WO"}], get_work_order=lambda name: {**erp_order(name), "operations": operasyonlar(rota=rota)},
+                    get_bom_items=lambda name: bom()), [])
+                self.assertIn("Operasyonlar sırasıyla Kesim, Bantlama, Renk Ayirma, Paketleme olmalı", logs.output[0])
 
     def test_bad_bom_and_incomplete_order_do_not_block_valid_orders(self) -> None:
         source = [erp_order("NO-BOM"), erp_order("WRONG-BOM"), erp_order("VALID", "blue")]

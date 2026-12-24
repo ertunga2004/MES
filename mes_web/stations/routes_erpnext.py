@@ -1,6 +1,7 @@
-"""Zeynep'in ray yonlendiricisi (B3.5). Iskelet: Atolye; icini Zeynep doldurur.
+"""ERPNext ray yonlendiricisi.
 
-Beklenen uclar: GET /api/v2/erpnext.
+Uclar: GET /api/v2/erpnext (baglanti ve bildirim durumu), POST /api/v2/erpnext/yeniden-dene
+(reddedilen isleri siraya alir; gonderimi sonraki yoklama yapar).
 Sozlesme (`routes.py` bunu cagirir, adlari ve imzalari degistirme):
 - `build_router(ortam)`: uclari ekleyip yonlendiriciyi dondurur.
 - `baslat(ortam)`: sunucu acilisinda BIR KEZ cagrilir; arka plan isi (MQTT dinleyici vb.) burada baslar.
@@ -26,6 +27,10 @@ def build_router(ortam: RayOrtami) -> APIRouter:
     @router.get("/api/v2/erpnext")
     def erpnext_status() -> dict:
         return source.for_manager(ortam.get_manager()).status()
+
+    @router.post("/api/v2/erpnext/yeniden-dene")
+    def erpnext_yeniden_dene() -> dict:
+        return {"siraya_alinan": source.for_manager(ortam.get_manager()).yeniden_dene()}
 
     return router
 

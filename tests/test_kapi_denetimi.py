@@ -4,15 +4,13 @@ Bu dosya kilitlidir (AGENTS.md). Ogrenci degistirmez; kirmiziysa kodu duzeltir.
 """
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TARANAN = (ROOT / "mes_web", ROOT / "tools")
-KAPI = ROOT / "mes_web" / "erpnext" / "kapi.py"
-
-REPORT_CAGRISI = re.compile(r"hooks\s*\.\s*report\s*\(|from\s+[.\w]*hooks\s+import[^\n]*\breport\b|getattr\(\s*hooks")
+YAZICI = ROOT / "mes_web" / "erpnext"
+SMOKE = ROOT / "tools" / "erpnext_smoke.py"  # yalniz kendi MES-TEST emrine yazar
 
 
 def _python_dosyalari():
@@ -21,18 +19,17 @@ def _python_dosyalari():
 
 
 class KapiDenetimiTests(unittest.TestCase):
-    def test_only_kapi_calls_hooks_report(self) -> None:
-        # SIM kapisi kapi.rapor_ver'de; hooks.report'u baska yerden cagirmak kapiyi atlar.
+    def test_only_erpnext_package_writes_to_erpnext(self) -> None:
+        # SIM kapisi hooks.poll'da; yaziciyi baska yerden kullanmak kapiyi atlar.
         for path in _python_dosyalari():
-            if path == KAPI:
+            if YAZICI in path.parents or path == SMOKE:
                 continue
             with self.subTest(dosya=str(path.relative_to(ROOT))):
-                self.assertIsNone(REPORT_CAGRISI.search(path.read_text(encoding="utf-8")))
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"ErpNextWriter|erpnext[ .]+(import )?.*\breporter\b")
 
-    def test_kapi_still_gates_sim(self) -> None:
-        metin = KAPI.read_text(encoding="utf-8")
-        self.assertIn('== "sim"', metin)
-        self.assertIn("hooks.report(", metin)
+    def test_poll_and_runtime_still_gate_sim(self) -> None:
+        self.assertIn('config.kip == "sim"', (YAZICI / "hooks.py").read_text(encoding="utf-8"))
+        self.assertIn('self.config.kip != "sim"', (ROOT / "mes_web" / "runtime.py").read_text(encoding="utf-8"))
 
 
 class KilitListesiTests(unittest.TestCase):

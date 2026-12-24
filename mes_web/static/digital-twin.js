@@ -34,6 +34,7 @@ let dashboard, live, model;
 let previousSource = "demo";
 let anyLogicPacket;
 let giyotinState = "unknown";
+let stationView = null;
 const sampleStride = 2000;
 const MAX_LIVE_RELEASE_IDS = 512;
 
@@ -122,6 +123,11 @@ function setGiyotinStatus(active, waiting = source.value === "anylogic" ? "Kesim
 }
 
 export function acceptGiyotinCycle(active) { if (source.value === "live") setGiyotinStatus(active); }
+
+export function acceptStationView(view) {
+  stationView = view;
+  if (source.value === "live") model?.applyStationView(view);
+}
 
 function keepRecentReleasedIds(released) {
   if (released.size > MAX_LIVE_RELEASE_IDS) released.delete(released.values().next().value);
@@ -379,16 +385,24 @@ async function mountModel() {
   const tape = factory.scene.getMeshByName("Sarı bant şeridi");
   const originalTapeMaterial = tape?.material;
   const liveTapeMaterial = originalTapeMaterial?.clone("İş emri bant rengi");
+  const stationBox = factory.scene.getMeshByName("Bantlanacak kutu");
+  const stationTape = factory.scene.getMeshByName("Mavi paketleme bandı");
+  const originalBoxMaterial = stationBox?.material;
+  const originalStationTapeMaterial = stationTape?.material;
+  const coloredBoxMaterial = originalBoxMaterial?.clone("Bantlama kutusunun emir rengi");
+  const coloredStationTapeMaterial = originalStationTapeMaterial?.clone("Bantlama bandının emir rengi");
 
   model = {
     demo() {
       if (tape) tape.material = originalTapeMaterial;
+      this.resetStationView();
       factory.setGiyotinLights("idle");
       selectScenario(selected());
       sceneStatus.textContent = cameraHint;
     },
     live() {
       this.setCuttingTapeColor(dashboard?.cuttingTapeColor);
+      this.applyStationView(stationView);
       setPlayback(false, "Hazır");
       controller.reset();
       controller.pauses = [];
@@ -405,6 +419,24 @@ async function mountModel() {
       liveTapeMaterial.albedoColor.set(...rgb);
       tape.material = liveTapeMaterial;
     },
+    applyStationView(view) {
+      if (!stationBox || !stationTape) return;
+      const step = view?.adim ?? 0;
+      const rgb = ["red", "yellow", "blue"].includes(view?.renk) ? tapeColors[view.renk] : tapeColors.unknown;
+      if (step === 4 && coloredBoxMaterial) coloredBoxMaterial.albedoColor.set(...rgb);
+      if (step >= 3 && coloredStationTapeMaterial) coloredStationTapeMaterial.albedoColor.set(...rgb);
+      stationBox.material = step === 4 && coloredBoxMaterial ? coloredBoxMaterial : originalBoxMaterial;
+      stationTape.material = coloredStationTapeMaterial ?? originalStationTapeMaterial;
+      stationBox.setEnabled(step > 0);
+      stationTape.setEnabled(step >= 3);
+    },
+    resetStationView() {
+      if (!stationBox || !stationTape) return;
+      stationBox.material = originalBoxMaterial;
+      stationTape.material = originalStationTapeMaterial;
+      stationBox.setEnabled(true);
+      stationTape.setEnabled(true);
+    },
     setGiyotinLights: factory.setGiyotinLights,
     applyLive(events, at) {
       for (const event of events) {
@@ -418,6 +450,7 @@ async function mountModel() {
     },
     anylogic() {
       if (tape) tape.material = originalTapeMaterial;
+      this.resetStationView();
       setPlayback(false, "Hazır");
       controller.reset();
       factory.setGiyotinLights(giyotinState);

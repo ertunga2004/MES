@@ -159,6 +159,7 @@
 }
 
 [data-twin-giyotin] > div { grid-column: 1 / -1; }
+[data-twin-giyotin] :is([data-twin-bantlama], [data-twin-paketleme]) { font-size: 0.875rem; overflow-wrap: anywhere; }
 [data-twin-giyotin-status][data-state="active"] { color: var(--green); }
 [data-twin-giyotin-status][data-state="idle"] { color: var(--red); }
 [data-twin-giyotin-status][data-state="unknown"] { color: var(--text-soft); }

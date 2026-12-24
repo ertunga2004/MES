@@ -61,8 +61,8 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 
 ### S5. Ayni anda tek aktif is emri
 - Kanit: `mes_web/oee_state.py:4506-4507` (`ACTIVE_WORK_ORDER_EXISTS`); "bloklayan" durumlar `active`, `pending_approval` (`:33`).
-- Etki: Kutu emri (konveyor) ile paket emri ayni anda acik olamaz. Paket emri, kutu emri kabul edildikten sonra baslar. Coklu istasyonlu akista (kesim -> bantlama -> konveyor -> paketleme) istasyonlar ayni emri paylasir.
-- Planlanan cozum: urun karari "kutu emri kapandiktan sonra ayri paket emri" (E, `son-urun-atolye-v2.md` 2.5). Kural degismiyor.
+- Etki: Coklu istasyonlu akista (kesim -> bantlama -> konveyor -> paketleme) istasyonlar ayni emri paylasir. Ayri paket emri 2026-12-24'te kalkti ([KARARLAR.md](KARARLAR.md) K26).
+- Planlanan cozum: istasyonlarin ayni anda farkli emirde calismasi ([atolye-v2/goal.md](atolye-v2/goal.md) Faz 2).
 
 ### S6. Is emri metrikleri dosyada kalici degil
 - Kanit: `_persist_work_order_metrics` (`mes_web/oee_state.py:2135-2147`) emre `goodQty`, `reworkQty`, `scrapQty`, `plannedDurationMs`, `runtimeMs`, `unplannedMs`, `performance`, `quality` yazar. Ama `_normalize_work_order_row` (`:1404-1461`) bu alanlari tanimaz ve her yazimda siler. Deneme (2026-12-10, dosyaya yazmadan): `ensure_runtime_state_shape` sonrasi `goodQty` ve `performance` yok. Gercek `logs/oee_runtime_state.json`'da `goodQty` hic gecmiyor.

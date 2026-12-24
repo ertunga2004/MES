@@ -1,6 +1,6 @@
 # OEE Hesabi
 
-Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7). Satir numaralari bu daldaki koda goredir.
+Son guncelleme: 2026-12-10 (`faz0-temizlik`, B0.7). Satir numaralari o gunku koda goredir; bolum 2 ve 6 2026-12-24'te guncellendi.
 Hesabin tamami tek fonksiyondadir: `build_live_snapshot` (`mes_web/oee_state.py:2969-3106`). Panel, kiosk ve trend hep bunu kullanir.
 
 ## 1. OEE nedir (bir cumle)
@@ -9,22 +9,18 @@ OEE = Kullanilabilirlik x Performans x Kalite. Uc oran da 0 ile 1 arasindadir.
 
 ## 2. Sayaclar nereden gelir (en onemli kural)
 
-OEE'nin "toplam / iyi / yeniden islem / hurda" sayilari **paketleme istasyonunun (station2) kalite kararindan** gelir. Konveyorden gecen urun (station1) OEE sayacina **girmez**.
+OEE'nin "toplam / iyi / yeniden islem / hurda" sayilari **konveyorde tamamlanan urunlerden** gelir ([KARARLAR.md](KARARLAR.md) K26). Tek kaynak `_recompute_item_counts` (`mes_web/oee_state.py`): `itemsById` icindeki urunlerden asagidaki kosullari saglayanlari sayar.
 
-| Kanit | Ne gosterir |
+| Kosul | Nereden gelir |
 |---|---|
-| `mes_web/oee_state.py:3458-3463` | Konveyorde tamamlanan her urun: `classification="GOOD"`, `oee_scope="station1_component_transfer"`, `count_in_oee=False` |
-| `mes_web/oee_state.py:5186` | Kuyruga giren urun de `count_in_oee=False` baslar |
-| `mes_web/oee_state.py:4714` | Paket cevrimine kalite girilince `countedInOee=True` olur |
-| `mes_web/oee_state.py:2407-2432` | `counts` yalniz `countedInOee=True` ve vardiya basindan sonra kalitesi girilmis paket cevrimlerinden kurulur |
-| `mes_web/oee_state.py:3478-3481` | Paket cevrimi hic yoksa `_recompute_item_counts` calisir; o da yalniz `count_in_oee=True` urunleri sayar (`:2709`), yani 0 |
-| `tests/test_mes_web_oee_state.py` `test_pickplace_done_records_station1_transfer_not_final_product`, `test_package_cycle_happy_path_counts_station2_final_product` | Testler bu davraniyi donduruyor |
+| `completed_at` dolu | `_complete_runtime_item`: kol kutuyu birakinca yazilir |
+| `count_in_oee=True` | `_complete_runtime_item`: vardiya acikken biten urunde `True`, vardiya disinda `False`. `oee_scope="konveyor"` |
+| `completed_at` vardiya baslangicindan once degil | `shift.startedAt` |
+| `classification` | `GOOD` baslar; kalite duzeltmesi `REWORK` / `SCRAP` yapar ve sayac yeniden kurulur |
 
-Sonuc: Yalniz konveyor calistirilip paketleme yapilmazsa OEE toplam sayaci 0 kalir. Kalite orani o durumda 1,0 (%100) gorunur (`:3024`), performans 0 olur.
+Renk kirilimi (`counts.byColor`) ayni urunlerin rengidir; renklerin toplami her zaman `counts.total`'a esittir.
 
-Not: Eski belgeler (Nisan 2026) "`PICKPLACE_DONE` ile tamamlanan urun OEE'ye girer" diyordu. Bu kural 2026-05-16 ile 2026-06-01 arasinda degisti ([KARARLAR.md](KARARLAR.md) K10).
-
-Renk bazli OEE kirilimi (`counts.byColor`) paketleme kalite kararindan hesaplanir: paketin butun kutu kalemleri tek renkteyse o renk paket cevrimine yazilir. Karisik ya da renksiz paket ve renk alani olmayan eski cevrim yalniz genel toplama girer. (23 Aralik 2026 oncesi hep sifir yaziliyordu.)
+Eski durum dosyasindaki paketleme cevrimleri (`station2.cyclesById`) ve surum 5'ten tasinan urunler sayilmaz.
 
 ## 3. Sureler
 
@@ -66,13 +62,13 @@ Vardiya baslarken sayaclar, ariza gecmisi, plansiz durus, trend ve kapanis liste
 
 ## 5. Trend ve Excel
 
-- Vardiya acikken en az 30 sn'de bir trend noktasi eklenir (`OEE_TREND_INTERVAL_SEC` `:34`; `tick` `:5735-5758`). Urun tamamlanmasi, ariza, kalite duzeltmesi ve paket kalitesi aninda nokta ekler (`:5319-5320`, `:4008`, `:5447-5448`, `:4744-4745`).
+- Vardiya acikken en az 30 sn'de bir trend noktasi eklenir (`OEE_TREND_INTERVAL_SEC` `:34`; `tick` `:5735-5758`). Urun tamamlanmasi, ariza ve kalite duzeltmesi aninda nokta ekler.
 - En fazla 120 nokta tutulur (`:35`, `:3167`).
 - Trend `5_OEE_Anliklari` sayfasina esitlenir (`mes_web/excel_runtime.py:1559`).
 
 ## 6. Is emri bazli metrikler
 
-`build_work_order_snapshot` (`mes_web/oee_state.py:3200-3314`) her is emri icin performans, kalite ve plansiz durus hesaplar. Paket emrinde sayilar paket cevrimlerinden, bilesen emrinde emre baglanan urunlerden gelir (`:3213-3229`). Bu metrikler `7_Is_Emirleri` sayfasina yazilir. Emir satirina yazilan kopyalari (`goodQty`, `performance` ...) dosyaya kalici olarak girmez ([BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S6).
+`build_work_order_snapshot` (`mes_web/oee_state.py:3200-3314`) her is emri icin performans, kalite ve plansiz durus hesaplar. Sayilar emre baglanan urunlerden gelir; ideal cevrim emrin `cycleTimeMs` degeri, yoksa panelin ideal cevrimidir. Bu metrikler `7_Is_Emirleri` sayfasina yazilir. Emir satirina yazilan kopyalari (`goodQty`, `performance` ...) dosyaya kalici olarak girmez ([BILINEN-SORUNLAR.md](BILINEN-SORUNLAR.md) S6).
 
 ## 7. Eski tablet kanali
 

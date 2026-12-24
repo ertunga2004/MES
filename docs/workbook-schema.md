@@ -6,7 +6,7 @@
 
 Bu dokuman, gunluk MES workbook'un sistem icindeki rolunu netlestirir. Workbook, canli sistemin transactional database kaynagi degildir. Workbook; audit, projection, raporlama, debug ve ileride backfill/replay icin kullanilabilecek dosya tabanli kayit ciktisidir.
 
-Bu ayrim ozellikle database ayristrmasi, masterdata tasarimi ve FERP entegrasyonu icin kritiktir. Canli karar otoritesi runtime state ve backend domain mantigidir; workbook bu kararlarin sheet bazli gorunur ve denetlenebilir yansimasidir.
+Bu ayrim ozellikle database ayristrmasi, masterdata tasarimi ve ERP entegrasyonu icin kritiktir. Canli karar otoritesi runtime state ve backend domain mantigidir; workbook bu kararlarin sheet bazli gorunur ve denetlenebilir yansimasidir.
 
 ## 2. Workbook'un Sistem Icindeki Rolu
 
@@ -26,7 +26,7 @@ Workbook'un rolleri:
 - olay, olcum, tamamlanan urun, OEE, vision, is emri ve bakim projection'larini bir arada tutmak
 - gecmis gunler icin raporlama ve inceleme kaynagi olmak
 - SQL gecisinde backfill veya replay yardimci kaynagi olmak
-- FERP entegrasyonunda sheet bazli kontrol ve dis aktarim icin izlenebilirlik saglamak
+- ERP entegrasyonunda sheet bazli kontrol ve dis aktarim icin izlenebilirlik saglamak
 
 Workbook'un rolleri disinda kalanlar:
 
@@ -41,16 +41,16 @@ Kaynak otoritesi su sekilde okunmalidir:
 
 1. Fiziksel olay ve sorting karari icin kontrol katmani ve MQTT olaylari birincildir.
 2. Canli vardiya, OEE, is emri, fault, cihaz ve kiosk state'i icin `logs\oee_runtime_state.json` birincil runtime state'tir.
-3. Masterdata icin mevcut sistemde `0_Tanimlamalar` sheet'i kaynaktir; hedefte bu kaynak `FERP_MasterData.xlsx` veya SQL master tables icine ayrilmalidir.
+3. Masterdata icin mevcut sistemde `0_Tanimlamalar` sheet'i kaynaktir; hedefte bu kaynak ayri masterdata dosyasi veya SQL master tables icine ayrilmalidir.
 4. Gunluk workbook sheet'leri audit/projection ciktisidir.
-5. FERP import icin `mes_web\ferp_import\ferp_work_orders.json` ve FERP label kontrati import siniridir.
-6. FERP export icin pending export dosyalari ve FERP XLS/JSON ciktisi export siniridir.
+5. Is emri iceri alma siniri `mes_web/ornek_emirler.json` dosyasi ve ERPNext eslemesidir (`mes_web/erpnext/mapper.py`).
+6. ERP'ye bildirim siniri `mes_web/erpnext/kapi.py` ve ERPNext giden kutusudur.
 
 Kural:
 
 - Workbook, canli runtime state'i ezmemelidir.
 - Workbook, transactional DB gibi yazma/okuma dongusunun ana kaynagi yapilmamalidir.
-- Workbook'tan okuma islemleri backfill, replay, debug, raporlama veya FERP aktarim hazirligi icin kullanilmalidir.
+- Workbook'tan okuma islemleri backfill, replay, debug, raporlama icin kullanilmalidir.
 
 ## 4. Gunluk Workbook Sheet Listesi
 
@@ -78,7 +78,7 @@ Notlar:
 
 | Sheet | Siniflandirma | Canli kaynak mi? | DB gecis notu |
 | --- | --- | --- | --- |
-| `0_Tanimlamalar` | Mevcut masterdata kaynagi, hedefte ayrilacak | Katalog icin evet | `FERP_MasterData.xlsx` veya SQL master tables |
+| `0_Tanimlamalar` | Mevcut masterdata kaynagi, hedefte ayrilacak | Katalog icin evet | ayri masterdata dosyasi veya SQL master tables |
 | `1_Olay_Logu` | Normalized audit/event projection | Hayir | Event/audit table adayi |
 | `2_Olcumler` | Measurement audit/projection | Hayir | Measurement table adayi |
 | `3_Arizalar` | Fault audit/projection | Hayir | Fault event/history table adayi |
@@ -162,7 +162,7 @@ Dogru kullanim:
 - operator/muhendis kontrol dosyasi
 - raporlama girdisi
 - gecmis gun backfill yardimci kaynagi
-- FERP entegrasyonuna hazirlik ve kontrol siniri
+- ERP entegrasyonuna hazirlik ve kontrol siniri
 
 ## 10. Riskler ve Koruyucu Kurallar
 
@@ -172,7 +172,7 @@ Dogru kullanim:
 | `7_Is_Emirleri` canonical is emri kaynagi sanilir | Runtime queue ve import kontrati bozulabilir | Canonical is emri modeli runtime/domain katmanindan ayrica tasarlanir |
 | `5_OEE_Anliklari` event store gibi okunur | OEE hesaplari yanlis replay edilir | Sheet calculated snapshot olarak siniflandirilir |
 | `99_Raw_Logs` raporlama DB'sine tasinir | Gurultu, performans ve semantik kirlilik olusur | Sadece debug/audit/archive amacli `raw_event_archive` adayi olur |
-| `0_Tanimlamalar` uzun vadede workbook icinde kalir | Masterdata surumleme ve yetki yonetimi zorlasir | Hedefte `FERP_MasterData.xlsx` veya SQL master tables ayrimi yapilir |
+| `0_Tanimlamalar` uzun vadede workbook icinde kalir | Masterdata surumleme ve yetki yonetimi zorlasir | Hedefte ayri masterdata dosyasi veya SQL master tables ayrimi yapilir |
 | Upsert sheet'leri replay icin tek kaynak sanilir | Degisiklik gecmisi eksik kalabilir | Replay icin append event sheet'leri ve raw archive ile capraz kontrol yapilir |
 
 ## 11. Ileride SQL'e Geciste Sheet -> Tablo Karsiliklari

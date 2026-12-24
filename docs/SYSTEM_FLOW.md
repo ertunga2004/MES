@@ -15,17 +15,16 @@ Sistemde klasik SQL veritabani veya ORM bulunmuyor. "Veritabani" rolu, runtime J
 | Runtime servis | `mes_web/runtime.py` | Startup/shutdown, MQTT baslatma, Excel sink baslatma, watchdog dongusu, is emri yukleme. |
 | MQTT servisi | `mes_web/mqtt_runtime.py` | MQTT topic abonelikleri, donanim/vision/tablet olaylarini backend durumuna cevirme, komut yayinlama. |
 | Anlik dashboard store | `mes_web/store.py` | Baglanti durumlari, son olaylar, komutlar, dashboard operasyon snapshot'i. |
-| OEE/is akisi modeli | `mes_web/oee_state.py` | Vardiya, OEE, is emirleri, istasyon 1/2, paketleme, ariza, bakim, teknisyen cagrisi, kalite override, stok. |
+| OEE/is akisi modeli | `mes_web/oee_state.py` | Vardiya, OEE, is emirleri, istasyonlar, ariza, bakim, teknisyen cagrisi, kalite override, stok. |
 | Excel kalicilik | `mes_web/excel_runtime.py` | Gunluk workbook'a olay, olcum, ariza, uretim, OEE, vision, is emri, stok, bakim ve raw log yazar. |
 | Master data | `mes_web/masterdata.py` | Operatorler, ariza nedenleri, istasyonlar, bakim adimlari gibi tanimlari workbook/template'den okur. |
 | Konfigurasyon | `mes_web/config.py` | Host, port, MQTT root topic, dosya yollari, runtime state ve workbook ayarlari. |
 | Parser | `mes_web/parsers.py` | Mega/status/tablet/vision mesajlarini normalize eder. |
-| FERP entegrasyonu | `mes_web/ferp_export.py`, `mes_web/ferp_xls_export.py`, `mes_web/ferp_labels.py` | FERP etiketli is emri import/export ve XLS cikti hazirligi. |
 | Frontend dashboard | `mes_web/static/index.html`, `mes_web/static/app.js`, `mes_web/static/styles.css` | Operasyon, Is Emirleri ve OEE sekmelerinden olusan ana web paneli. |
-| Operator kiosk | `mes_web/static/kiosk.html`, `mes_web/static/kiosk.js` | Operator tablet/kiosk ekrani; vardiya, bakim, is emri, paketleme, ariza, yardim ve kalite islemleri. |
+| Operator kiosk | `mes_web/static/kiosk.html`, `mes_web/static/kiosk.js` | Operator tablet/kiosk ekrani; vardiya, bakim, is emri, ariza, yardim ve kalite islemleri. |
 | Teknisyen kiosk | `mes_web/static/technician.html`, `mes_web/static/technician.js` | Teknisyen cagrilarini gorur, cevaplar ve cozer. |
-| Is emri kaynaklari | `mes_web/work_orders/*.json`, `mes_web/ferp_import/*.json` | Ornek/canli is emri listeleri. Startup veya reload ile sisteme alinir. |
-| Dokumantasyon | `docs/*.md`, `mes_web/README.md`, `README.md` | Mimari, veri modeli, MQTT topicleri, FERP sozlesmesi, tablet plani. |
+| Is emri kaynaklari | `mes_web/ornek_emirler.json` veya ERPNext (`mes_web/erpnext/`) | Kaynak `MES_WEB_WORK_ORDER_SOURCE` ile secilir. |
+| Dokumantasyon | `docs/*.md`, `mes_web/README.md`, `README.md` | Mimari, veri modeli, MQTT topicleri, tablet plani. |
 | Testler | `tests/test_mes_web_*.py` | Backend is akislarinin beklenen davranislarini dogrulayan unittest dosyalari. |
 
 ## Kullanicinin Sisteme Girdigi Yerler
@@ -42,7 +41,7 @@ Sistemde klasik SQL veritabani veya ORM bulunmuyor. "Veritabani" rolu, runtime J
 3. Operator kiosk ekrani:
    - URL: `/kiosk/{device_id}`
    - Dosya: `mes_web/static/kiosk.html`
-   - Operator vardiya baslatma, bakim checklist, is emri baslatma, paketleme, ariza ve yardim islemlerini yapar.
+   - Operator vardiya baslatma, bakim checklist, is emri baslatma, ariza ve yardim islemlerini yapar.
 
 4. Teknisyen kiosk ekrani:
    - URL: `/technician/{device_id}`
@@ -53,7 +52,7 @@ Sistemde klasik SQL veritabani veya ORM bulunmuyor. "Veritabani" rolu, runtime J
 
 ### 1. Baslatma ve Runtime Akisi
 
-Program calistiginda `mes_web/__main__.py` uvicorn server'i baslatir. FastAPI startup asamasinda `RuntimeService.start()` calisir. Runtime once eski proseslerden kalmis aktif vardiyayi pasife alir, bellekte is emri yoksa `mes_web/ferp_import` veya `mes_web/work_orders` icindeki en yeni JSON dosyasini yukler, dashboard store'u gunceller, Excel yazma kuyrugunu baslatir, MQTT client'i baslatir ve watchdog dongusunu acik tutar.
+Program calistiginda `mes_web/__main__.py` uvicorn server'i baslatir. FastAPI startup asamasinda `RuntimeService.start()` calisir. Runtime once eski proseslerden kalmis aktif vardiyayi pasife alir, bellekte is emri yoksa ornek emir dosyasini yukler (dosya kaynaginda), dashboard store'u gunceller, Excel yazma kuyrugunu baslatir, MQTT client'i baslatir ve watchdog dongusunu acik tutar.
 
 Bu akisin urettigi temel cikti; web ekranlarinin okuyacagi canli snapshot, MQTT'den gelen olaylarin islenmesi, runtime JSON dosyasinin guncellenmesi ve gunluk Excel workbook'a kayit yazilmasidir.
 
@@ -69,7 +68,7 @@ Bu sekme daha cok hattin anlik sagligini, donanimdan gelen mesajlari ve manuel k
 
 Is Emirleri sekmesi is emri kuyrugunu, aktif emri, tamamlanan emirleri, operator kodu/adini, tolerans ayarini, is emri reload/reset islemlerini, sira degistirme ve is emri baslatma aksiyonlarini gosterir.
 
-Kullanici JSON kaynaklardan is emri reload edebilir, kuyrugu yeniden siralayabilir, belirli bir is emrini baslatabilir, aktif is emrini kabul ederek tamamlayabilir, rollback yapabilir veya operasyonel stoktan manuel miktar dusumu yapabilir. Backend bu istekleri `oee_state.py` icindeki is emri yoneticisine aktarir. Is emri baslatilirken once operasyonel stoktan uygun malzeme tuketimi denenir. Is emri hedef miktara ulasinca durum `pending_approval` olur; kullanici kabul ettiginde durum `completed` olur ve FERP export hazirligi tetiklenir.
+Kullanici JSON kaynaklardan is emri reload edebilir, kuyrugu yeniden siralayabilir, belirli bir is emrini baslatabilir, aktif is emrini kabul ederek tamamlayabilir, rollback yapabilir veya operasyonel stoktan manuel miktar dusumu yapabilir. Backend bu istekleri `oee_state.py` icindeki is emri yoneticisine aktarir. Is emri baslatilirken once operasyonel stoktan uygun malzeme tuketimi denenir. Is emri hedef miktara ulasinca durum `pending_approval` olur; kullanici kabul ettiginde durum `completed` olur; ERPNext emriyse sonuc ERPNext'e bildirilir.
 
 Bu sekme, uretim akisini is emri perspektifinden yonetir.
 
@@ -91,8 +90,6 @@ Kiosk ekraninda operator:
 - Acilis bakim checklist adimlarini tamamlar.
 - Aktif/sonraki is emrini gorur.
 - Gerekirse is emri baslatir.
-- Paketleme is emri varsa Station 2 paketleme dongusunu baslatir ve bitirir.
-- Paketleme kalite sonucunu GOOD/REWORK/SCRAP olarak girer.
 - Son urunlerde kalite override yapabilir.
 - Ariza bildirir veya yardim cagirir.
 - Kapanis bakim checklist adimlarini tamamlayarak vardiya kapatma akisini bitirir.
@@ -115,13 +112,11 @@ Mega veya donanimdan gelen mesajlar parser ile normalize edilir. Olcum, kuyruk, 
 
 Vision tarafindan gelen track/event/heartbeat mesajlari dashboard'da gorunur. Vision `line_crossed` gibi olaylarda sensor rengini dogrulamak veya zaman uygunsa erken pick komutu uretmek icin kullanilabilir. Ancak dokumantasyona gore son ayirma otoritesi Mega tarafindadir; vision daha cok observer/cross-check rolundedir.
 
-### 8. Is Emri ve FERP Akisi
+### 8. Is Emri Akisi
 
-Is emirleri JSON dosyalarindan yuklenir. Kaynak olarak `mes_web/ferp_import` ve `mes_web/work_orders` klasorleri kullanilir. FERP label-first format veya daha kanonik is emri formati normalize edilerek runtime state'e alinir.
+Is emirleri `mes_web/ornek_emirler.json` dosyasindan ya da ERPNext'ten gelir ve normalize edilerek runtime state'e alinir. Hepsi kutu emridir; ayri paket emri yoktur.
 
-Is emri kuyruga girdikten sonra siralanabilir, baslatilabilir ve aktif hale gelir. Aktif is emri uretim olaylariyla ilerler. Hedef miktar tamamlandiginda is emri onay bekler. Kullanici aktif emri kabul ettiginde is emri tamamlanmis sayilir, workbook is emri sayfasina yansir ve FERP export dosyasi hazirlanmaya calisilir.
-
-Paketleme is emirleri, urun kodu `PKT-` ile baslamasi, ekrandaki adinda paket ifadesi gecmesi, operasyonun packaging olmasi, station2 planlari veya material listesi gibi alanlarla taninir. Paketleme icin malzeme, station2 operasyonlari ve standart sure beklenir.
+Is emri kuyruga girdikten sonra siralanabilir ve baslatilabilir. Aktif is emri konveyor uretim olaylariyla ilerler. Hedef miktar tamamlandiginda onay bekler. Kullanici kabul edince emir tamamlanir, workbook is emri sayfasina yansir ve ERPNext emriyse sonuc ERPNext'e bildirilir.
 
 ### 9. Vardiya, Bakim, Ariza ve OEE Akisi
 
@@ -133,7 +128,7 @@ OEE runtime state; toplam uretim, iyi urun, rework, scrap, plansiz durus, planli
 
 ### 10. Kalite ve Stok Akisi
 
-Kalite sonucu donanim olaylarindan, paketleme kalite seciminden veya kullanici override isleminden gelebilir. GOOD urunler iyi miktara eklenir, REWORK ve SCRAP kalite oranini etkiler. SCRAP stok icin uygun kabul edilmez.
+Kalite sonucu donanim olaylarindan veya kullanici override isleminden gelebilir. GOOD urunler iyi miktara eklenir, REWORK ve SCRAP kalite oranini etkiler. SCRAP stok icin uygun kabul edilmez.
 
 Operasyonel stok, station1 component transferleri ve is emri tuketimleriyle guncellenir. Aktif is emri baslatilirken uygun stoktan dusme denenir. Dashboard'da manuel stok dusumu endpointi bulunur.
 
@@ -166,13 +161,12 @@ Workbook sayfalari:
 6. Dashboard veya kiosk uzerinden uygun is emri baslatilir. Gerekirse operator sira disi baslatma nedeni girer.
 7. Donanimdan MQTT ile olcum, kuyruk, robot ve release olaylari gelir. Backend bu olaylari normalize eder.
 8. Station1 tarafindaki component transferleri aktif component is emrini ilerletir ve stok/uretim kayitlarina yazilir.
-9. Paketleme is emri aktifse operator Station2 paketleme dongusunu baslatir, bitirir ve kalite sonucunu girer.
-10. Kalite sonucu GOOD/REWORK/SCRAP olarak OEE, is emri ilerlemesi, stok uygunlugu ve rapor kayitlarini etkiler.
-11. Is emri hedef miktara ulasinca onay bekleyen duruma gecer.
-12. Kullanici aktif is emrini kabul eder; sistem tamamlanan is emrini kaydeder ve FERP export hazirlamaya calisir.
-13. Ariza olursa operator kiosk'tan ariza bildirir; sistem stop komutu gonderir, ariza kaydi ve teknisyen cagrisi acar.
-14. Teknisyen cagria cevap verir ve cozer; sistem cevap, tamir ve toplam sureleri kaydeder.
-15. Vardiya sonunda operator kapanis checklist'ini tamamlar; vardiya kapatilir, OEE ve workbook kayitlari son durumla guncellenir.
+9. Kalite sonucu GOOD/REWORK/SCRAP olarak OEE, is emri ilerlemesi, stok uygunlugu ve rapor kayitlarini etkiler.
+10. Is emri hedef miktara ulasinca onay bekleyen duruma gecer.
+11. Kullanici aktif is emrini kabul eder; sistem tamamlanan is emrini kaydeder, ERPNext emriyse sonucu bildirir.
+12. Ariza olursa operator kiosk'tan ariza bildirir; sistem stop komutu gonderir, ariza kaydi ve teknisyen cagrisi acar.
+13. Teknisyen cagria cevap verir ve cozer; sistem cevap, tamir ve toplam sureleri kaydeder.
+14. Vardiya sonunda operator kapanis checklist'ini tamamlar; vardiya kapatilir, OEE ve workbook kayitlari son durumla guncellenir.
 
 ## Veri Akisi Tablosu
 
@@ -182,12 +176,10 @@ Workbook sayfalari:
 | Teknisyen adi | Teknisyen kiosk | Teknisyen aksiyonlarina isim baglar | Runtime JSON, help request kayitlari | Teknisyen ekranlari, ariza sure raporlari |
 | Vardiya parametreleri | Dashboard OEE veya kiosk akisi | Shift config ve OEE state gunceller | Runtime JSON, OEE workbook sayfasi | OEE kartlari, trendler, raporlar |
 | Bakim checklist adimlari | Operator kiosk | Maintenance session'i tamamlar, vardiya baslat/durdur tetikler | Runtime JSON, `9_Bakim_Kayitlari` | Kiosk durumlari, OEE planli/OEE disi sureler |
-| Is emri listesi | JSON import/reload klasorleri | Is emirlerini normalize eder ve kuyruga alir | Runtime JSON, `7_Is_Emirleri` | Dashboard, kiosk, OEE, stok/uretim akisi |
+| Is emri listesi | Ornek emir dosyasi veya ERPNext | Is emirlerini normalize eder ve kuyruga alir | Runtime JSON, `7_Is_Emirleri` | Dashboard, kiosk, OEE, stok/uretim akisi |
 | Is emri baslatma nedeni | Dashboard/kiosk | Tolerans veya sira disi baslatma kuralini gecerli kilar | Runtime JSON, is emri projeksiyonu | Is emri denetim izi |
 | Donanim olcumleri | MQTT logs/status | Parser ile normalize eder, sayac ve karar durumunu gunceller | Workbook olay/olcum/raw sayfalari, runtime snapshot | Dashboard operasyon, uretim ve kalite akisi |
 | Robot/release olaylari | MQTT logs | Station1 transfer veya uretim tamamlama kaydi uretir | `4_Uretim_Tamamlanan`, runtime JSON | Is emri ilerlemesi, stok, dashboard |
-| Paketleme baslat/bitir | Operator kiosk | Station2 cycle acar/kapatir | Runtime JSON, uretim/OEE kayitlari | Paketleme OEE, is emri tamamlanma |
-| Paket kalite sonucu | Operator kiosk | GOOD/REWORK/SCRAP olarak sayar | Runtime JSON, `4_Uretim_Tamamlanan`, OEE snapshot | OEE quality, is emri ilerlemesi, stok |
 | Kalite override | Dashboard veya kiosk | Son urunun kalite sinifini degistirir | Runtime JSON, override log, workbook projeksiyonlari | OEE quality, is emri/stok hesaplari |
 | Ariza nedeni | Operator kiosk | Stop komutu gonderir, manuel ariza ve help request acar | Runtime JSON, `3_Arizalar` | Teknisyen kiosk, OEE plansiz durus |
 | Teknisyen cevap/cozum | Teknisyen kiosk | Acknowledge/resolve surelerini hesaplar | Runtime JSON, ariza/help request kayitlari | Teknisyen raporlari, ariza sureleri |
@@ -203,10 +195,10 @@ Workbook sayfalari:
 | OEE kontrolu | `static/app.js` | `POST /api/modules/{module_id}/oee/control` | Shift/OEE parametreleri guncellenir | Runtime JSON, `5_OEE_Anliklari` |
 | Dashboard kalite override | `static/app.js` | `POST /api/modules/{module_id}/oee/quality-override` | Recent item kalite sinifi degistirilir | Runtime JSON, override log, workbook projeksiyonlari |
 | Is emri import | Dashboard/API | `POST /api/modules/{module_id}/work-orders/import` | Gelen JSON is emri listesi normalize edilir | Runtime JSON, `7_Is_Emirleri` |
-| Is emri reload | `static/app.js` | `POST /api/modules/{module_id}/work-orders/reload` | Klasorden en yeni is emri dosyasi yuklenir | Runtime JSON, `7_Is_Emirleri` |
+| Is emri reload | `static/app.js` | `POST /api/modules/{module_id}/work-orders/reload` | Ornek emir dosyasi yeniden yuklenir | Runtime JSON, `7_Is_Emirleri` |
 | Is emri siralama | `static/app.js` | `POST /api/modules/{module_id}/work-orders/reorder` | Queue sirasini degistirir | Runtime JSON, `7_Is_Emirleri` |
 | Is emri baslatma | `static/app.js`, `static/kiosk.js` | `POST /api/modules/{module_id}/work-orders/start`, `POST /api/modules/{module_id}/kiosk/work-orders/start` | Aktif is emri atanir, gerekirse stoktan dusulur | Runtime JSON, is emri/stok workbook sayfalari |
-| Aktif is emri kabul | `static/app.js`, `static/kiosk.js` | `POST /api/modules/{module_id}/work-orders/accept-active`, kiosk karsiligi | Pending approval is emri completed olur, FERP export denenir | Runtime JSON, `7_Is_Emirleri`, FERP export dosyasi |
+| Aktif is emri kabul | `static/app.js`, `static/kiosk.js` | `POST /api/modules/{module_id}/work-orders/accept-active`, kiosk karsiligi | Pending approval is emri completed olur; ERPNext emriyse sonuc bildirilir | Runtime JSON, `7_Is_Emirleri` |
 | Is emri rollback | `static/app.js` | `POST /api/modules/{module_id}/work-orders/rollback-active` | Aktif is emri geri alinir, miktarlar/stok duzeltilir | Runtime JSON, workbook projeksiyonlari |
 | Operator kiosk acma | `static/kiosk.html`, `static/kiosk.js` | `GET /kiosk/{device_id}`, `GET /api/modules/{module_id}/kiosk/bootstrap`, `WS /ws/modules/{module_id}/kiosk/{device_id}` | Kiosk snapshot ve cihaz kaydi hazirlanir | Runtime JSON device registry |
 | Kiosk register | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/register` | Device/operator/station kaydi guncellenir | Runtime JSON |
@@ -216,9 +208,6 @@ Workbook sayfalari:
 | Kiosk ariza bildir | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/fault/start` | Stop komutu, manuel ariza, help request olusturulur | Runtime JSON, `3_Arizalar` |
 | Kiosk ariza kapat | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/fault/clear` | Aktif manuel ariza kapanir | Runtime JSON, `3_Arizalar` |
 | Kiosk yardim cagir | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/help/request` | Help request acilir veya yinelenir | Runtime JSON, teknisyen snapshot |
-| Paketleme baslat | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/packages/start` | Station2 package cycle baslatilir | Runtime JSON |
-| Paketleme bitir | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/packages/finish` | Cycle kalite bekleyen duruma gelir | Runtime JSON |
-| Paket kalite girisi | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/packages/quality` | Cycle final olur, OEE ve is emri ilerler | Runtime JSON, `4_Uretim_Tamamlanan`, `5_OEE_Anliklari` |
 | Kiosk kalite override | `static/kiosk.js` | `POST /api/modules/{module_id}/kiosk/quality/override` | Son 5 gorunen urunden biri duzeltilir | Runtime JSON, override log |
 | Teknisyen ekran acma | `static/technician.html`, `static/technician.js` | `GET /technician/{device_id}`, `GET /api/modules/{module_id}/technician/bootstrap`, `WS /ws/modules/{module_id}/technician/{device_id}` | Aktif/cozulmus cagrilar listelenir | Runtime JSON |
 | Teknisyen cevap | `static/technician.js` | `POST /api/modules/{module_id}/technician/requests/{request_id}/acknowledge` | Cagri acknowledged olur, cevap suresi hesaplanir | Runtime JSON |
@@ -234,23 +223,21 @@ Workbook sayfalari:
 - Is emri durumu degistiginde Excel is emri projeksiyonu guncellenir.
 - OEE trend snapshot'lari vardiya aktifken veya onemli olaylarda uretilir.
 - Vision heartbeat/FPS/latency durumuna gore vision sagligi degrade/recover olur.
-- Paketleme veya uretim hedefi tamamlaninca is emri `pending_approval` durumuna gecebilir.
+- Uretim hedefi tamamlaninca is emri `pending_approval` durumuna gecebilir.
 - Teknisyen cagrisinda acknowledge ve resolve sureleri otomatik hesaplanir.
 - Ariza aktifken gecen sure OEE plansiz durus hesaplarina yansir.
 - Kapanis checklist suresi planli durus olarak degerlendirilir.
 
 ## Belirsiz / Dogrulanmali Noktalar
 
-- FERP cikti akisi icin hem JSON kontrat dokumani hem XLS export kodu bulunuyor. Aktif kabul akisi XLS export tarafini kullaniyor gorunuyor; FERP tarafinda beklenen nihai format gercek entegrasyonla dogrulanmali.
 - Operator kiosk kodunda station bilgisi okunuyor ve backend station destekliyor; mevcut HTML'de acik bir station secici gorulmedi. Istasyon degistirme ihtiyaci varsa UI akisi dogrulanmali.
 - Kiosk dokumantasyonu rollback'in tablet ekraninda olmadigini soyluyor; dashboard'da rollback endpointi ve akisi var. Operatorun sahada rollback yapmasi gerekiyorsa eksik kabul edilmeli.
 - Sistemde kullanici yetkilendirme, PIN veya login akisi gorulmedi. Bu, dokumantasyonda gelecek is olarak geciyor.
 - Klasik SQL veritabani yok. Kullanici "veritabani" derken iliskisel DB bekliyorsa mevcut sistemde bu rol runtime JSON + Excel workbook ile karsilaniyor.
 - Workbook ana denetim kaydi olarak kullaniliyor; Excel'den runtime state'i tamamen yeniden kuran ayri bir replay araci gorulmedi.
-- FERP etiket/export dosyalarinda Turkce karakterlerin bozulmus gorundugu yerler var. Gercek FERP dosyalariyla encoding etkisi kontrol edilmeli.
 - Vision akisi observer/cross-check olarak tasarlanmis. Erken pick komutu ve sensor duzeltme davranisi sahadaki zamanlama ile test edilmeli.
 - `Giyotin_kontrol`, `raspberry`, `CPP` klasorleri web MES cekirdegine komsu donanim/yardimci alanlar gibi duruyor. Web ekran akisi icinde aktif sayfa olarak ele alinmadi.
-- `/work-orders/import` endpointi var; mevcut dashboard UI'da dosya yukleme gibi acik bir import formu gorulmedi. Pratik import akisi daha cok klasorden reload seklinde.
+- `/work-orders/import` endpointi var; mevcut dashboard UI'da dosya yukleme gibi acik bir import formu gorulmedi. Pratik import akisi daha cok dosyadan reload seklinde.
 - Startup'ta aktif vardiyanin otomatik pasife alinmasi akademik/prototip icin mantikli olabilir; gercek uretim ortaminda vardiya devamiyeti beklentisiyle dogrulanmali.
 
 ## Analizde Bakilan Dosyalar
@@ -260,8 +247,6 @@ Workbook sayfalari:
 - `docs/architecture.md`
 - `docs/data-model.md`
 - `docs/mqtt-topics.md`
-- `docs/FERP_INTEGRATION.md`
-- `docs/FERP_JSON_CONTRACT.md`
 - `docs/tablet_plan.md`
 - `Baslaticilar/README.md`
 - `mes_web/__main__.py`
@@ -275,16 +260,13 @@ Workbook sayfalari:
 - `mes_web/excel_runtime.py`
 - `mes_web/masterdata.py`
 - `mes_web/command_policy.py`
-- `mes_web/ferp_export.py`
-- `mes_web/ferp_xls_export.py`
 - `mes_web/static/index.html`
 - `mes_web/static/app.js`
 - `mes_web/static/kiosk.html`
 - `mes_web/static/kiosk.js`
 - `mes_web/static/technician.html`
 - `mes_web/static/technician.js`
-- `mes_web/work_orders/sample_work_orders.json`
-- `mes_web/ferp_import/ferp_work_orders.json`
+- `mes_web/ornek_emirler.json`
 - `tests/test_mes_web_kiosk_app.py`
 - `tests/test_mes_web_store.py`
 - `tests/test_mes_web_oee_state.py`

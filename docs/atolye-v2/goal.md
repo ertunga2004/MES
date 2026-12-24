@@ -97,7 +97,28 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, durum}]
 | 6 | | |
 
 ## Silinen testler
-(Faz 1 ve 2'de doldurulur: dosya, test, neden.)
+Faz 1 (FERP ve paket emri temizliği). Değişen beklenen değerler yalnız konveyör ürününün artık OEE'ye sayılmasından gelir.
+
+| Dosya | Test | Neden |
+|---|---|---|
+| `test_mes_web_ferp_labels.py` | Dosyanın 15 testi | FERP etiketi, içe ve dışa aktarma silindi |
+| `test_mes_web_oee_state.py` | `test_package_cycle_happy_path_counts_station2_final_product` | Paket çevrimi silindi |
+| | `test_package_cycle_rejects_invalid_state_transitions` | Paket çevrimi silindi |
+| | `test_package_cancelled_cycle_does_not_count_in_oee` | Paket çevrimi silindi |
+| | `test_package_start_blocks_when_target_completed` | Paket çevrimi silindi |
+| | `test_sample_work_order_pool_imports_all_variants` | FERP'li örnek havuzu silindi; yerine `test_sample_orders_file_imports_three_box_orders` |
+| `test_mes_web_kiosk_app.py` | `test_kiosk_package_endpoints_complete_station2_final_product` | Uçlar silindi |
+| | `test_kiosk_package_endpoint_error_codes_are_explicit` | Uçlar silindi |
+| | `test_kiosk_bootstrap_exposes_package_recipe_and_station_buffer_warning` | Paket paneli silindi |
+| | `test_kiosk_package_panel_uses_next_package_recipe_while_component_order_is_active` | Paket paneli silindi |
+| | `test_kiosk_package_start_requires_package_recipe_in_active_order` | Paket paneli silindi |
+| | `test_work_order_folder_reload_skips_slow_ferp_label_validation` | FERP doğrulaması silindi; yerine `test_work_order_reload_loads_sample_orders_file` |
+| `test_mes_web_config.py` | `test_default_work_order_source_prefers_ferp_import_folder`, `test_default_ferp_paths_point_to_docs_folder`, `test_work_order_source_env_override_wins_over_ferp_import_default` | FERP yolları silindi; yerine `MES_WEB_ORNEK_EMIRLER` için iki test |
+| `test_erpnext_source.py` | `test_package_loader_sends_only_packages_and_keeps_erp_queue` | `tools/paket_emri_yukle.py` silindi |
+| `test_renk_kirilimi.py` | `test_karisik_renkli_paket_yalniz_genel_toplama_girer` | Karışık renkli paket kalmadı |
+| `test_kesim_emir_secimi.py` | `test_paket_emri_dogrudan_istekle_baslatilamaz` | Paket emri kalmadı |
+
+Kutu emriyle yeniden yazılan ya da adı değişenler: `test_import_work_orders_maps_production_fields`, `test_pickplace_done_counts_conveyor_item_in_oee`, `test_conveyor_item_outside_shift_moves_order_to_pending_without_oee_count`, `test_kiosk_bootstrap_shows_conveyor_item_as_quality_candidate_and_counts_it`, `test_kalite_karari_kutunun_rengine_yazilir`, `test_kesim_sirasi_kuyruk_sirasiyla_emir_bilgilerini_verir`, `test_poll_keeps_active_file_and_unlisted_erp_orders`.
 
 ## Kapı usulü
 Tam test yeşil → Codex incelemesi (`gpt-6.2-sol`, medium, salt okunur) → commit. Birleştirme: hat kabulünden sonra `atolye-mes-v2`.

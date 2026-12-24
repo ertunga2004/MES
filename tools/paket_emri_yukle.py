@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -25,8 +26,24 @@ def paket_emirleri(path: Path) -> list[dict]:
     ]
 
 
-def yukle(path: Path, port: int, *, transport: httpx.BaseTransport | None = None) -> int:
+def yeni_numarali(orders: list[dict], ek: str) -> list[dict]:
+    """Emir numarasina ek koyar: MES paket cevrimlerini numaraya gore sayar, ayni numara eski cevrimleri tasir."""
+    out = []
+    for row in orders:
+        labels = dict(row.get("ferp_labels") or {})
+        numara = str(row.get("order_id") or labels.get("lblMMFB0_NUMBER") or "").strip()
+        if numara:
+            numara = f"{numara}-{ek}"
+            labels["lblMMFB0_NUMBER"] = numara
+            row = {**row, "order_id": numara, "ferp_labels": labels}
+        out.append(row)
+    return out
+
+
+def yukle(path: Path, port: int, *, transport: httpx.BaseTransport | None = None, ek: str = "") -> int:
     orders = paket_emirleri(path)
+    if ek:
+        orders = yeni_numarali(orders, ek)
     if not orders:
         return 0
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10, trust_env=False, transport=transport) as client:
@@ -42,7 +59,7 @@ def main() -> int:
     if not 1 <= args.port <= 65535:
         parser.error("--port 1 ile 65535 arasında olmalı.")
     try:
-        count = yukle(SOURCE, args.port)
+        count = yukle(SOURCE, args.port, ek=datetime.now().strftime("%d%H%M%S"))
     except (OSError, ValueError, httpx.HTTPError) as exc:
         print(f"Paket emirleri yüklenemedi ({type(exc).__name__}).")
         return 1

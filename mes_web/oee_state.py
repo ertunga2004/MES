@@ -3430,6 +3430,19 @@ def _stop_shift_runtime(state: dict[str, Any], *, stamp: datetime) -> tuple[str,
     return state["lastEventSummary"], system_line
 
 
+def _belirsiz_olcum_ekle(state: dict[str, Any], measure_id: str, color: str, at: str) -> None:
+    """Mega'nin siraya almadigi kutu (renk okunamadi ya da kuyruk dolu): konveyorun emrinde rework bekler."""
+    if color not in {"uncertain", "red", "yellow", "blue"} or not isinstance(state.get("stations"), dict):
+        return
+    oid = str((state["stations"].get("aktif") or {}).get("konveyor") or "")
+    if not oid:
+        return
+    satirlar = state["stations"].setdefault("belirsiz", [])
+    satirlar.append({"measure_id": measure_id, "at": at, "order_id": oid, "durum": "yeni", "box_id": "",
+                     "neden": "okunamadi" if color == "uncertain" else "kuyruk_dolu"})
+    del satirlar[:-200]
+
+
 def _complete_runtime_item(
     state: dict[str, Any],
     items: dict[str, dict[str, Any]],
@@ -4549,6 +4562,7 @@ class OeeRuntimeStateManager:
         operator_name: str = "",
         transition_reason: str = "",
         started_at: str = "",
+        use_inventory: bool = True,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         stamp = now or datetime.now().astimezone()
@@ -4602,7 +4616,7 @@ class OeeRuntimeStateManager:
             "since": start_text,
             "byColor": {"red": 0, "yellow": 0, "blue": 0, "unknown": 0},
         }
-        inventory_used = _consume_inventory_for_order(state, order, now=start_dt)
+        inventory_used = _consume_inventory_for_order(state, order, now=start_dt) if use_inventory else 0
         _persist_work_order_metrics(state, order, now=start_dt)
         work_orders["transitionLog"] = _prepend_capped(
             work_orders["transitionLog"],
@@ -4932,7 +4946,10 @@ class OeeRuntimeStateManager:
         state = self.read_state()
         work_orders = _work_orders_state(state)
         orders = _work_order_orders(state)
-        dropped = [oid for oid in list(orders) if oid in wanted and str(orders[oid].get("status") or "") == "queued"]
+        # Kesimi baslamis emir cekirdekte hala queued'dur; istasyon satiri varsa siradan cikarilmaz.
+        sahada = (state.get("stations") or {}).get("orders") or {}
+        dropped = [oid for oid in list(orders) if oid in wanted and str(orders[oid].get("status") or "") == "queued"
+                   and not (sahada.get(oid) or {}).get("akis")]
         if dropped:
             for oid in dropped:
                 orders.pop(oid)
@@ -5277,6 +5294,8 @@ class OeeRuntimeStateManager:
             )
             items[item_key] = item
             changed = True
+            if not item_id:
+                _belirsiz_olcum_ekle(state, measure_id, color, received_at)
 
         elif parsed["event_type"] == "queue_enq" and item_key:
             item = _prepare_item_for_new_cycle(state, items, item_key, received_at=received_at)

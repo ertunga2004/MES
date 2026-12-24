@@ -1,9 +1,8 @@
 """Tek istasyon ve olay tanim tablosu (atolye-v2).
 
 Yeni istasyon eklemek = STATIONS'a bir satir. Yeni olay = OLAYLAR'a bir satir.
-Kodun geri kalani bu tablolardan okur. station1/station2 (main konveyor + paketleme)
-dondurulmustur; burada yalniz "builtin" olarak ERPNext operasyon eslemesi icin
-listelenir, davranislari degismez.
+Kodun geri kalani bu tablolardan okur. Dort istasyon da ayni yasam dongusunu kullanir
+(`bridge.py`). "builtin" yalniz ekran ayrimidir: konveyor `/kiosk`ta, digerleri `/istasyon/<id>`de acilir.
 
 Bu modul mes_web'in baska hicbir modulunu iceri aktarmaz (excel_runtime buradan okur).
 """
@@ -18,20 +17,26 @@ class Station:
     id: str
     name: str
     order: int
-    kind: str  # "manual" = tablet/cihaz istasyonu (stations/ yonetir); "builtin" = main'in mevcut istasyonu
+    kind: str  # "manual" = /istasyon/<id> ekrani; "builtin" = kendi ekrani olan istasyon (konveyor: /kiosk)
     erpnext_operation: str  # ERP kapisi: olay 47'nin erp_op alani, ERPNext Operation adi
     erpnext_workstation: str
     unit: str = "adet"
     per_box: int = 1  # bir kutu icin kac birim gerekir (kesim: 2 bant). Kesim minimumu = kutu x per_box
     needs: str = ""  # bu istasyon baslamadan once hangi istasyon "bitti" olmali
     legacy_id: str = ""  # builtin istasyonlarda main'deki kimlik
+    kontrol: tuple[str, ...] = ()  # "Ise basla" sonrasi kontrol listesi
 
 
 STATIONS: tuple[Station, ...] = (
-    Station("kesim", "Kesim (Giyotin)", 1, "manual", "Kesim", "Kesim Istasyonu", "bant", 2),
-    Station("bantlama", "Bantlama", 2, "manual", "Bantlama", "Bantlama Masasi", "kutu", 1, needs="kesim"),
-    Station("konveyor", "Renk ayirma konveyoru", 3, "builtin", "Renk Ayirma", "Renk Ayirma Konveyoru", legacy_id="station1"),
-    Station("paketleme", "Paketleme", 4, "builtin", "Paketleme", "Paketleme Masasi", legacy_id="station2"),
+    Station("kesim", "Kesim (Giyotin)", 1, "manual", "Kesim", "Kesim Istasyonu", "bant", 2,
+            kontrol=("Servo bölgesi boş", "İki el tuşları çalışıyor")),
+    Station("bantlama", "Bantlama", 2, "manual", "Bantlama", "Bantlama Masasi", "kutu", 1, needs="kesim",
+            kontrol=("Bant yeterli", "Kutu yeterli")),
+    Station("konveyor", "Renk ayirma konveyoru", 3, "builtin", "Renk Ayirma", "Renk Ayirma Konveyoru", "kutu",
+            needs="bantlama", legacy_id="station1",
+            kontrol=("Güvenlik kontrolü yapıldı", "Sensör ve hat temiz", "Hat çalışmaya hazır")),
+    Station("paketleme", "Paketleme", 4, "manual", "Paketleme", "Paketleme Masasi", "kutu", needs="konveyor",
+            kontrol=("Paket yeterli", "Kılavuz yeterli", "Bant yeterli")),
 )
 
 
@@ -53,11 +58,16 @@ OLAYLAR: tuple[Olay, ...] = (
     Olay(45, "giyotin_izin_kapandi", "MES", ("neden",)),
     Olay(46, "istasyon_basladi", "tablet 'Basla'", ()),
     Olay(47, "operasyon_tamamlandi", "tablet 'Isi bitir' (ERP kapisi)", ("erp_op", "adet", "fazla")),
-    Olay(48, "konveyor_onay", "B2.8", ("box_id", "item_id", "renk")),
+    Olay(48, "konveyor_onay", "B2.8", ("box_id", "item_id", "renk", "rework")),
     Olay(49, "konveyor_hurda", "B2.8", ("box_id", "item_id", "okunan", "beklenen")),
     Olay(50, "bantlama_kutu_basladi", "bantlama 1. adim; kutu kimligi dogar", ("box_id",)),
     Olay(51, "bantlama_adim", "bantlama 2-4. adim", ("box_id", "adim")),
     Olay(53, "erpnext_emir_iptal", "ERPNext'te aktif is emri iptal edildi", ("uyari",)),
+    Olay(54, "paketleme_adim", "paketleme adimi", ("paket", "boyut", "adim")),
+    Olay(55, "paket_tamam", "paketin son adimi", ("paket", "boyut", "kutular")),
+    Olay(56, "istasyon_ise_basladi", "kiosk 'Ise basla'; vardiya kapaliysa acar", ("vardiya",)),
+    Olay(57, "istasyon_kontrol_tamam", "kiosk kontrol listesi", ("adim_sayisi",)),
+    Olay(58, "belirsiz_rework", "BELIRSIZ olculen kutu banda yeniden konacak", ("box_id", "measure_id")),
 )
 
 FORBIDDEN_IDS = {"station1", "station2"}

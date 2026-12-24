@@ -17,7 +17,7 @@ from mes_web.excel_runtime import ExcelRuntimeSink
 from mes_web.stations import bridge
 from mes_web.stations.kayit import Kayit
 from mes_web.stations.routes import build_station_router
-from test_stations import _Sink, _manager
+from test_stations import _Sink, _hazirla, _manager
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +38,7 @@ class BantlamaTests(unittest.TestCase):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.request_count = 0
+        _hazirla(self.client, "kesim", "bantlama")
 
     def istegim(self) -> str:
         self.request_count += 1
@@ -55,7 +56,7 @@ class BantlamaTests(unittest.TestCase):
         for _ in range(cuts):
             bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
         self.assertEqual(self.istasyon("kesim", "bitir").status_code, 200)
-        self.assertEqual(self.istasyon("bantlama", "basla").status_code, 200)
+        self.assertEqual(self.istasyon("bantlama", "basla", order_id).status_code, 200)
 
     def kutuyu_tamamla(self, teslim_id: str = "") -> str:
         for step in range(1, 6):
@@ -66,7 +67,7 @@ class BantlamaTests(unittest.TestCase):
     def test_cutting_must_finish_and_taping_must_start(self) -> None:
         self.istasyon("kesim", "basla", "WO-1")
         response = self.adim(1)
-        self.assertEqual((response.status_code, response.json()["detail"]), (409, "KESIM_BITMEDI"))
+        self.assertEqual((response.status_code, response.json()["detail"]), (409, "BANTLAMA_BASLAMADI"))
         for _ in range(6):
             bridge.kesim_kaydi(self.kayit, request_id=self.istegim())
         self.istasyon("kesim", "bitir")

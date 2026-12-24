@@ -43,8 +43,7 @@ def _yeni_kimlik(order_id: str, dogan: set[str]) -> str:
 
 
 def progress(state: dict[str, Any]) -> dict[str, Any]:
-    ozet = bridge.progress(state)
-    order = ozet["order"]
+    order = bridge.emir_ozeti(state, bridge.aktif(state, "bantlama"))
     sonuc: dict[str, Any] = {"order_id": "", "renk": "", "aktif_kutu": None, "adim": 0, "siradaki_adim": None,
                              "kalan_bant": 0, "teslim_sayisi": 0, "ara_stok": 0, "adimlar": list(ADIMLAR)}
     if order is None:
@@ -59,7 +58,7 @@ def progress(state: dict[str, Any]) -> dict[str, Any]:
     kalan = _kalan_bant(istasyonlar["kesim"], _dogan_kutular(emir_satiri, kutular))
     bantlama = istasyonlar["bantlama"]
     sonuc.update(order_id=oid, renk=renk, kalan_bant=kalan, teslim_sayisi=bantlama["adet"],
-                 ara_stok=int(ozet["ara_stok"].get(renk) or 0))
+                 ara_stok=int((data.get("ara_stok") or {}).get(renk) or 0))
     if etkin is not None:
         box_id, kutu = etkin
         sonuc.update(aktif_kutu={"box_id": box_id, **kutu}, adim=kutu["adim"], siradaki_adim=kutu["adim"] + 1)
@@ -71,9 +70,9 @@ def progress(state: dict[str, Any]) -> dict[str, Any]:
 def adim_kaydi(kayit: Kayit, *, request_id: str, adim: int) -> dict[str, Any]:
     """Adımı denetler, kutuyu günceller ve teslimi aynı durum kilidinde sayar."""
     def uygula(state: dict[str, Any], olay: dict[str, Any]) -> None:
-        order = bridge.progress(state)["order"]
+        order = bridge.emir_ozeti(state, bridge.aktif(state, "bantlama"))
         if order is None:
-            raise ValueError("IS_EMRI_SECILMEDI")
+            raise ValueError("BANTLAMA_BASLAMADI")
         oid = order["order_id"]
         data = section(state)
         emir_satiri = data["orders"].get(oid, {})
@@ -81,10 +80,6 @@ def adim_kaydi(kayit: Kayit, *, request_id: str, adim: int) -> dict[str, Any]:
         kesim = istasyonlar["kesim"]
         if adim == 1 and emir_satiri.get("erp_iptal"):
             raise ValueError("ERP_IPTAL")
-        if kesim["durum"] != bridge.BITTI:
-            raise ValueError("KESIM_BITMEDI")
-        if istasyonlar["bantlama"]["durum"] != bridge.BASLADI:
-            raise ValueError("BANTLAMA_BASLAMADI")
 
         kutular = _emrin_kutulari(data, oid)
         etkin = _etkin_kutu(kutular)

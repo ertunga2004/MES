@@ -34,7 +34,7 @@ class StationTableInvariantTests(unittest.TestCase):
                     self.assertTrue(str(getattr(s, alan)).strip(), f"{alan} bos")
                 self.assertGreaterEqual(s.per_box, 1)
                 self.assertGreater(s.order, 0)
-        self.assertEqual({s.legacy_id for s in STATIONS if s.kind == "builtin"}, {"station1", "station2"})
+        self.assertEqual({s.legacy_id for s in STATIONS if s.kind == "builtin"}, {"station1"})
         self.assertEqual([s.id for s in STATIONS if s.kind == "manual"][:2], ["kesim", "bantlama"])
 
     def test_event_numbers_are_frozen_unique_and_above_main(self) -> None:

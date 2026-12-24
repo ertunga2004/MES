@@ -26,18 +26,18 @@ Nano’nun tamamlanmış çevrim için gönderdiği `UP|n`, ESP32 üzerinden MQT
 
 | Koşu | Sonuç | Kanıt |
 | --- | --- | --- |
-| B5.5 · Bıçaksız servo çevrimleri | 20 çevrim, tablet `n=20`, Excel’de 20 × (42 → 43 → 40). Çevrim süresi 2,0 / 2,7 / 2,9 sn (en az / ortalama / en çok). Beş iş bitiminde izin 0,02–0,10 sn sonra kapandı. Vardiya kapanışında ölçüm 0,03 sn. | [B5.5 (b), (d′), (d)](giyotin-kabul.md#sonuçlar) |
-| B5.5 · Kesinti | MQTT oturumu kesilince izin kapandı ve kayıp `UP` canlı `STATE` ile sayıldı. Seri yayın kuyruğu doluyken 10 sn’de 20 `HB` ve 500 ms aralık ölçüldü. ESP32 dönüşünde açılma 4,0 ve 5,4 sn gözlendi. Bu değerler plandaki ≤3 sn ölçütünden sapma olarak kayıtlı. | [B5.5 (c1), (c3), (i1) ve sapma notu](giyotin-kabul.md#sonuçlar) |
+| B5.5 · Bıçaksız servo çevrimleri | 20 çevrim, panelde `n=20`, Excel’de 20 × (42 → 43 → 40). Çevrim süresi 2,0 / 2,7 / 2,9 sn (en az / ortalama / en çok). Beş iş bitiminde izin 0,02–0,10 sn sonra kapandı. Vardiya kapanışında ölçüm 0,03 sn. | [B5.5 (b), (d′), (d)](giyotin-kabul.md#sonuçlar) |
+| B5.5 · Kesinti | MQTT oturumu kesilince izin kapandı ve kayıp `UP` canlı `STATE` ile sayıldı. Seri yayın kuyruğu doluyken 10 sn’de 20 `HB` ve 500 ms aralık ölçüldü. ESP32 dönüşünde açılma 4,0 ve 5,4 sn gözlendi. İlk plan ≤3 sn diyordu; ölçüt 22 Aralık’ta ≤6 sn olarak onaylandı (Ertunga), gözlenen süreler sınır içinde. | [B5.5 (c1), (c3), (i1) ve sapma notu](giyotin-kabul.md#sonuçlar) |
 | B2.5 · Eksik kapama | Renk uyuşmazlığı ve kayıp kutu senaryoları denendi. İlk emrin Excel kopyasındaki 32 olay kontrol edildi. | [Excel kanıtı](excel-kaniti.md) · [Kayıt ve inceleme](https://github.com/ertunga2004/MES/pull/38) |
 | B3.5/B3.7 · ERPNext | Mac’te kuyruk korunumu ve bağlantı geri dönüşü gözlendi. Windows `MES-TEST` koşusunda bir iyi kutu ile kapanış ve tekrar gönderim sonunda tek Manufacture doğrulandı. | [Mac B3.5 kaydı](ortam-zehra.md#b35--mac-demo-erp-provası) · [Başlatıcı PR’ı](https://github.com/ertunga2004/MES/pull/36) · [B3.7 kaydı](https://github.com/ertunga2004/MES/pull/44) |
 | B3.8 · Windows Demo | 7 kesim, 3 kutu teslimi, 2 onay, 1 hurda, `Closed` ve miktarı 2 olan tek Manufacture. Tekrarda kayıt sayısı değişmedi. Üç Excel olay 47 ve ikinci emirde iki iptal uyarısı görüldü. | [Windows kanıtı](https://github.com/ertunga2004/MES/pull/46) |
 | B3.8 · macOS Demo | `MES Web.command demo erp`, yerel ERPNext 8081 ve broker 18883. Otomatik izin, 7 kesim (1 fazla), 3 kutu teslimi, 2 onay ve 1 mavi hurda. `MFG-WO-2026-00007` `Closed`, `MAT-STE-2026-00002` tek Manufacture, miktar 2. Excel’de üç olay 47, ayrı iptal emrinde iki kırmızı şerit ve 0 Stock Entry. | [Tutanak, Excel ve ekran kaydı](https://github.com/ertunga2004/MES/blob/01290fb128bc929e80f6beeb64892d52d6ad9b59/docs/atolye-v2/b38-macos/b38-macos-prova.md) · [Görev kaydı](https://github.com/ertunga2004/MES/issues/43#issuecomment-7893496770) |
 | B4.5 · SİM | 30 Haziran arşiv kopyasından 48 Mega satırı içerik ve sıra korunarak SİM Excel’ine geçti. `completedQty` 0’dan 4’e çıktı. Son sürüm sentetik provasında 12/12 satır eşleşti, GERÇEK ve Demo dosyalarının listeleri ve özetleri aynı kaldı. | [B4.5 kabul kaydı](https://github.com/ertunga2004/MES/pull/39) |
-| B4.7 · AnyLogic SİM | T01 ve T07 ayrı koşularda doğrulandı. T01–T16 toplamında 11 geçti, 3 kaldı ve 2 senaryo uygulanamadı. T09–T11 depo kapasitesi kuralına takıldı. | [Koşu tutanağı](b47/b47-sim-kosusu.md) · [T01–T16 sonuçları](b47/b47-sim-testleri.md) |
+| B4.7 · AnyLogic SİM | T01 ve T07 ayrı koşularda doğrulandı. T01–T16 toplamında 11 geçti, 3 kaldı ve 2 senaryo uygulanamadı. T09–T11 kaldı: model depo kapasite sınırını uygulamadı. | [Koşu tutanağı](b47/b47-sim-kosusu.md) · [T01–T16 sonuçları](b47/b47-sim-testleri.md) |
 
 ## 23 Aralık saha bulguları
 
-Hat koşusu `b41b734` üzerinden kaydedildi. `MFG-WO-2026-00005` emrinde kesimden ERPNext’e giden ana akış çalıştı. Fazla kesim, hurda kutu, eksik kapama ve aynı emirde tek `Manufacture` gözlendi. Düzeltme planı kesin kesim ve iyi kutu adetlerini ya da Stock Entry kimliğini vermiyor. [23 Aralık saha sonucu ve düzeltme planı](duzeltme-plani-23-aralik.md)
+Hat koşusu `b41b734` üzerinden kaydedildi. `MFG-WO-2026-00005` emrinde kesimden ERPNext’e giden ana akış çalıştı. Fazla kesim, hurda kutu, eksik kapama ve aynı emirde tek `Manufacture` gözlendi. Düzeltme planı kesin kesim ve iyi kutu adetlerini ya da Stock Entry kimliğini vermiyor. [23 Aralık saha sonucu ve düzeltme planı](duzeltme-plani-23-aralik.md) Koşu başına adetler, Ek A sonucu ve Stock Entry kimlikleri [saha kaydındadır](saha-kaydi-23-aralik.md).
 
 Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemesi olarak açıldı. Z1 emir seçimi, Z2 kiosk durdurma ve Z3 ikiz bant rengi birleşti. Tüm PR’lar birleşince ayrı, kullanılmamış kutu ve paket emirleriyle hat tekrarı yapılacak, sonra çalışan sürüm dondurulacak. Ertunga, hat tekrarında durdurma düğmesinin birkaç kez denenmesini ve konveyör durduğu hâlde “teyit edilemedi” görülürse bunun kaydedilmesini istedi. [Ertunga’nın son saha notu](https://github.com/ertunga2004/MES/issues/52#issuecomment-8000744886) · [Z2 PR’ı](https://github.com/ertunga2004/MES/pull/55)
 
@@ -54,7 +54,7 @@ Kiosk sayacının ilerleyişi ve paketleme sırası saha sonrası tekrar denemes
 
 Kutu emri onaylanıp kapatıldı. Kioskta ayrı `WO-PKT-RED-001` emri başlatıldı. **Paketleme Başlat → Paketleme Bitir → GOOD → Onayla ve Kapat** sırası izlendi. Bitir’den sonra tamamlanan adet 0 kaldı ve kalite seçimi açıldı. `GOOD` ile adet 1/1 ve kalite sayacı 1 oldu. Kiosk “Eksik kutu doğrulaması” uyarısını gösterdi. Uyarı paketlemeyi engellemedi ve onaydan sonra emir `completed` durumuna geçti. [Kiosk ve paketleme ekranları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116)
 
-Z2 birleştikten sonra `1305219` üzerinde aynı Windows Demo akışı tekrar geçti. Kiosk yine 1/3, 2/3 ve 3/3 gösterdi. Paket emri yine 1/1 kapandı.
+Zeynep’in beyanına göre Z2 birleştikten sonra `1305219` üzerinde aynı Windows Demo akışı tekrar geçti (kiosk 3/3, paket 1/1). Bu tekrarın ekran kanıtı ekli değil.
 
 Y2, yerel FERP demo emri ve sahte Mega olaylarıyla kiosk davranışını doğruladı. Fiziksel hat ve ERPNext bu koşuya dahil değildi. Saha tekrarında gerçek ERPNext emrindeki sayaç ayrıca izlenecek. [Y2 kabul ölçütü](duzeltme-plani-23-aralik.md)
 
@@ -78,7 +78,7 @@ Y2, yerel FERP demo emri ve sahte Mega olaylarıyla kiosk davranışını doğru
 
 | Koşu | Kapsam | Sonuç ve kanıt |
 | --- | --- | --- |
-| B1.7 · H1 / B6.2 · H2 | B1.7 tek Ek A koşusu. B6.2 H2 yalnız H1’den sonra yeni kartlar birleştiğinde tekrarlanır. | Geçti/kaldı tutanağı, ekran kanıtı ve imza bekleniyor. [Eşgüdüm](https://github.com/ertunga2004/MES/issues/43) |
+| B1.7 · H1 / B6.2 · H2 | B1.7 tek Ek A koşusu. B6.2 H2 yalnız H1’den sonra yeni kartlar birleştiğinde tekrarlanır. | 23 Aralık: 7 madde geçti, 2.3 sapmayla kabul ([saha kaydı](saha-kaydi-23-aralik.md)). Ekran kanıtı ve imza bekleniyor. [Eşgüdüm](https://github.com/ertunga2004/MES/issues/43) |
 | B6.2 · H4 | Normal akışta giyotin ve tabletler açıkken ve kapalıyken karşılaştırılır. §8/7 akışında Ertunga’nın kararıyla giyotin kapalı koşulur. | Ek A 10/10 ve Ertunga imzası bekleniyor. [B6.2 ve B6.3 planı](ray-plani-atolye-mes-v2.md#durak-6-kabul) |
 
 ## Operatör için hatırlatmalar
@@ -99,7 +99,7 @@ Windows’ta `MES Web.cmd`, macOS’te `MES Web.command` kullanılır. B3.8’de
 | B6.3 kayıt alanı | Sonuç | Beklenen kanıt |
 | --- | --- | --- |
 | Tarih, commit, seçilen akış ve Ek A | İlk saha koşusu 23 Aralık, `b41b734`. Hat tekrarı ve imzalı Ek A tutanağı bekleniyor. | [Düzeltme planı](duzeltme-plani-23-aralik.md) |
-| Kesim, tablet sayacı ve olay 40 | Fazla kesim gözlendi. Kesim adedi ve Excel satırları yayımlanan saha özetinde yer almıyor. | [Saha özeti](duzeltme-plani-23-aralik.md) |
+| Kesim, tablet sayacı ve olay 40 | Fazla kesim gözlendi. `00005` emrinde 7 kesim (1 fazla). Excel satır sayısı kayıtta yok. | [Saha kaydı](saha-kaydi-23-aralik.md) |
 | Bantlama, kalite, paketleme ve ERPNext | `MFG-WO-2026-00005` için hurda, eksik kapama ve tek Manufacture gözlendi. Ayrı paket emri, Windows Demo’da 1/1 kapandı. | [Saha özeti](duzeltme-plani-23-aralik.md) · [Y2 ekran kanıtları](https://github.com/ertunga2004/MES/pull/47#issuecomment-8000800116) |
 | Operasyon 47 ve SİM ayrımı | B3.8 masa provasında üç olay 47 kaydedildi. 23 Aralık saha tekrarının Excel satırları ve ERPNext kayıt karşılaştırması bekleniyor. | [B3.8 kanıtları](https://github.com/ertunga2004/MES/pull/46) · [Hat iş emri, SİM](test-is-emri-23-aralik.md) |
 | Kapanış | Canlı gösterim kabul ölçütü. Super MES ERPNext’in geri açılışı ve Ertunga’nın saha onayı bekleniyor. | [23 Aralık kararı](duzeltme-plani-23-aralik.md) |

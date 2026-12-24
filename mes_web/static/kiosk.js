@@ -17,7 +17,7 @@ const els = {
   operatorSelect: document.getElementById("operatorSelect"),
   connectionState: document.getElementById("connectionState"),
   lineStateText: document.getElementById("lineStateText"),
-  conveyorToggleButton: document.getElementById("conveyorToggleButton"),
+  conveyorStopButton: document.getElementById("conveyorStopButton"),
   conveyorStatus: document.getElementById("conveyorStatus"),
   maintenanceButton: document.getElementById("maintenanceButton"),
   queueState: document.getElementById("queueState"),
@@ -331,13 +331,10 @@ function renderLineStatus() {
 
 function renderControls() {
   const snapshot = state.snapshot || {};
-  const conveyor = (snapshot.line_status || {}).conveyor || {};
   const running = snapshot.operational_state === "shift_active_running";
-  // Durum bilinmiyorsa düğme durdurmada kalır: operatör her zaman durdurabilir, başlatmak için Sistem Start vardır.
-  state.toggle = conveyor.online && conveyor.mode === "manual" ? "start" : "stop";
-  els.conveyorToggleButton.textContent = state.toggle === "start" ? "Konveyörü başlat" : "Konveyörü durdur";
   const startAllowed = Boolean((snapshot.system_start || {}).enabled);
-  els.conveyorToggleButton.disabled = state.conveyorPending || !state.moduleId || (state.toggle === "start" && !startAllowed);
+  // Durdur, cihaz durumu bilinmese de açık kalır.
+  els.conveyorStopButton.disabled = state.conveyorPending || !state.moduleId;
   els.systemStartButton.disabled = state.busy || state.conveyorPending || !startAllowed;
   els.secondaryShiftStopButton.disabled = state.busy || !running;
 
@@ -662,7 +659,7 @@ async function init() {
 
 els.maintenanceButton.addEventListener("click", handleMaintenanceComplete);
 els.systemStartButton.addEventListener("click", handleSystemStart);
-els.conveyorToggleButton.addEventListener("click", () => state.toggle === "start" ? handleSystemStart() : handleConveyorStop());
+els.conveyorStopButton.addEventListener("click", handleConveyorStop);
 els.secondaryShiftStopButton.addEventListener("click", handleShiftStop);
 els.helpButton.addEventListener("click", handleHelpRequest);
 els.faultReasonButton.addEventListener("click", handleFaultReasonEdit);

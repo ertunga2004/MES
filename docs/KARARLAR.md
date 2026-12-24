@@ -195,3 +195,10 @@ Tarih: commit tarihi kararin **koda girdigi** gundur; kararin kendisi daha once 
 - Karar (E): Dort istasyon ayri kiosktur ve ayni anda farkli emirlerde calisabilir. Her istasyon ERPNext'teki kendi Job Card'ini tamamlar, paketleme bitince mamul girisi yapilir. Hurda emri buyutmez: ERPNext'te proses kaybi olur. Ekranlar ortak aga PIN'siz acilir.
 - Kilit: ogrenci kilit listesi kalkti; yalniz firmware ve konveyor sozlesmesi kilitli.
 - Kaynak: [atolye-v2/goal.md](atolye-v2/goal.md).
+
+### K28. Acik karar: OEE performans ve kullanilabilirlik ERPNext verisinden
+- Tarih: 2026-12-24 (E: vardiya bazli hedef adet kalkacak; hesap ERPNext ile iletisimden gelecek). Yontem henuz secilmedi, kod degismedi.
+- Bugunku durum: performans = uretilen / beklenen; beklenen, panelden girilen vardiya hedefinin (14) gecen sureye dusen payidir. 24 Aralik hat denemesinde yaklasik 39 dakikada beklenen 6, uretilen 9 oldu; oran %100'e kirpildigi icin performans hic dusmedi.
+- Oneri: performans = (islenen kutu x ERPNext operasyon standart suresi) / fiili calisma suresi. Standart sure is emrinin `operations.time_in_mins` alanindan gelir; elle hedef girilmez.
+- Oneri: kullanilabilirlik = (planli sure - plansiz durus) / planli sure. Planli sure ERPNext is istasyonu calisma saatlerinden ya da emrin planli baslangic ve bitisinden gelir.
+- Karar bekleyen: emirler arasi bekleme durus mu sayilir; standart sureler hatta olculecek mi; OEE yalniz konveyor icin mi, istasyon basina mi.

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import queue
 import re
 import shutil
 import threading
+import time
 import zipfile
 from copy import copy
 from dataclasses import dataclass
@@ -1395,9 +1397,23 @@ class ExcelRuntimeSink:
                         self._update_auto_filter(sheet, len(headers), target_row, get_column_letter)
                         dirty = True
             if dirty:
-                workbook.save(workbook_path)
+                self._save_workbook(workbook, workbook_path)
                 dirty = False
-        workbook.save(workbook_path)
+        self._save_workbook(workbook, workbook_path)
+
+    @staticmethod
+    def _save_workbook(workbook: Any, workbook_path: Path) -> None:
+        """Yazim yarida kesilirse (pencere kapandi) gunun dosyasi bozulmasin diye once yan dosyaya yazar."""
+        yan = workbook_path.with_name(f"{workbook_path.name}.yaziliyor")
+        workbook.save(yan)
+        for deneme in range(5):
+            try:
+                os.replace(yan, workbook_path)
+                return
+            except PermissionError:  # Windows: dosya o anda Excel'de ya da virus taramasinda acik olabilir
+                if deneme == 4:
+                    raise
+                time.sleep(0.2)
 
     def _migrate_workbook_layout(self, workbook: Any) -> None:
         if LEGACY_WORK_ORDER_SHEET_NAME in workbook.sheetnames and WORK_ORDER_SHEET_NAME not in workbook.sheetnames:

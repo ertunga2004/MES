@@ -154,3 +154,12 @@ Kod degisikligi gerektiren cozumler `oee_state.py`, `app.py` gibi kilitli dosyal
 ### S23. `demo` kipi FERP ornek dosyalarini gercek `logs/` altina yaziyordu (duzeltildi)
 - Kanit: baslaticilar `MES_WEB_FERP_EXPORT_EXAMPLES_DIR`'i her kipte `logs/ferp_exports/examples/ferp_xls_seeded` yapiyordu; `demo` yalniz `pending` yolunu `logs/demo/` altina tasiyordu. Is emri onayi (`app.py` `_ferp_export_acceptance_result`) ornek dosyalari bu yola yazar.
 - Duzeltme (2026-12-11): `Baslaticilar/ps1/Start-MesKip.ps1` ve `Baslaticilar/MES Web.command` demo blogunda ornek yolu da `logs/demo/ferp_exports/examples/ferp_xls_seeded` oldu. Yazilan dosyalar sablondan uretilen ornekler, uretim verisi degil; yine de demo artik gercek `logs/` agacina hic yazmaz.
+
+### S24. Kapanirken yarim kalan Excel yazimi gunun dosyasini bozuyordu (duzeltildi)
+- Kanit: 24 Aralik 13:20'de pencere kapanirken `MES_Konveyor_Veritabani_24-12-2026.xlsx` yarim yazildi; sonraki acilis dosyayi `.corrupt-20261224-141712` olarak ayirip yenisini acti. O gunun 13:20 oncesi Excel satirlari okunamiyor; durum dosyasi ve ERPNext etkilenmedi.
+- Duzeltme: Excel once `.yaziliyor` uzantili yan dosyaya yazilir, sonra tek adimda yer degistirir (`excel_runtime._save_workbook`).
+
+### S25. Emirden fazla gecen kutu hicbir stoga yazilmaz
+- Kanit: 24 Aralik, `MFG-WO-2026-00010` (3 mavi): 3 kutu sirayla kirmizi, mavi, mavi okundu; dorduncu (mavi) kutu "fazla" sayildi. Operator kirmizi kutuyu saglam onayladigi icin emir 3/3 kapandi.
+- Etki: Fazla kutu `itemsById` icinde `count_in_oee=False` olarak durur; emre, ara stoga, OEE'ye ve ERPNext'e girmez. Ara stok yalniz fazla kesilen banttir.
+- Karar bekliyor: yanlis renkli kutunun yerine sonraki dogru kutunun gecmesi (bugun yalniz `BELIRSIZ` icin var) ve fazla kutunun stoga yazilmasi.

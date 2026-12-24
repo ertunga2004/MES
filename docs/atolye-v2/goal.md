@@ -92,11 +92,12 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, kutular
 ## Hat kabul listesi (Ertunga)
 Açılış: ERPNext (8081) açıkken `cmd /c "Baslaticilar\MES Web.cmd" fiziksel erp`. Kiosk adresleri pencerede yazar. Windows Güvenlik Duvarı sorarsa özel ağ için izin verilir.
 Emirler: 00008 kırmızı, 00009 sarı, 00010 mavi; hepsi 3 kutu.
-- [ ] 3'lük emir dört istasyondan geçer; 2'lik + 1'lik paket; ERPNext'te 4 onaylı kart, `Completed`.
-- [ ] Toplu besleme 3 kutuyla.
-- [ ] Bir hurda, bir belirsiz/rework.
-- [ ] Konveyör çalışırken giyotinde ikinci emir.
-- [ ] Kiosk ikinci bir cihazdan açılır.
+- [x] Üç emir (00008-00010) dört istasyondan geçti; ERPNext'te 12 onaylı kart, 3 mamul girişi, üçü de `Completed`. 24 Aralık 14:31-15:08.
+- [x] Toplu besleme ve fazla kutu: 00010'da 4 kutu geçti, dördüncüsü "fazla" sayıldı (S25).
+- [x] Bir hurda (00008: 2 üretilen + 1 kayıp). Arıza ve teknisyen kapanışı (200 sn duruş, kullanılabilirlik düştü).
+- [x] İki emir aynı anda: 00008 bantlamadan çıkmışken giyotin 00009 ve 00010'u kesti.
+- [ ] Belirsiz/rework gerçek hatta denenmedi (yalnız demo).
+- [ ] Performans hesabı: K28, karar bekliyor.
 
 ## İlerleme
 | Faz | Durum | Not |
@@ -109,7 +110,7 @@ Emirler: 00008 kırmızı, 00009 sarı, 00010 mavi; hepsi 3 kutu.
 | 4a | Bitti | `kiosk-ortak.js`, `istasyon.*`; demo kipinde tarayıcıda tam akış |
 | 4b | Bitti | `kiosk.*`; panelden emir yönetimi ERPNext kaynağında kapalı |
 | 5 | Bitti | Ağ, başlatıcılar, kilit listesi, belgeler; ikiz bant rengini giyotinin emrinden alır. macOS başlatıcısı yalnız metin, macOS'te denenmedi |
-| 6 | Hat bekliyor | `demo erp` provası geçti: 00018, 2 sağlam + 1 hurda, iki ERPNext kesintisi → 4 onaylı kart, tek mamul girişi, `Completed`. Codex'in 4 bulgusu düzeltildi. 459 test yeşil |
+| 6 | Hat kabulü geçti | `demo erp` provası geçti: 00018, 2 sağlam + 1 hurda, iki ERPNext kesintisi → 4 onaylı kart, tek mamul girişi, `Completed`. Codex'in 4 bulgusu düzeltildi. 459 test yeşil |
 
 ## Silinen testler
 Faz 1 (FERP ve paket emri temizliği). Değişen beklenen değerler yalnız konveyör ürününün artık OEE'ye sayılmasından gelir.

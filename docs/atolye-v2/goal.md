@@ -90,6 +90,8 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, kutular
 **6 · Kabul.** Demo kipinde uçtan uca, sonra hat listesi.
 
 ## Hat kabul listesi (Ertunga)
+Açılış: ERPNext (8081) açıkken `cmd /c "Baslaticilar\MES Web.cmd" fiziksel erp`. Kiosk adresleri pencerede yazar. Windows Güvenlik Duvarı sorarsa özel ağ için izin verilir.
+Emirler: 00008 kırmızı, 00009 sarı, 00010 mavi; hepsi 3 kutu.
 - [ ] 3'lük emir dört istasyondan geçer; 2'lik + 1'lik paket; ERPNext'te 4 onaylı kart, `Completed`.
 - [ ] Toplu besleme 3 kutuyla.
 - [ ] Bir hurda, bir belirsiz/rework.
@@ -101,13 +103,13 @@ state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, kutular
 |---|---|---|
 | 0 | Bitti | Kanıt tablosu yukarıda. 00004 ve 00006 kapatıldı; 00008-00010 açık örnek emirler |
 | 1 | Bitti | FERP ve paket emri yolu çıktı |
-| 2 | Bitti | Codex 8 bulgu verdi; 4'u duzeltildi (yarim baslatma, izin + kontrol listesi, fazla kutu OEE, tek yazimda eslesme) |
+| 2 | Bitti | Codex 8 bulgu verdi; 4'ü düzeltildi: yarım başlatma, izin + kontrol listesi, fazla kutunun OEE'si, tek yazımda eşleşme |
 | 3a | Bitti | Canlı 4 senaryo geçti: tam, hurda, hepsi hurda, çift gönderim (`tools/erpnext_smoke.py`) |
 | 3b | Bitti | Tarayıcıda uyuşmazlık, belirsiz ve rework denendi |
 | 4a | Bitti | `kiosk-ortak.js`, `istasyon.*`; demo kipinde tarayıcıda tam akış |
 | 4b | Bitti | `kiosk.*`; panelden emir yönetimi ERPNext kaynağında kapalı |
-| 5 | Sürüyor | Ağ, başlatıcılar, kilit listesi ve belgeler bitti; ikiz denetimi kaldı |
-| 6 | | |
+| 5 | Bitti | Ağ, başlatıcılar, kilit listesi, belgeler; ikiz bant rengini giyotinin emrinden alır. macOS başlatıcısı yalnız metin, macOS'te denenmedi |
+| 6 | Hat bekliyor | `demo erp` provası geçti: 00018, 2 sağlam + 1 hurda, iki ERPNext kesintisi → 4 onaylı kart, tek mamul girişi, `Completed`. Codex'in 4 bulgusu düzeltildi. 459 test yeşil |
 
 ## Silinen testler
 Faz 1 (FERP ve paket emri temizliği). Değişen beklenen değerler yalnız konveyör ürününün artık OEE'ye sayılmasından gelir.
@@ -134,6 +136,11 @@ Faz 1 (FERP ve paket emri temizliği). Değişen beklenen değerler yalnız konv
 Kutu emriyle yeniden yazılan ya da adı değişenler: `test_import_work_orders_maps_production_fields`, `test_pickplace_done_counts_conveyor_item_in_oee`, `test_conveyor_item_outside_shift_moves_order_to_pending_without_oee_count`, `test_kiosk_bootstrap_shows_conveyor_item_as_quality_candidate_and_counts_it`, `test_kalite_karari_kutunun_rengine_yazilir`, `test_kesim_sirasi_kuyruk_sirasiyla_emir_bilgilerini_verir`, `test_poll_keeps_active_file_and_unlisted_erp_orders`.
 
 Faz 2 ve 3b: `test_stations_kalite.py` yeniden yazıldı. Otomatik hurda, `kapat-eksik` ucu, iptalde kendiliğinden kapanma ve tampon düşme testleri çıktı; o davranışlar artık yok. Yerlerine operatör kararı, belirsiz/rework, fazla kutu, kuyruk ve kayıp testleri geldi. `test_erpnext_source.py`de tek aktif emir iptali testi yerine sahadaki bütün emirlerin iptali sınanır.
+
+Faz 3a: `kapi.py` ve `hooks.report` silindi, bildirim istasyon satırlarından türetiliyor.
+- `test_erpnext_hooks.py`: `test_gercek_closes_and_reports_once`, `test_sim_closes_without_report`, `test_no_active_order_raises_and_reports_nothing`, `test_race_with_other_active_order_changes_nothing`, `test_gercek_reports_accepted_order`, `test_sim_never_calls_report`, `test_health_answers_within_one_second_while_report_is_slow`, `test_empty_hooks_do_nothing`.
+- `test_erpnext_reporter.py` yeniden yazıldı; `test_partial_close_retries_only_close_after_server_failure` ve `test_rereport_of_corrupt_job_returns_a_controlled_error` çıktı.
+- `test_kapi_denetimi.py`: `test_only_kapi_calls_hooks_report` ve `test_kapi_still_gates_sim` yerine yazma ve SİM kapısı denetimleri geldi.
 
 ## Kapı usulü
 Tam test yeşil → Codex incelemesi (`gpt-6.2-sol`, medium, salt okunur) → commit. Birleştirme: hat kabulünden sonra `atolye-mes-v2`.

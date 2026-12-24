@@ -7,8 +7,8 @@ Yarın sistemi baştan sona siz çalıştıracaksınız. Bu rehberle yapay zekâ
 2. Yapay zekâ aracını (Claude Code, Codex vb.) depo klasöründe aç ve şu metni yapıştır:
 
 > Sen benim eğitmenimsin. Yarın hocama bu MES sistemini baştan sona kendim çalıştırıp anlatacağım.
-> Önce `docs/atolye-v2/demo-calisma-rehberi.md` dosyasını baştan sona oku ve 5 turu sırayla uygula. Bilgi kaynağın bu rehber, `docs/atolye-v2/goal.md` ve koddur. `demo-ve-tasarim-taslagi.md`, `test-is-emri-23-aralik.md` ve `duzeltme-plani-23-aralik.md` eski akışı anlatır, onları kullanma.
-> Hiçbir dosyayı değiştirme, commit atma. Kiosk düğmelerine sen basma ve kiosk API'lerini sen çağırma; ne yapacağımı söyle, ben yapayım. MES'i yalnız `demo` kipinde açtır. `fiziksel`, `izle` ve parametresiz açılış yasak: gerçek hatta bağlanır.
+> Önce `docs/atolye-v2/demo-calisma-rehberi.md` dosyasını baştan sona oku ve 6 turu sırayla uygula. Bilgi kaynağın bu rehber, `docs/atolye-v2/goal.md` ve koddur. `demo-ve-tasarim-taslagi.md`, `test-is-emri-23-aralik.md` ve `duzeltme-plani-23-aralik.md` eski akışı anlatır, onları kullanma.
+> Hiçbir dosyayı değiştirme, commit atma. Kiosk düğmelerine sen basma ve kiosk API'lerini sen çağırma; ne yapacağımı söyle, ben yapayım. MES'i yalnız `demo` kipinde açtır (Tur 6'da `demo erp`). `fiziksel`, `izle` ve parametresiz açılış yasak: gerçek hatta bağlanır.
 > Her seferinde tek adım ver, sonra dur ve ekranda ne gördüğümü sor. Gördüğüm beklenenden farklıysa ilerleme, nedenini bul. Kısa ve sade Türkçe konuş, kod terimi kullanırsan açıkla. Bilmediğin şeyi uydurma, koda bak.
 > Soru turlarında cevabı hemen verme; önce ben cevaplayayım, sonra düzelt. Sonunda zayıf kaldığım konuları listele.
 > Şimdi işletim sistemimi sor ve hazırlıkla başla.
@@ -64,9 +64,9 @@ ERPNext'te üretim emri açılır → MES emri alır → emir dört istasyonu s�
 
 Örnek emirler, her biri 3 kutu: `ORNEK-KRM-001` (kırmızı), `ORNEK-SAR-001` (sarı), `ORNEK-MAV-001` (mavi).
 
-Tur 2 ile 5'i ayrı ayrı çalışırken bu hazırlığı tekrarlayıp temiz başla.
+Tur 2, 3 ve 5'i ayrı ayrı çalışırken bu hazırlığı tekrarlayıp temiz başla.
 
-## 5. Beş tur
+## 5. Altı tur
 
 ### Tur 1 · Tanıma
 Bölüm 3'teki MES ekranlarını sırayla aç, henüz hiçbir şeye basma. ERPNext'i yalnız bilgisayarında kuruluysa ve çalışıyorsa aç. Her ekran için kendi cümlenle söyle: ne gösteriyor, kim kullanıyor, en önemli düğmesi hangisi?
@@ -110,12 +110,34 @@ Eğitmen bölüm 6'daki soruları karışık sırayla sorar, cevabı eksikse bir
 ### Tur 5 · Son prova
 Temiz başlangıçla bir emri **yardım almadan** yürüt ve her adımda ne yaptığını sesli anlat. Eğitmen araya girmez, sonunda eksikleri söyler. İki kişiyseniz biri giyotin ve konveyörü, diğeri bantlama ve paketlemeyi yürütsün; sonra yer değiştirin.
 
+### Tur 6 · ERPNext'te yeni emir açma
+Hoca "yeni bir sipariş gelse ne yaparsınız?" diye sorabilir. Bu tur **kendi bilgisayarınızdaki** ERPNext'te yapılır. Kurulu değilse adımları okuyun, yarın Ertunga'nın yanında bir kez yaparsınız.
+
+**Hazırlık:** Docker'ı ve ERPNext'i aç ([erpnext/README.md](../../erpnext/README.md)), "Atölye örnek verileri" adımı daha önce yapılmış olsun. MES'i kapatıp `erp` ile yeniden aç: Windows `cmd /c "Baslaticilar\MES Web.cmd" demo erp`, macOS `"Baslaticilar/MES Web.command" demo erp`.
+
+| # | Yap | Dikkat |
+|---|---|---|
+| 1 | `http://127.0.0.1:8081/app/work-order` → **Add Work Order** | |
+| 2 | **Item To Manufacture**: `ATL-KUTU-RED`, `ATL-KUTU-YELLOW` ya da `ATL-KUTU-BLUE` | **BOM No** ve dört operasyon kendiliğinden gelir |
+| 3 | **Qty To Manufacture**: `3` | Tam sayı olmalı |
+| 4 | **Skip Material Transfer to WIP Warehouse** kutusunu işaretle | Malzeme doğrudan depodan düşer |
+| 5 | **Default source Warehouse**: `Stores - ATL`, **Work-in-Progress Warehouse**: `Work In Progress - ATL`, **Target Warehouse**: `Finished Goods - ATL` | Hedef depo boşsa emir onaylanmaz |
+| 6 | **More Info** sekmesinde **MES Color**: `red`, `yellow` ya da `blue` | **En çok unutulan adım.** Ürünle aynı renk, İngilizce yazılır. Boşsa emir MES'e gelmez |
+| 7 | **Save**, sonra **Submit** ve onayla | Taslak emir MES'e gelmez. Onaydan sonra dört Job Card oluşur |
+| 8 | Yaklaşık 15 saniye bekle, giyotin kioskuna bak | Emir "Günün iş emirleri" listesinde |
+| 9 | Emri dört istasyondan geçir, ERPNext sayfasını yenile | Dört Job Card onaylı, emir `Completed` |
+
+**ERPNext'te yapmayın:** İş emrindeki **Start** ya da **Finish** düğmesine basmayın, Job Card'ları elle başlatmayın. Bunları MES yapar; elle yapılırsa kayıtlar çakışır.
+
+**Emir MES'e gelmediyse sırayla bakın:** Emir onaylandı mı (Submit)? MES Color dolu mu? MES `erp` ile mi açıldı? Panelde ERPNext bağlantısı var mı? MES Color'ı onaydan sonra değiştiremiyorsanız emri iptal edip (Cancel) yenisini açın.
+
 ## 6. Hocanın sorabilecekleri
 
 | Soru | Kısa cevap |
 |---|---|
 | MES ne işe yarıyor? | ERP "ne üretilecek" der, makineler üretir. MES arada durur: işi istasyonlara dağıtır, olanı kaydeder, sonucu ERP'ye bildirir |
 | Emir nereden geliyor? | ERPNext'teki onaylı üretim emrinden. MES yaklaşık 15 saniyede bir okur. Demoda örnek dosyadan gelir |
+| Yeni emir nasıl açılır? | ERPNext'te Work Order: ürün, adet, depolar, MES rengi, sonra Submit. MES kısa sürede kendisi alır (Tur 6) |
 | ERPNext'e ne gidiyor? | Her istasyon bitince kendi Job Card'ı onaylanır. Paketleme bitince mamul stok girişi yapılır. Hurda, kayıp olarak yazılır. Bütün kutular hurdaysa mamul girişi yapılmaz, emir `Closed` olur |
 | 3 kutunun 1'i hurdaysa? | ERPNext'te 2 üretilen, 1 kayıp; emir `Completed` olur |
 | ERPNext kapanırsa üretim durur mu? | MES önceden aldığı emirlerle çalışır, yeni emir gelmez. Bildirimler sırada bekler, bağlantı gelince yeniden denenir; aynı kayıt ikinci kez açılmaz |
@@ -143,7 +165,7 @@ Yarın MES'i ve ERPNext'i **Ertunga açar**. Siz kioskları kullanırsınız; ki
 | Enter ile kesim | Banda yer ver, elini çek, **iki düğmeye aynı anda** bas. `İZİN AÇIK` olmadan kesmez |
 | `fake_mega.py` ile kutu | Önce kioskta emri başlat. Bant duruyorsa Ertunga'nın onayıyla **Başlat**'a bas. Kutuları **ondan sonra** banda koy; kuyrukta en çok **6** kutu olabilir, dolunca bekle |
 | Kutu hemen sonuçlanır | Sensör okur, robot kasaya taşır. Kutu ekranda sonuçlanmadan İşi bitir açılmaz |
-| Örnek emir | ERPNext emri. Paketlemeden sonra ERPNext sayfasını yenile; bildirimler işlenince `Completed` görünür (bütün kutular hurdaysa `Closed`), yarım dakikayı bulabilir |
+| Örnek emir | ERPNext emri: `MFG-WO-2026-00012` kırmızı, `00013` sarı, `00014` mavi, hepsi 3 kutu. Paketlemeden sonra ERPNext sayfasını yenile; bildirimler işlenince `Completed` görünür (bütün kutular hurdaysa `Closed`), yarım dakikayı bulabilir |
 
 **Güvenlik:** Robot ve servo hareket ederken elini uzatma. Kutu sıkışırsa **elle müdahale etme**: uzak dur ve Ertunga'ya haber ver. **Durdur**'a yalnız güvenli yerdeysen bas. Enerji güvenli biçimde kesilmeden kimse uzanmaz. `İZİN AÇIK` yalnız üretim iznidir, "güvenli" demek değildir. Kabloya, karta ve kart yazılımına dokunma.
 

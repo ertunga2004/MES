@@ -134,6 +134,64 @@ function pollStationEvents(acceptGiyotinCycle, signal) {
   void poll();
 }
 
+function pollStationView(acceptStationView, signal) {
+  const bantlamaMetric = panel.querySelector("[data-twin-bantlama]");
+  const paketlemeMetric = panel.querySelector("[data-twin-paketleme]");
+  const colorNames = { red: "Kırmızı", yellow: "Sarı", blue: "Mavi" };
+  const colorName = color => Object.hasOwn(colorNames, color) ? colorNames[color] : "Renk yok";
+  let timer;
+
+  async function read(path) {
+    const response = await fetch(path, {
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+    });
+    if (!response.ok) throw new Error("Station view unavailable");
+    return response.json();
+  }
+
+  async function poll() {
+    try {
+      const results = await Promise.allSettled([
+        read("/api/v2/bantlama"),
+        read("/api/v2/paketleme"),
+        read("/api/v2/istasyonlar"),
+      ]);
+      if (signal.aborted) return;
+      if (results.some(result => result.status === "rejected")) {
+        throw new Error("Station view unavailable");
+      }
+
+      const [{ value: bantlama }, { value: paketleme }, { value: { progress } }] = results;
+      const order = progress.emirler.find(row => row.order_id === bantlama.order_id);
+      const minimum = order?.istasyonlar.bantlama.minimum;
+      const kutuSayisi = minimum == null ? bantlama.teslim_sayisi : `${bantlama.teslim_sayisi} / ${minimum}`;
+      bantlamaMetric.textContent = bantlama.order_id
+        ? `${bantlama.order_id} · ${colorName(bantlama.renk)} · ${kutuSayisi} kutu`
+        : "Emir yok";
+
+      const done = paketleme.paketler.filter(paket => paket.durum === "bitti").length;
+      const paketSayisi = paketleme.paketler.length ? `${done} / ${paketleme.paketler.length} paket` : "Paket yok";
+      paketlemeMetric.textContent = paketleme.order_id
+        ? `${paketleme.order_id} · ${colorName(paketleme.renk)} · ${paketSayisi}`
+        : "Emir yok";
+
+      acceptStationView(bantlama.order_id
+        ? { renk: bantlama.renk, adim: bantlama.aktif_kutu ? bantlama.adim : 0 }
+        : null);
+    } catch {
+      if (signal.aborted) return;
+      bantlamaMetric.textContent = paketlemeMetric.textContent = "Veri alınamadı";
+      acceptStationView(null);
+    } finally {
+      if (!signal.aborted) timer = setTimeout(poll, 1000);
+    }
+  }
+
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  if (!signal.aborted) void poll();
+}
+
 const mode = await readMode();
 if (!mode) {
   badge.dataset.ikizKip = "bilinmiyor";
@@ -142,11 +200,12 @@ if (!mode) {
   badge.dataset.ikizKip = mode;
   badge.textContent = modes[mode];
   panel.dataset.ikizReady = "";
-  const { acceptDashboardSnapshot, acceptGiyotinCycle } = await import("./digital-twin.js");
+  const { acceptDashboardSnapshot, acceptGiyotinCycle, acceptStationView } = await import("./digital-twin.js");
   const lifetime = new AbortController();
   window.addEventListener("pagehide", event => {
     if (!event.persisted) lifetime.abort();
   });
   connectDashboard(acceptDashboardSnapshot, lifetime.signal);
   pollStationEvents(acceptGiyotinCycle, lifetime.signal);
+  pollStationView(acceptStationView, lifetime.signal);
 }

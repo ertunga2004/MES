@@ -1,0 +1,103 @@
+# GOAL · Atölye MES v2: ERPNext merkezli büyük revize
+
+Dal: `v2/buyuk-revize` (taban `0494903`). Yedek demo dalı: `yedek/demo-24-aralik`. Teslim: 25 Aralık 2026. Hat denemesi: 24 Aralık akşamı.
+Bu dosya oturum devridir: yeni oturum önce "İlerleme" tablosunu, sonra sıradaki faz kartını okur.
+
+## Hedef
+ERPNext üretim emri → her istasyon için Job Card → MES → istasyon kioskları → Job Card gerçekleşmeleri ve mamul girişi → ERPNext. FERP yok, ayrı paket emri yok.
+
+## Kararlar (Ertunga, 24 Aralık)
+1. Hiçbir iş teslim sonrasına kalmaz. Kilitli dosya kuralı bu revizede yalnız "Korunan" bölümündekiler için geçerlidir.
+2. İstasyonlar aynı anda farklı emirlerde çalışabilir. Bir emir giyotin → bantlama → konveyör → paketleme sırasıyla gider.
+3. FERP bu daldan silinir; `main` değişmez.
+4. Paketleme ERPNext'te yalnız operasyondur; paket ve kılavuz stoktan düşmez.
+5. Paket bölme: önce 2'lik, kalan 1'lik (1→1, 2→2, 3→2+1).
+6. Vardiya ilk "İşe başla" ile açılır. Akış: İşe başla → istasyon kontrol listesi → günün emirleri → tek ana düğme.
+7. Hurda yerine yeni kutu yapılmaz; emir sağlam adetle sürer. Rework hurda sayılmaz.
+8. `fiziksel` kip ağa açıktır, PIN yok.
+
+## Korunan
+MQTT konuları ve yükleri, `CPP/*`, `Giyotin_kontrol/src/main.cpp`, `tests/test_contract_*`, `tests/test_mega_seal.py`, `tests/test_golden_replay.py`, `tests/fixtures/*`. Excel sayfa/sütunları silinmez. `logs/` elle değişmez. Hatta komutu yalnız Ertunga verir.
+
+## ERPNext sözleşmesi (canlı kanıt: 24 Aralık, v16.62.0, 8081)
+| Senaryo | Emir | Sonuç |
+|---|---|---|
+| 3 sağlam | MFG-WO-2026-00011 | 4 onaylı kart, Stock Entry 3, `Completed`, üretilen 3 |
+| 2 sağlam + 1 hurda | MFG-WO-2026-00012 | `Completed`, üretilen 2, `process_loss_qty` 1; malzeme 3 kutu + 6 bant düştü |
+| 3 hurda | MFG-WO-2026-00013 | Paketleme kartı reddedildi; `close_work_order` → `Closed` |
+
+Kurallar:
+- Emir onaylanınca operasyon başına 1 taslak Job Card oluşur. MES aynı taslağı doldurup onaylar, yeni kart açmaz.
+- Karta yazılanlar: `time_logs=[{from_time,to_time,completed_qty}]`, `process_loss_qty = for_quantity - completed`, `mes_notification_id`. Kayıp yazılmazsa HTTP 417.
+- Hurdadan sonraki Paketleme kartına da `for_quantity(3) - 2 = 1` yazılır; ERPNext bunu üst operasyonun kaybı sayıp kartı 2/0'a indirir.
+- Aynı iş istasyonunda zaman çakışırsa HTTP 417. Saatler `YYYY-MM-DD HH:MM:SS` ve yereldir; başlangıç, önceki işin bitişinden önce olamaz.
+- Kartlar operasyon sırasıyla onaylanır. Mamul girişi: `make_stock_entry(qty=emir adedi)`; şablon kaybı kendisi yazar.
+- Bütün kutular hurdaysa: Paketleme kartı ve mamul girişi atlanır, emir `Closed` yapılır.
+- Operasyon açıklaması `Paketleme`de satır satır adım listesidir. "Kutuyu koy" satırı kutu sayısı kadar tekrarlanır.
+- REST ile emir açılırken `operations` satırları gönderilir; ERPNext BOM'dan kendisi almaz.
+
+## MES veri sözleşmesi
+```
+state["stations"]["aktif"]    = {"kesim": oid, "bantlama": oid, "konveyor": oid, "paketleme": oid}
+state["stations"]["orders"][oid][istasyon] = {durum: bekliyor|basladi|bitti, adet, basladi_at, bitti_at, ...}
+state["stations"]["oturum"][istasyon] = {vardiya, operator_id, adimlar: [...], tamam_at}
+state["stations"]["kutular"][box_id]  = {order_id, durum, karar: ""|onay|hurda, okunan, beklenen, rework, ...}
+state["stations"]["belirsiz"] = [{measure_id, at, order_id, durum: bekliyor|rework|yerlesti, box_id}]
+state["stations"]["paketler"][oid]    = [{no, boyut: 2|1, adim, adimlar, durum}]
+```
+- `workOrders.activeOrderId` yalnız konveyörün emridir. `start_work_order` konveyör başlarken çağrılır.
+- Konveyör bitince çekirdek emri kapanır ve serbest kalır; ERPNext mamul girişi paketleme bitince gider.
+- Her yazma `stations/kayit.py` `Kayit.kaydet` ile, `request_id` tekrar korumasıyla yapılır.
+- OEE adetleri konveyör kararlarından gelir (`classification`, `count_in_oee`).
+
+## Tuzaklar (her biri testli olacak)
+- [ ] `drop_queued_orders`: kesimi başlamış ama çekirdekte `queued` emir silinmez.
+- [ ] `kutulari_bagla`: yalnız konveyörün emrindeki kutular eşlenir.
+- [ ] `_consume_inventory_for_order`: ERPNext emri eski stoktan tamamlanmaz.
+- [ ] Giyotin izni `aktif["kesim"]`e bakar.
+- [ ] ERPNext iptali sahadaki her emirde işlenir.
+- [ ] Yeniden başlatmada istasyon emri ve yarım adım korunur.
+- [ ] Eski çevrimler yeni emirde sayılmaz.
+
+## Faz kartları
+**0 · Zemin.** Tohum operasyonlu BOM, canlı kanıt, yedek dal. Kapı: yukarıdaki tablo.
+
+**1 · FERP ve paket emri temizliği.** Sil: `mes_web/ferp_*.py`, `mes_web/ferp_import/`, `docs/FERP_XLS/`, FERP belgeleri, `tests/test_mes_web_ferp_labels.py`, `tools/paket_emri_yukle.py`. Temizle: `oee_state.py`, `app.py`, `config.py`, `runtime.py`, başlatıcılar, `routes_ikiz.py`, ikiz `model.js`. SİM ve demo için sade `mes_web/ornek_emirler.json`. Kapı: `ferp` araması yalnız tarihî belgelerde sonuç verir; silinen testler aşağıda listelenir.
+
+**2 · İstasyon çekirdeği.** `table.py`, `bridge.py`, `giyotin.py`, `bantlama.py`, `routes.py`, yeni `paketleme.py`; `oee_state.py` paket emri/station2 yolu çıkar. Uçlar: `ise-basla`, `kontrol`, `basla`, `bitir`, günün emir listesi. Kapı: iki emir aynı anda iki istasyonda, testle.
+
+**3a · ERPNext.** `client.py`, `mapper.py`, `source.py`, `reporter.py`, `outbox.py`, `kapi.py`, `tools/erpnext_smoke.py`. İş sırası emir içinde kart1 → kart4 → mamul girişi/kapanış; bir işin hatası başka emri durdurmaz. Kapı: çift gönderim, kesinti, iptal, hurda, hepsi hurda.
+
+**3b · Konveyör kalite.** `izleyici.py`, `routes_kutu.py`. Uyuşmazlık operatör seçmeden kapanmaz; belirsiz FIFO; fazla kutu emre yazılmaz; Mega kuyruğu 6. Kapı: 6 kutu, uyuşmazlık, belirsiz.
+
+**4a · Ortak ekran, giyotin, bantlama, paketleme.** `kiosk-ortak.js`, `istasyon.*`. **4b · Konveyör kiosku.** `kiosk.*`. Kapı: tarayıcıda tam akış.
+
+**5 · Ağ ve belgeler.** Başlatıcılar, ikiz, SİM, `AGENTS.md`, `kilit_denetimi.py`, mimari ve veri belgeleri. Kapı: `MISSING = 0`.
+
+**6 · Kabul.** Demo kipinde uçtan uca, sonra hat listesi.
+
+## Hat kabul listesi (Ertunga)
+- [ ] 3'lük emir dört istasyondan geçer; 2'lik + 1'lik paket; ERPNext'te 4 onaylı kart, `Completed`.
+- [ ] Toplu besleme 3 kutuyla.
+- [ ] Bir hurda, bir belirsiz/rework.
+- [ ] Konveyör çalışırken giyotinde ikinci emir.
+- [ ] Kiosk ikinci bir cihazdan açılır.
+
+## İlerleme
+| Faz | Durum | Not |
+|---|---|---|
+| 0 | Bitti | Kanıt tablosu yukarıda. 00004 ve 00006 kapatıldı; 00008-00010 açık örnek emirler |
+| 1 | Sırada | |
+| 2 | | |
+| 3a | | |
+| 3b | | |
+| 4a | | |
+| 4b | | |
+| 5 | | |
+| 6 | | |
+
+## Silinen testler
+(Faz 1 ve 2'de doldurulur: dosya, test, neden.)
+
+## Kapı usulü
+Tam test yeşil → Codex incelemesi (`gpt-6.2-sol`, medium, salt okunur) → commit. Birleştirme: hat kabulünden sonra `atolye-mes-v2`.
